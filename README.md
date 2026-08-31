@@ -1,1 +1,161 @@
 # open-multisport
+
+A replacement for the MultiSport card app, built around the thing the original
+does not have: **your check-in code on your Apple Watch**.
+
+One shared Kotlin core, four native apps — iPhone, Apple Watch, Android, Wear OS.
+The watch renders the code from a locally cached snapshot and advances it from
+the clock, so it works with the phone in a locker and no signal in the building.
+
+> **Status.** The core, the Android apps and the capture tooling are built and
+> verified. The Apple apps are written but have never been compiled — that needs
+> your Mac (`./scripts/gen-xcode.sh`). The MultiSport API itself is not mapped
+> yet; the app ships with a working demo provider so everything runs end to end
+> in the meantime. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+---
+
+## Quick start
+
+### See it running now (no backend needed)
+
+```bash
+# Android + Wear OS  (needs an Android SDK)
+./gradlew :androidApp:installDebug :wearApp:installDebug
+
+# the shared core's test suite runs anywhere with a JDK
+./gradlew :shared:jvmTest
+```
+
+### iPhone and Apple Watch (on a Mac)
+
+```bash
+./scripts/bootstrap-macos.sh     # checks Xcode, watchOS SDK, installs XcodeGen
+./scripts/gen-xcode.sh           # builds the shared framework, generates the project
+open iosApp/OpenMultisport.xcodeproj
+```
+
+Run the `OpenMultisport` scheme on an iPhone simulator, then `OpenMultisportWatch`
+on a watch simulator. The demo provider gives you a rotating code that ticks down
+on both, and the phone pushes its snapshot to the watch — the whole mechanism
+works before any real API is involved.
+
+### Map the real API
+
+```bash
+./tools/sniff/setup.sh                 # mitmproxy in a local venv
+./tools/sniff/capture.sh --discover    # which hosts does the app talk to?
+./tools/sniff/capture.sh               # record flows, secrets redacted
+python3 tools/sniff/analyze.py         # -> api/observed/{inventory.md,openapi.json,endpoints.kt.txt}
+```
+
+Then fill in `MultisportEndpoints` and work through the `TODO(sniff)` markers in
+`MultisportProvider`. Full walkthrough: **[docs/SNIFFING.md](docs/SNIFFING.md)**.
+
+---
+
+## How it fits together
+
+```
+shared/  (Kotlin Multiplatform)          models · providers · code engine
+   │                                     HTTP · secure storage · watch payload
+   ├── Shared.xcframework ──▶ iPhone (SwiftUI) ──WatchConnectivity──▶ Apple Watch (SwiftUI)
+   └── :shared (AAR)      ──▶ Android (Compose) ──── Data Layer ────▶ Wear OS (Wear Compose)
+```
+
+Everything that is not a pixel lives in `shared/`. The four UIs are native —
+which is not a preference but a requirement: watchOS cannot be targeted by
+Flutter or React Native at all, so the watch app is SwiftUI in every possible
+design. The only real question was whether the logic behind it is written once
+or four times.
+
+Two types carry the design:
+
+- **`SportsProvider`** — the seam between the app and a backend. Screens are
+  written against it, never against MultiSport. `DemoProvider` works today;
+  `MultisportProvider` is real code waiting on endpoint paths.
+- **`CardSnapshot`** — everything the card screen needs, in one serializable
+  value. It is the cache, the UI state *and* the watch payload, which is exactly
+  what lets the watch render with no network.
+
+More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Why the watch can work alone
+
+`CheckInCredential` comes in three shapes, and which one the real API uses
+decides how good the watch can be:
+
+| Shape | On the watch |
+|-------|--------------|
+| `Static` | always works — the code never changes |
+| `Rotating` | always works — derived from a seed and the clock, offline, forever |
+| `Issued` | limited — the server mints it with an expiry, so a stale watch needs the phone |
+
+For the rotating case the core derives codes with HMAC-SHA1/SHA-256 written in
+common Kotlin (Kotlin/Native ships no crypto), verified against the RFC 4226 and
+6238 test vectors. Establishing which shape MultiSport uses is capture step 5 —
+open the card screen in Airplane Mode and see whether it still renders.
+
+Details, and the phone↔watch protocol: [docs/WATCH.md](docs/WATCH.md).
+
+---
+
+## Repository layout
+
+| Path | What is in it |
+|------|---------------|
+| `shared/` | the Kotlin Multiplatform core and its tests |
+| `iosApp/` | XcodeGen spec and SwiftUI for iPhone and Apple Watch |
+| `androidApp/` | Compose phone app |
+| `wearApp/` | Wear OS app |
+| `tools/sniff/` | mitmproxy addon, capture / analyse / replay scripts |
+| `api/observed/` | generated endpoint inventory and OpenAPI draft (after a capture) |
+| `docs/` | architecture, sniffing, watch design, API notes, App Store, roadmap |
+| `scripts/` | macOS bootstrap, Xcode generation, `verify.sh` |
+
+`./scripts/verify.sh` runs everything checkable on the current machine and skips
+what is not installed.
+
+---
+
+## Building the API client honestly
+
+The MultiSport API is undocumented, so the client is reconstructed from traffic
+captured on **your own device, using your own account, for data that is already
+yours**. The tooling is built to keep that clean:
+
+- captures are **redacted by default** — a secret becomes a descriptor with its
+  length, character shape and a short hash, so you can tell that two tokens
+  match, or that a code is "6 digits", without the value touching disk
+- real values go to a gitignored sidecar that only `replay.py` reads
+- `captures/` is gitignored outright
+
+Don't automate against the API faster than a person would, don't probe endpoints
+outside normal app use, and don't publish captures. If the app turns out to pin
+its certificate, [docs/SNIFFING.md §7](docs/SNIFFING.md) covers what you can
+still learn without defeating that.
+
+## Distribution
+
+Running this on your own devices is straightforward. Putting a third-party
+client for someone else's service on the App Store is not — App Review guideline
+5.2.2 wants the service operator's permission, and the MultiSport name and logo
+are Benefit Systems' trademarks. The provider seam exists partly so a shipped
+binary can carry only providers you are entitled to distribute.
+
+Read [docs/APPSTORE.md](docs/APPSTORE.md) before investing in store polish; the
+constraint there is not technical.
+
+## Requirements
+
+| | Version |
+|---|---|
+| JDK | 17+ (21 used here) |
+| Android SDK | compileSdk 36, build-tools 36 — optional; the build skips the Android modules without it |
+| Xcode | 15+ with the watchOS platform, for the Apple targets |
+| Python | 3.9+ for the capture tooling |
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). Not affiliated with, endorsed by, or connected to
+Benefit Systems.

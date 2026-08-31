@@ -1,0 +1,33 @@
+# --- captured API traffic: never commit -----------------------------------
+captures/
+*.secrets.json
+*.pcap
+*.flows
+
+# --- build output ----------------------------------------------------------
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+
+# --- Apple -----------------------------------------------------------------
+# The Xcode project is generated from iosApp/project.yml by scripts/gen-xcode.sh
+iosApp/*.xcodeproj
+iosApp/*.xcworkspace
+iosApp/Frameworks/*.xcframework
+iosApp/**/Info.plist
+xcuserdata/
+DerivedData/
+*.xcuserstate
+
+# --- tooling ---------------------------------------------------------------
+tools/sniff/.venv/
+__pycache__/
+*.pyc
+api/observed/
+
+# --- editors ---------------------------------------------------------------
+.idea/
+*.iml
+.DS_Store

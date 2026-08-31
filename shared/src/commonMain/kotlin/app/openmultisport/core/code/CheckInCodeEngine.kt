@@ -1,0 +1,70 @@
+package app.openmultisport.core.code
+
+import app.openmultisport.core.model.CheckInCredential
+import app.openmultisport.core.model.RenderedCode
+
+/**
+ * Resolves a credential against the clock.
+ *
+ * Deliberately pure and synchronous: the watch calls this once a second while
+ * the card is on screen, with no network and no coroutines involved.
+ */
+object CheckInCodeEngine {
+
+    fun render(credential: CheckInCredential, nowMillis: Long): RenderedCode = when (credential) {
+        is CheckInCredential.Static -> RenderedCode(
+            payload = credential.payload,
+            symbology = credential.symbology,
+            secondsRemaining = null,
+            expiresAtMillis = null,
+            isStale = false,
+        )
+
+        is CheckInCredential.Rotating -> {
+            val epochSeconds = nowMillis / 1000
+            val digits = Totp.totp(
+                secret = Base32.decode(credential.secretBase32),
+                epochSeconds = epochSeconds,
+                periodSeconds = credential.periodSeconds,
+                digits = credential.digits,
+                algorithm = credential.algorithm,
+            )
+            val remaining = Totp.secondsRemaining(epochSeconds, credential.periodSeconds)
+            RenderedCode(
+                payload = credential.payloadPrefix + digits + credential.payloadSuffix,
+                symbology = credential.symbology,
+                secondsRemaining = remaining,
+                expiresAtMillis = (epochSeconds + remaining) * 1000,
+                // A derived code is never stale: the next one is always computable.
+                isStale = false,
+            )
+        }
+
+        is CheckInCredential.Issued -> {
+            val expiresAt = credential.issuedAtMillis + credential.validForSeconds * 1000L
+            val remainingMillis = expiresAt - nowMillis
+            RenderedCode(
+                payload = credential.payload,
+                symbology = credential.symbology,
+                secondsRemaining = (remainingMillis / 1000).coerceAtLeast(0).toInt(),
+                expiresAtMillis = expiresAt,
+                isStale = remainingMillis <= 0,
+            )
+        }
+    }
+
+    /**
+     * Whether a fresh code has to be fetched from the provider.
+     *
+     * Only ever true for server-issued codes; static and derived ones are the
+     * reason the watch can work on its own.
+     */
+    fun needsRefresh(credential: CheckInCredential, nowMillis: Long, leadSeconds: Int = 20): Boolean =
+        when (credential) {
+            is CheckInCredential.Static, is CheckInCredential.Rotating -> false
+            is CheckInCredential.Issued -> {
+                val expiresAt = credential.issuedAtMillis + credential.validForSeconds * 1000L
+                nowMillis >= expiresAt - leadSeconds * 1000L
+            }
+        }
+}

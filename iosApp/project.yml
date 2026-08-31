@@ -1,0 +1,107 @@
+# XcodeGen spec. Run ./scripts/gen-xcode.sh to build the shared XCFramework and
+# regenerate OpenMultisport.xcodeproj from this file. The .xcodeproj is not
+# committed - this file is the source of truth.
+name: OpenMultisport
+
+options:
+  bundleIdPrefix: app.openmultisport
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    # Swift 5 language mode: strict concurrency in Swift 6 rejects a lot of
+    # ordinary WatchConnectivity delegate code.
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Set OM_DEVELOPMENT_TEAM in your environment, or fill it in here.
+    DEVELOPMENT_TEAM: ${OM_DEVELOPMENT_TEAM}
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+targets:
+  # --------------------------------------------------------------- iPhone app
+  OpenMultisport:
+    type: application
+    platform: iOS
+    sources:
+      - path: OpenMultisport
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.openmultisport.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        FRAMEWORK_SEARCH_PATHS:
+          - $(inherited)
+          - $(SRCROOT)/Frameworks
+    info:
+      path: OpenMultisport/Info.plist
+      properties:
+        CFBundleDisplayName: MultiSport
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        ITSAppUsesNonExemptEncryption: false
+    dependencies:
+      # Static framework: linked, not embedded, so there is nothing to re-sign.
+      - framework: Frameworks/Shared.xcframework
+        embed: false
+      - target: OpenMultisportWatch
+        embed: true
+        copy:
+          destination: wrapper
+          subpath: Watch
+
+  # ----------------------------------------------------------- Apple Watch app
+  OpenMultisportWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: OpenMultisportWatch
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.openmultisport.ios.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "4"
+        FRAMEWORK_SEARCH_PATHS:
+          - $(inherited)
+          - $(SRCROOT)/Frameworks
+    info:
+      path: OpenMultisportWatch/Info.plist
+      properties:
+        CFBundleDisplayName: MultiSport
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Single-target watch app (watchOS 7+).
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: app.openmultisport.ios
+        WKRunsIndependentlyOfCompanionApp: true
+    dependencies:
+      - framework: Frameworks/Shared.xcframework
+        embed: false
+
+schemes:
+  OpenMultisport:
+    build:
+      targets:
+        OpenMultisport: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  OpenMultisportWatch:
+    build:
+      targets:
+        OpenMultisportWatch: all
+    run:
+      config: Debug

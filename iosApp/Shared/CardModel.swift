@@ -1,0 +1,121 @@
+import Combine
+import Foundation
+import Shared
+
+/// Shared view model for the card screen on both the phone and the watch.
+///
+/// It keeps two things apart on purpose:
+///   - the snapshot, which changes when the network says so
+///   - the rendered code, which changes with the clock alone
+/// A rotating code advances on a timer with no network involved, which is what
+/// lets the watch keep working out of range of the phone.
+@MainActor
+final class CardModel: ObservableObject {
+
+    @Published private(set) var snapshot: CardSnapshot?
+    @Published private(set) var code: RenderedCode?
+    @Published private(set) var status: Status = .idle
+    @Published private(set) var lastUpdated: Date?
+
+    enum Status: Equatable {
+        case idle
+        case loading
+        case ready
+        case offline(String)
+        case needsSignIn
+        case failed(String)
+    }
+
+    private let client: OpenMultisportClient
+    private var ticker: Timer?
+
+    init(client: OpenMultisportClient) {
+        self.client = client
+        if let cached = client.cachedSnapshot() {
+            apply(cached)
+        }
+    }
+
+    deinit {
+        ticker?.invalidate()
+    }
+
+    var isSignedIn: Bool { client.isSignedIn }
+
+    func apply(_ snapshot: CardSnapshot) {
+        self.snapshot = snapshot
+        self.lastUpdated = Date(timeIntervalSince1970: Double(snapshot.generatedAtMillis) / 1000)
+        self.code = client.renderCode(snapshot: snapshot)
+        self.status = .ready
+        startTicking()
+    }
+
+    /// Recomputes the displayed code from the clock. No network, no I/O.
+    func tick() {
+        guard let snapshot else { return }
+        code = client.renderCode(snapshot: snapshot)
+    }
+
+    func load(forceRefresh: Bool = false) async {
+        guard client.isSignedIn else {
+            status = .needsSignIn
+            return
+        }
+        if snapshot == nil { status = .loading }
+
+        // Kotlin suspend functions arrive in Swift as `async throws`; the only
+        // thing they throw is cancellation, which is not an error to report.
+        let result: SnapshotResult?
+        if forceRefresh {
+            result = try? await client.reloadSnapshot()
+        } else {
+            result = try? await client.loadSnapshot(maxAgeMillis: 5 * 60 * 1000)
+        }
+        guard let result else { return }
+
+        if let fresh = result.snapshot {
+            apply(fresh)
+        } else if result.requiresSignIn {
+            status = .needsSignIn
+        } else if result.isOffline, snapshot != nil {
+            status = .offline(result.failureMessage ?? "No connection")
+        } else {
+            status = .failed(result.failureMessage ?? "Could not load your card")
+        }
+    }
+
+    func signIn(identifier: String, secret: String) async -> String? {
+        status = .loading
+        let result = try? await client.authenticate(
+            identifier: identifier,
+            secret: secret,
+            deviceId: CoreEnvironment.deviceId
+        )
+        guard let result else {
+            status = .needsSignIn
+            return nil
+        }
+        guard result.isSuccess else {
+            status = .needsSignIn
+            return result.failureMessage ?? "Sign in failed"
+        }
+        await load(forceRefresh: true)
+        return nil
+    }
+
+    func signOut() async {
+        try? await client.signOut()
+        snapshot = nil
+        code = nil
+        status = .needsSignIn
+    }
+
+    /// Ticks once a second only while a code actually counts down.
+    private func startTicking() {
+        ticker?.invalidate()
+        guard let code, code.secondsRemaining != nil else { return }
+        ticker = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+    }
+}

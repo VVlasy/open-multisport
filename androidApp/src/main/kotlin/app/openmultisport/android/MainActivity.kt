@@ -1,0 +1,257 @@
+package app.openmultisport.android
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openmultisport.core.model.CardSnapshot
+import app.openmultisport.core.model.RenderedCode
+import app.openmultisport.core.model.UsageSummary
+import app.openmultisport.core.model.Visit
+import app.openmultisport.core.render.BarcodeRenderer
+import java.text.DateFormat
+import java.util.Date
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: CardViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme {
+                Scaffold { padding ->
+                    Column(Modifier.padding(padding)) {
+                        AppScreen(viewModel)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.load()
+    }
+}
+
+@Composable
+private fun AppScreen(viewModel: CardViewModel) {
+    val status by viewModel.status.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) { viewModel.load() }
+
+    when (status) {
+        is CardViewModel.Status.NeedsSignIn -> SignInScreen(viewModel)
+        else -> CardScreen(viewModel)
+    }
+}
+
+@Composable
+private fun SignInScreen(viewModel: CardViewModel) {
+    var identifier by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    ) {
+        Text("Sign in", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = identifier,
+            onValueChange = { identifier = it },
+            label = { Text("Email") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = secret,
+            onValueChange = { secret = it },
+            label = { Text("Password") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(
+            onClick = { viewModel.signIn(identifier, secret) { error = it } },
+            enabled = identifier.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Sign in") }
+        Text(
+            "The token is kept in the Android Keystore. Nothing is sent anywhere else.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun CardScreen(viewModel: CardViewModel) {
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val code by viewModel.code.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        when (val current = status) {
+            is CardViewModel.Status.Loading -> CircularProgressIndicator()
+            is CardViewModel.Status.Offline -> Text(current.message, color = MaterialTheme.colorScheme.tertiary)
+            is CardViewModel.Status.Failed -> Text(current.message, color = MaterialTheme.colorScheme.error)
+            else -> Unit
+        }
+
+        code?.let { CheckInCode(it) }
+        snapshot?.let { CardDetails(it) }
+        snapshot?.usage?.let { UsageBlock(it) }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { viewModel.load(forceRefresh = true) }) { Text("Refresh") }
+            TextButton(onClick = { viewModel.syncToWatch() }) { Text("Send to watch") }
+            TextButton(onClick = { viewModel.signOut() }) { Text("Sign out") }
+        }
+
+        snapshot?.recentVisits?.takeIf { it.isNotEmpty() }?.let { visits ->
+            Text("Recent visits", style = MaterialTheme.typography.titleMedium)
+            LazyColumn(Modifier.fillMaxWidth().height(240.dp)) {
+                items(visits, key = { it.id }) { VisitRow(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckInCode(code: RenderedCode) {
+    val size = if (BarcodeRenderer.isLinear(code.symbology)) 600 to 240 else 600 to 600
+    val bitmap = remember(code.payload, code.symbology) {
+        BarcodeRenderer.bitmap(code, size.first, size.second)
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Check-in code",
+                modifier = Modifier
+                    .fillMaxWidth(if (BarcodeRenderer.isLinear(code.symbology)) 0.95f else 0.75f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White)
+                    .padding(8.dp),
+            )
+        } else {
+            Text(code.payload, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.headlineSmall)
+        }
+        Spacer(Modifier.height(6.dp))
+        val remaining = code.secondsRemaining
+        Text(
+            when {
+                code.isStale -> "Expired - refresh for a new code"
+                remaining != null -> "New code in ${remaining}s"
+                else -> "This code does not expire"
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun CardDetails(snapshot: CardSnapshot) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                snapshot.card.holderName ?: snapshot.member?.displayName ?: "Card",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            snapshot.card.displayNumber?.let {
+                Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(
+                listOfNotNull(snapshot.card.status.name, snapshot.card.planName).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UsageBlock(usage: UsageSummary) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            val allowed = usage.visitsAllowed
+            Text(
+                if (allowed != null) "${usage.visitsUsed} of $allowed this period"
+                else "${usage.visitsUsed} visits this period",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (allowed != null && allowed > 0) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { usage.visitsUsed.toFloat() / allowed.toFloat() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VisitRow(visit: Visit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column {
+            Text(visit.facilityName, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                listOfNotNull(visit.facilityCity, visit.serviceName).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Text(
+            DateFormat.getDateInstance(DateFormat.SHORT).format(Date(visit.enteredAtMillis)),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}

@@ -1,0 +1,69 @@
+import Shared
+import SwiftUI
+
+struct RootView: View {
+    @EnvironmentObject private var model: CardModel
+
+    var body: some View {
+        Group {
+            if model.isSignedIn {
+                TabView {
+                    CardScreen()
+                        .tabItem { Label("Card", systemImage: "qrcode") }
+                    VisitsScreen()
+                        .tabItem { Label("History", systemImage: "list.bullet") }
+                    SettingsScreen()
+                        .tabItem { Label("Settings", systemImage: "gearshape") }
+                }
+            } else {
+                SignInScreen()
+            }
+        }
+    }
+}
+
+struct SignInScreen: View {
+    @EnvironmentObject private var model: CardModel
+    @State private var identifier = ""
+    @State private var secret = ""
+    @State private var error: String?
+    @State private var isWorking = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Email", text: $identifier)
+                        .textContentType(.username)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Password", text: $secret)
+                        .textContentType(.password)
+                } header: {
+                    Text("Sign in")
+                } footer: {
+                    Text("Credentials go to the provider and the token is kept in the Keychain. Nothing is sent anywhere else.")
+                }
+
+                if let error {
+                    Text(error).foregroundStyle(.red).font(.callout)
+                }
+
+                Button {
+                    Task { await submit() }
+                } label: {
+                    if isWorking { ProgressView() } else { Text("Sign in") }
+                }
+                .disabled(identifier.isEmpty || isWorking)
+            }
+            .navigationTitle("MultiSport")
+        }
+    }
+
+    private func submit() async {
+        isWorking = true
+        error = await model.signIn(identifier: identifier, secret: secret)
+        isWorking = false
+    }
+}

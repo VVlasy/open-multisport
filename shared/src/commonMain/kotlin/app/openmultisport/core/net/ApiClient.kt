@@ -1,0 +1,153 @@
+package app.openmultisport.core.net
+
+import app.openmultisport.core.model.FailureReason
+import app.openmultisport.core.platformHttpClient
+import app.openmultisport.core.runCatchingCancellable
+import app.openmultisport.core.provider.ProviderAuthException
+import app.openmultisport.core.provider.ProviderException
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.logging.LogLevel
+import io.ktor.client.plugins.logging.Logging
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.request
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.serialization.json.Json
+
+/**
+ * Thin JSON-over-HTTP helper shared by the network-backed providers.
+ *
+ * Note the logging level: [LogLevel.INFO] records method, URL and status but
+ * never headers or bodies. Raising it to HEADERS would print the bearer token
+ * into the device log, which on a phone is readable by tooling you don't
+ * control. Use the capture tooling for payloads instead.
+ */
+class ApiClient(
+    baseUrl: String,
+    userAgent: String = "open-multisport/0.1",
+    staticHeaders: Map<String, String> = emptyMap(),
+    enableLogging: Boolean = false,
+    timeoutMillis: Long = 20_000,
+    client: HttpClient? = null,
+) {
+    @PublishedApi
+    internal val baseUrl: String = baseUrl.trimEnd('/')
+
+    @PublishedApi
+    internal val userAgent: String = userAgent
+
+    @PublishedApi
+    internal val staticHeaders: Map<String, String> = staticHeaders
+
+    @PublishedApi
+    internal val http: HttpClient = client ?: platformHttpClient {
+        expectSuccess = false
+        install(ContentNegotiation) {
+            json(
+                Json {
+                    ignoreUnknownKeys = true
+                    isLenient = true
+                    explicitNulls = false
+                },
+            )
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = timeoutMillis
+            connectTimeoutMillis = 10_000
+            socketTimeoutMillis = 20_000
+        }
+        if (enableLogging) {
+            install(Logging) { level = LogLevel.INFO }
+        }
+    }
+
+    suspend inline fun <reified T> getJson(
+        path: String,
+        token: String? = null,
+        query: Map<String, String> = emptyMap(),
+    ): T = call {
+        http.get(baseUrl + path) {
+            applyCommonHeaders(token)
+            query.forEach { (key, value) -> parameter(key, value) }
+        }
+    }
+
+    suspend inline fun <reified Req, reified Res> postJson(
+        path: String,
+        body: Req,
+        token: String? = null,
+    ): Res = call {
+        http.post(baseUrl + path) {
+            applyCommonHeaders(token)
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+    }
+
+    suspend fun postEmpty(path: String, token: String? = null) {
+        val response = http.post(baseUrl + path) { applyCommonHeaders(token) }
+        ensureSuccess(response)
+    }
+
+    @PublishedApi
+    internal fun io.ktor.client.request.HttpRequestBuilder.applyCommonHeaders(token: String?) {
+        header("User-Agent", userAgent)
+        header("Accept", "application/json")
+        staticHeaders.forEach { (name, value) -> header(name, value) }
+        token?.let { header("Authorization", "Bearer $it") }
+    }
+
+    /** Runs a request, turning transport and status failures into provider errors. */
+    @PublishedApi
+    internal suspend inline fun <reified T> call(request: () -> HttpResponse): T {
+        val response = try {
+            request()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: ProviderException) {
+            throw failure
+        } catch (failure: Throwable) {
+            throw ProviderException(FailureReason.NETWORK, failure.message ?: "network request failed", failure)
+        }
+        ensureSuccess(response)
+        return try {
+            response.body()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Throwable) {
+            throw ProviderException(
+                FailureReason.PROTOCOL,
+                "could not decode ${response.status.value} response from ${response.request.url}",
+                failure,
+            )
+        }
+    }
+
+    @PublishedApi
+    internal suspend fun ensureSuccess(response: HttpResponse) {
+        val status = response.status.value
+        if (status in 200..299) return
+        val detail = runCatchingCancellable { response.bodyAsText().take(500) }.getOrDefault("")
+        throw when (status) {
+            401, 403 -> ProviderAuthException("authentication rejected ($status) $detail")
+            429 -> ProviderException(FailureReason.RATE_LIMITED, "rate limited ($status) $detail")
+            in 500..599 -> ProviderException(FailureReason.SERVER, "server error ($status) $detail")
+            else -> ProviderException(FailureReason.UNKNOWN, "unexpected status $status $detail")
+        }
+    }
+
+    fun close() {
+        http.close()
+    }
+}

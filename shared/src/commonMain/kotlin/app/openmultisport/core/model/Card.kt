@@ -1,0 +1,84 @@
+package app.openmultisport.core.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class HmacAlgorithm { SHA1, SHA256 }
+
+/** How the check-in code has to be drawn at the reader. */
+@Serializable
+enum class Symbology { QR, CODE_128, PDF_417, AZTEC, EAN_13, DATA_MATRIX, TEXT }
+
+@Serializable
+enum class CardStatus { ACTIVE, SUSPENDED, EXPIRED, UNKNOWN }
+
+@Serializable
+data class Card(
+    val id: String,
+    val holderName: String? = null,
+    /** Masked for display - never the full number. */
+    val displayNumber: String? = null,
+    val status: CardStatus = CardStatus.UNKNOWN,
+    val planName: String? = null,
+    val validUntilMillis: Long? = null,
+)
+
+/**
+ * What the app needs in order to show a check-in code.
+ *
+ * The three shapes are deliberately different in what they let the watch do:
+ *
+ *  - [Static]   a code fixed to the card. The watch can always show it.
+ *  - [Rotating] derived from a seed and the clock. The watch can show it
+ *               offline and indefinitely, which is the best case.
+ *  - [Issued]   minted by the server with an expiry. The watch can only show it
+ *               while it is fresh, and needs the phone to get a new one.
+ *
+ * Which one MultiSport actually uses is what step 3 and step 5 of the capture
+ * in docs/SNIFFING.md are for.
+ */
+@Serializable
+sealed interface CheckInCredential {
+    val symbology: Symbology
+
+    @Serializable
+    @SerialName("static")
+    data class Static(
+        override val symbology: Symbology,
+        val payload: String,
+    ) : CheckInCredential
+
+    @Serializable
+    @SerialName("rotating")
+    data class Rotating(
+        override val symbology: Symbology,
+        val secretBase32: String,
+        val periodSeconds: Int = 30,
+        val digits: Int = 6,
+        val algorithm: HmacAlgorithm = HmacAlgorithm.SHA1,
+        /** Prefix/suffix the reader expects around the derived digits, if any. */
+        val payloadPrefix: String = "",
+        val payloadSuffix: String = "",
+    ) : CheckInCredential
+
+    @Serializable
+    @SerialName("issued")
+    data class Issued(
+        override val symbology: Symbology,
+        val payload: String,
+        val issuedAtMillis: Long,
+        val validForSeconds: Int,
+    ) : CheckInCredential
+}
+
+/** A credential resolved against a point in time - this is what gets drawn. */
+data class RenderedCode(
+    val payload: String,
+    val symbology: Symbology,
+    /** Null when the code does not expire. */
+    val secondsRemaining: Int?,
+    val expiresAtMillis: Long?,
+    /** True when the code is past its validity and needs a refresh to be trusted. */
+    val isStale: Boolean,
+)
