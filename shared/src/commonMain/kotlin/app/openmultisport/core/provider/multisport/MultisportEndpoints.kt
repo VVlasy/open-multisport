@@ -1,52 +1,49 @@
 package app.openmultisport.core.provider.multisport
 
 /**
- * Everything about the MultiSport backend that the capture has to establish.
+ * The MultiSport backend, as mapped in docs/API-NOTES.md.
  *
- * It is data, not code, so that filling it in after a capture session is an
- * edit to one object rather than a rewrite of the provider. `analyze.py` emits
- * `api/observed/endpoints.kt.txt` in a shape you can copy straight in here.
+ * It is data, not code, so a locale change is an edit to one object. Paths on
+ * this API carry the country and language as segments
+ * (`/api/v1/{country}/{lang}/Controller/Action`), so both are configuration
+ * here rather than hardcoded in the provider.
  *
- * The default base URL is deliberately an RFC 2606 `.invalid` host: if it is
- * ever left unset the request fails to resolve loudly instead of quietly
- * reaching some real server.
+ * Host: `api-mobile.bsinternational.pl` (Benefit Systems international). Auth is
+ * an OAuth2 password grant at `/connect/token`; there is no refresh token.
  */
 data class MultisportEndpoints(
-    val baseUrl: String = "https://api.unknown.invalid",
+    val baseUrl: String = "https://api-mobile.bsinternational.pl",
 
-    // --- auth -------------------------------------------------------------
-    val login: String = "/api/v1/auth/login",
-    val refresh: String = "/api/v1/auth/refresh",
-    val logout: String = "/api/v1/auth/logout",
+    /** Country and language path segments — Czech is `cz`/`cs`. */
+    val country: String = "cz",
+    val lang: String = "cs",
 
-    // --- card and code ----------------------------------------------------
-    val profile: String = "/api/v1/profile",
-    val card: String = "/api/v1/card",
-    val checkInCode: String = "/api/v1/card/code",
+    /** OAuth client id observed in the password grant. */
+    val clientId: String = "euz-user",
 
-    // --- history ----------------------------------------------------------
-    val visits: String = "/api/v1/visits",
-    val usage: String = "/api/v1/usage",
+    /** The app sends this exact User-Agent; the API is happier when it matches. */
+    val userAgent: String = "MOB-APP/2026082602",
 
-    // --- request shaping --------------------------------------------------
-    /**
-     * Several apps' APIs reject requests whose User-Agent does not look like
-     * the app. If the capture shows that, put the observed value here.
-     */
-    val userAgent: String = "open-multisport/0.1",
-    /** Extra constant headers the capture showed on every request. */
-    val staticHeaders: Map<String, String> = emptyMap(),
-    /** Query parameter names for pagination, as observed. */
-    val pageParameter: String = "page",
-    val pageSizeParameter: String = "size",
+    /** Constant headers the capture showed on every request. */
+    val staticHeaders: Map<String, String> = mapOf("Accept-Language" to "en-US,en;q=0.9"),
 ) {
+    val tokenPath: String get() = "/connect/token"
+    val logoutPath: String get() = "/connect/logout"
+    val utcNowPath: String get() = "/UtcNow"
+
+    fun cardDetailsPath(): String = "/api/v1/$country/$lang/Card/GetUserCardDetails"
+
     val isConfigured: Boolean get() = !baseUrl.contains(".invalid")
 
     companion object {
+        /** The captured Czech configuration - the default. */
+        val CZ = MultisportEndpoints()
+
         /**
-         * Fill this in from `api/observed/inventory.md` once you have captured
-         * the API, and record the reasoning in docs/API-NOTES.md.
+         * An intentionally unresolvable configuration, kept so callers can
+         * represent "no backend selected" without a null. Its `.invalid` host
+         * fails loudly rather than reaching a real server.
          */
-        val NOT_YET_CAPTURED = MultisportEndpoints()
+        val NOT_YET_CAPTURED = MultisportEndpoints(baseUrl = "https://api.unknown.invalid")
     }
 }

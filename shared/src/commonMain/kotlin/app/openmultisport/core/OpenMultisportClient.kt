@@ -9,6 +9,7 @@ import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.model.Session
 import app.openmultisport.core.model.SnapshotResult
 import app.openmultisport.core.model.SnapshotCodec
+import app.openmultisport.core.model.StoredCredentials
 import app.openmultisport.core.provider.ProviderException
 import app.openmultisport.core.provider.SignInRequest
 import app.openmultisport.core.provider.SportsProvider
@@ -34,19 +35,47 @@ class OpenMultisportClient(
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val mutex = Mutex()
 
+    /**
+     * Server clock minus device clock, in millis, or null if unknown.
+     *
+     * A time-derived code (MultiSport's) must agree with the server on which
+     * second it is. This offset is measured once per refresh from the
+     * provider's server-time endpoint and added to the device clock when the
+     * code is rendered, so a phone whose clock is off still produces a code the
+     * reader accepts. The watch, with no network, simply renders from its own
+     * clock - which is the offline case the code tolerates by design.
+     */
+    private var serverTimeOffsetMillis: Long? = null
+
     val providerId: String get() = provider.id
     val providerName: String get() = provider.displayName
 
     /** True when the watch can render a code with the phone out of range. */
     val supportsOfflineCode: Boolean get() = provider.capabilities.offlineCode
 
-    val isSignedIn: Boolean get() = readSession() != null
+    /**
+     * Signed in if there is a session, or credentials to make one. The latter
+     * keeps the card on screen after the hour-long token lapses rather than
+     * bouncing to sign-in, since the next load renews it silently.
+     */
+    val isSignedIn: Boolean get() = readSession() != null || readCredentials() != null
 
     // ------------------------------------------------------------------ auth
     suspend fun signIn(identifier: String, secret: String, deviceId: String? = null): Outcome<Unit> =
         guard {
             val session = provider.signIn(SignInRequest(identifier, secret, deviceId))
             writeSession(session)
+            // Providers that cannot refresh a session can only renew it by
+            // signing in again, so the credentials have to be kept for that.
+            if (!provider.capabilities.sessionRefresh) {
+                secureStore.write(
+                    StoreKeys.CREDENTIALS,
+                    json.encodeToString(
+                        StoredCredentials.serializer(),
+                        StoredCredentials(identifier, secret, deviceId),
+                    ),
+                )
+            }
             Outcome.Success(Unit)
         }
 
@@ -54,6 +83,7 @@ class OpenMultisportClient(
         readSession()?.let { session -> runCatchingCancellable { provider.signOut(session) } }
         secureStore.delete(StoreKeys.SESSION)
         secureStore.delete(StoreKeys.SNAPSHOT)
+        secureStore.delete(StoreKeys.CREDENTIALS)
     }
 
     // -------------------------------------------------------------- snapshot
@@ -74,6 +104,30 @@ class OpenMultisportClient(
             "Not signed in",
         )
 
+        // Align the code's clock with the server's, once per refresh.
+        val serverMillis = runCatchingCancellable { provider.serverTimeMillis() }.getOrNull()
+        serverTimeOffsetMillis = serverMillis?.let { it - clock.nowMillis() }
+
+        val snapshot = snapshotWithReauth(session, visitCount)
+        secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(snapshot))
+        Outcome.Success(snapshot)
+    }
+
+    /** Builds the snapshot, retrying once from stored credentials on a 401. */
+    private suspend fun snapshotWithReauth(session: Session, visitCount: Int): CardSnapshot =
+        try {
+            buildSnapshot(session, visitCount)
+        } catch (failure: ProviderException) {
+            if (failure.reason != FailureReason.AUTH_REQUIRED) throw failure
+            val credentials = readCredentials() ?: throw failure
+            val renewed = provider.signIn(
+                SignInRequest(credentials.identifier, credentials.secret, credentials.deviceId),
+            )
+            writeSession(renewed)
+            buildSnapshot(renewed, visitCount)
+        }
+
+    private suspend fun buildSnapshot(session: Session, visitCount: Int): CardSnapshot {
         val card = provider.loadCard(session)
         val credential = provider.loadCredential(session)
         val member = runCatchingCancellable { provider.loadMember(session) }.getOrNull()
@@ -84,7 +138,7 @@ class OpenMultisportClient(
             runCatchingCancellable { provider.loadVisits(session, 0, visitCount) }.getOrDefault(emptyList())
         } else emptyList()
 
-        val snapshot = CardSnapshot(
+        return CardSnapshot(
             generatedAtMillis = clock.nowMillis(),
             member = member,
             card = card,
@@ -92,8 +146,6 @@ class OpenMultisportClient(
             usage = usage,
             recentVisits = visits,
         )
-        secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(snapshot))
-        Outcome.Success(snapshot)
     }
 
     /** Cached snapshot if it is fresh enough, otherwise a refresh. */
@@ -127,9 +179,18 @@ class OpenMultisportClient(
         SnapshotResult.from(refreshSnapshot())
 
     // ------------------------------------------------------------------ code
-    /** Resolves the snapshot's credential against now. Pure; safe to call every second. */
-    fun renderCode(snapshot: CardSnapshot): RenderedCode =
-        CheckInCodeEngine.render(snapshot.credential, clock.nowMillis())
+    /**
+     * Resolves the snapshot's credential against now, corrected to the server
+     * clock when the offset is known. Pure; safe to call every second.
+     */
+    fun renderCode(snapshot: CardSnapshot): RenderedCode {
+        val offset = serverTimeOffsetMillis
+        return CheckInCodeEngine.render(
+            credential = snapshot.credential,
+            nowMillis = clock.nowMillis() + (offset ?: 0L),
+            serverTime = offset != null,
+        )
+    }
 
     fun needsCodeRefresh(snapshot: CardSnapshot): Boolean =
         CheckInCodeEngine.needsRefresh(snapshot.credential, clock.nowMillis())
@@ -149,13 +210,30 @@ class OpenMultisportClient(
 
     private suspend fun validSession(): Session? = mutex.withLock {
         val session = readSession() ?: return null
-        if (!session.isExpired(clock.nowMillis()) || !provider.capabilities.sessionRefresh) {
+        if (!session.isExpired(clock.nowMillis())) {
             return session
         }
-        val refreshed = runCatchingCancellable { provider.refreshSession(session) }.getOrNull() ?: return session
-        writeSession(refreshed)
-        refreshed
+        // A provider that refreshes: exchange the (refresh) token.
+        if (provider.capabilities.sessionRefresh) {
+            val refreshed = runCatchingCancellable { provider.refreshSession(session) }.getOrNull()
+                ?: return session
+            writeSession(refreshed)
+            return refreshed
+        }
+        // A provider that cannot refresh (MultiSport): sign in again from the
+        // stored credentials, the way the official app does.
+        val credentials = readCredentials() ?: return session
+        val renewed = runCatchingCancellable {
+            provider.signIn(SignInRequest(credentials.identifier, credentials.secret, credentials.deviceId))
+        }.getOrNull() ?: return session
+        writeSession(renewed)
+        renewed
     }
+
+    private fun readCredentials(): StoredCredentials? =
+        secureStore.read(StoreKeys.CREDENTIALS)?.let {
+            runCatching { json.decodeFromString(StoredCredentials.serializer(), it) }.getOrNull()
+        }
 
     private inline fun <T> guard(block: () -> Outcome<T>): Outcome<T> = try {
         block()

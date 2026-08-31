@@ -11,7 +11,16 @@ import app.openmultisport.core.model.RenderedCode
  */
 object CheckInCodeEngine {
 
-    fun render(credential: CheckInCredential, nowMillis: Long): RenderedCode = when (credential) {
+    /**
+     * @param serverTime whether [nowMillis] is aligned to the server clock. It
+     * only affects credentials that encode that fact (MultiSport's does); for
+     * the others it is ignored.
+     */
+    fun render(
+        credential: CheckInCredential,
+        nowMillis: Long,
+        serverTime: Boolean = false,
+    ): RenderedCode = when (credential) {
         is CheckInCredential.Static -> RenderedCode(
             payload = credential.payload,
             symbology = credential.symbology,
@@ -54,10 +63,10 @@ object CheckInCodeEngine {
 
         is CheckInCredential.Multisport -> {
             // Regenerated every whole second from the clock; never stale, never
-            // needs the network. `serverTime` only sets a payload flag.
+            // needs the network. `serverTime` only sets a flag in the payload.
             val nextSecondMillis = (nowMillis / 1000 + 1) * 1000
             RenderedCode(
-                payload = VisitCode.generate(credential, nowMillis, serverTime = false),
+                payload = VisitCode.generate(credential, nowMillis, serverTime = serverTime),
                 symbology = credential.symbology,
                 secondsRemaining = 1,
                 expiresAtMillis = nextSecondMillis,

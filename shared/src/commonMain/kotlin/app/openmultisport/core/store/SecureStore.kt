@@ -31,4 +31,14 @@ class InMemorySecureStore(initial: Map<String, String> = emptyMap()) : SecureSto
 object StoreKeys {
     const val SESSION = "session.v1"
     const val SNAPSHOT = "snapshot.v1"
+
+    /**
+     * The sign-in credentials, kept so an expired session can be renewed.
+     *
+     * Only written for providers that issue no refresh token - MultiSport's
+     * password grant is one, and the official app does exactly the same thing.
+     * Storage is the platform keystore (iOS Keychain / Android Keystore), the
+     * same place the access token lives, and it is deleted on sign-out.
+     */
+    const val CREDENTIALS = "credentials.v1"
 }

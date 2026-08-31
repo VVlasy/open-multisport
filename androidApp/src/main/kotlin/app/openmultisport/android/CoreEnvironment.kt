@@ -35,7 +35,7 @@ object CoreEnvironment {
         val provider: SportsProvider = when (providerChoice(context)) {
             ProviderChoice.DEMO -> DemoProvider(SystemClock)
             ProviderChoice.MULTISPORT -> {
-                val endpoints = MultisportEndpoints.NOT_YET_CAPTURED
+                val endpoints = MultisportEndpoints.CZ
                 MultisportProvider(
                     endpoints = endpoints,
                     api = ApiClient(

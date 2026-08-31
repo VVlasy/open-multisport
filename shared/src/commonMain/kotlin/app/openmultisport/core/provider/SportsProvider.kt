@@ -37,6 +37,15 @@ interface SportsProvider {
     suspend fun loadVisits(session: Session, page: Int = 0, pageSize: Int = 20): List<Visit>
 
     suspend fun signOut(session: Session) {}
+
+    /**
+     * Authoritative server time in epoch millis, or null when the provider has
+     * no way to supply it. Used to keep a clock-derived code (see
+     * `CheckInCredential.Multisport`) aligned with the server's second even if
+     * the device clock drifts. Best-effort: callers fall back to the device
+     * clock, which is exactly the offline case such a code is built to survive.
+     */
+    suspend fun serverTimeMillis(): Long? = null
 }
 
 data class ProviderCapabilities(
