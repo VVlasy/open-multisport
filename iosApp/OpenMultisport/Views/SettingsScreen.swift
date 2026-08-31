@@ -25,10 +25,9 @@ struct SettingsScreen: View {
                     }
                     .onChange(of: provider) { _, newValue in
                         CoreEnvironment.provider = newValue
+                        model.replaceClient(CoreEnvironment.makeClient())
+                        Task { await model.load() }
                     }
-                    Text("Switching takes effect on next launch.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 Section {

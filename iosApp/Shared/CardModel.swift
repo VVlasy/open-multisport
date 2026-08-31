@@ -26,7 +26,7 @@ final class CardModel: ObservableObject {
         case failed(String)
     }
 
-    private let client: OpenMultisportClient
+    private(set) var client: OpenMultisportClient
     private var ticker: Timer?
 
     init(client: OpenMultisportClient) {
@@ -108,6 +108,20 @@ final class CardModel: ObservableObject {
         snapshot = nil
         code = nil
         status = .needsSignIn
+    }
+
+    /// Replaces the underlying client (e.g. after switching provider in Settings).
+    func replaceClient(_ newClient: OpenMultisportClient) {
+        ticker?.invalidate()
+        ticker = nil
+        client = newClient
+        snapshot = nil
+        code = nil
+        if let cached = client.cachedSnapshot() {
+            apply(cached)
+        } else {
+            status = client.isSignedIn ? .idle : .needsSignIn
+        }
     }
 
     /// Ticks once a second only while a code actually counts down.

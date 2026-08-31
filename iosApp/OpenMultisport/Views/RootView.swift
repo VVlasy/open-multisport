@@ -28,6 +28,7 @@ struct SignInScreen: View {
     @State private var secret = ""
     @State private var error: String?
     @State private var isWorking = false
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
@@ -58,6 +59,16 @@ struct SignInScreen: View {
                 .disabled(identifier.isEmpty || isWorking)
             }
             .navigationTitle("MultiSport")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape")
+                    }
+                }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsScreen()
+            }
         }
     }
 

@@ -1,4 +1,6 @@
+#if canImport(CoreImage)
 import CoreImage
+#endif
 import Foundation
 import Shared
 import SwiftUI
@@ -15,9 +17,12 @@ import SwiftUI
 /// watch which symbologies render - see docs/WATCH.md.
 enum CodeRenderer {
 
+    #if canImport(CoreImage)
     private static let context = CIContext(options: [.useSoftwareRenderer: true])
+    #endif
 
     static func image(for code: RenderedCode, scale: CGFloat = 12) -> CGImage? {
+        #if canImport(CoreImage)
         guard let data = code.payload.data(using: .ascii) ?? code.payload.data(using: .utf8) else {
             return nil
         }
@@ -38,6 +43,9 @@ enum CodeRenderer {
         guard let output = filter.outputImage else { return nil }
         let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         return context.createCGImage(scaled, from: scaled.extent)
+        #else
+        return nil
+        #endif
     }
 
     private static func filterName(for symbologyName: String) -> String? {

@@ -1,12 +1,11 @@
 # Version catalog. Versions were resolved against Maven Central / Google Maven
 # and are the newest stable releases as of 2026-08-31 that build against
-# compileSdk 36 (the newest platform installable from the stable SDK channel).
-# Newer AndroidX releases declare minCompileSdk=37; raise androidCompileSdk to
-# 37 first if you bump them - the build fails with an AAR metadata error
-# naming the offending library otherwise.
+# compileSdk 36. Newer AndroidX releases declare minCompileSdk=37; raise
+# androidCompileSdk to 37 first if you bump them - the build fails with an
+# AAR metadata error naming the offending library otherwise.
 [versions]
 kotlin = "2.4.10"
-agp = "8.13.2"
+agp = "9.3.0"
 ktor = "3.5.2"
 serialization = "1.11.0"
 coroutines = "1.11.0"

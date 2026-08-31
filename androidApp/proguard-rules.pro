@@ -1,11 +1,7 @@
 # ---------------------------------------------------------------------------
 # kotlinx.serialization
 #
-# These are the rules published by the kotlinx.serialization project. They
-# matter more than usual here: the R8 bundled with AGP 8.13 cannot parse the
-# metadata produced by Kotlin 2.4 (it logs "An error occurred when parsing
-# kotlin metadata" during minification), so R8's Kotlin-aware handling is not
-# available and the keep rules have to be complete on their own.
+# These are the rules published by the kotlinx.serialization project.
 # ---------------------------------------------------------------------------
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
 
