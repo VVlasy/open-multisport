@@ -8,13 +8,53 @@ import Shared
 /// `.multisport` once `MultisportEndpoints` is filled in - see docs/SNIFFING.md.
 enum ProviderChoice: String, CaseIterable {
     case demo
+    case multisportSeed
     case multisport
 
     var displayName: String {
         switch self {
         case .demo: return "Demo"
+        case .multisportSeed: return "MultiSport (seeded)"
         case .multisport: return "MultiSport"
         }
+    }
+}
+
+/// Your own card values, entered on-device (Settings) and stored locally.
+///
+/// These identify your MultiSport card, so they are never committed: they live
+/// only in this install's `UserDefaults`. `SeededMultisportProvider` turns them
+/// into a real, scannable check-in code with no backend - see docs/WATCH.md.
+struct SeedCard {
+    var cardServiceId: Int
+    var installationId: String
+    var countryCode: String
+    var countryWindId: Int
+    var holderName: String
+    var displayNumber: String
+
+    var isComplete: Bool { cardServiceId > 0 && !installationId.isEmpty }
+
+    static var current: SeedCard {
+        let d = UserDefaults.standard
+        return SeedCard(
+            cardServiceId: d.integer(forKey: "seed.cardServiceId"),
+            installationId: d.string(forKey: "seed.installationId") ?? "",
+            countryCode: d.string(forKey: "seed.countryCode") ?? "cz",
+            countryWindId: d.object(forKey: "seed.countryWindId") == nil ? 1 : d.integer(forKey: "seed.countryWindId"),
+            holderName: d.string(forKey: "seed.holderName") ?? "",
+            displayNumber: d.string(forKey: "seed.displayNumber") ?? ""
+        )
+    }
+
+    func save() {
+        let d = UserDefaults.standard
+        d.set(cardServiceId, forKey: "seed.cardServiceId")
+        d.set(installationId, forKey: "seed.installationId")
+        d.set(countryCode, forKey: "seed.countryCode")
+        d.set(countryWindId, forKey: "seed.countryWindId")
+        d.set(holderName, forKey: "seed.holderName")
+        d.set(displayNumber, forKey: "seed.displayNumber")
     }
 }
 
@@ -35,6 +75,18 @@ enum CoreEnvironment {
         switch provider {
         case .demo:
             sportsProvider = DemoProvider(clock: SystemClock.shared)
+        case .multisportSeed:
+            let seed = SeedCard.current
+            sportsProvider = SeededMultisportProvider(
+                cardServiceId: Int32(seed.cardServiceId),
+                installationId: seed.installationId,
+                countryCode: seed.countryCode,
+                countryWindId: Int32(seed.countryWindId),
+                holderName: seed.holderName.isEmpty ? nil : seed.holderName,
+                cardDisplayNumber: seed.displayNumber.isEmpty ? nil : seed.displayNumber,
+                planName: nil,
+                clock: SystemClock.shared
+            )
         case .multisport:
             sportsProvider = MultisportProvider(
                 endpoints: MultisportEndpoints.companion.NOT_YET_CAPTURED,

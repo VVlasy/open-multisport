@@ -11,8 +11,14 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 VENV="$HERE/.venv"
 
+# On Windows a venv puts its executables in Scripts/, not bin/.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) VBIN="Scripts"; EXE=".exe"; WINDOWS="true" ;;
+  *)                    VBIN="bin";     EXE="";     WINDOWS="false" ;;
+esac
+
 MODE="capture"
-HOSTS='(benefitsystems|multisport|kartamultisport)'
+HOSTS='(bsinternational|benefitsystems|multisport|kartamultisport)'
 PORT="${OM_SNIFF_PORT:-8080}"
 OUT="$ROOT/captures"
 RAW="false"
@@ -29,9 +35,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -x "$VENV/bin/mitmdump" ] || { echo "run ./tools/sniff/setup.sh first" >&2; exit 1; }
+[ -x "$VENV/$VBIN/mitmdump$EXE" ] || { echo "run ./tools/sniff/setup.sh first" >&2; exit 1; }
 
 lan_ip() {
+  # Windows: the address on whichever interface holds the default gateway.
+  if [ "$WINDOWS" = "true" ]; then
+    ip="$(powershell.exe -NoProfile -Command '(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -ne $null } | Select-Object -First 1).IPv4Address.IPAddress' 2>/dev/null | tr -d '\r\n ')"
+    [ -n "$ip" ] && { echo "$ip"; return; }
+  fi
+  # macOS
   if command -v ipconfig >/dev/null 2>&1; then
     for iface in en0 en1 en2; do
       ip="$(ipconfig getifaddr "$iface" 2>/dev/null || true)"
@@ -69,7 +81,7 @@ cat <<BANNER
 
 BANNER
 
-exec "$VENV/bin/mitmdump" \
+exec "$VENV/$VBIN/mitmdump$EXE" \
   --listen-port "$PORT" \
   --set connection_strategy=lazy \
   -s "$HERE/mitm_addon.py" \

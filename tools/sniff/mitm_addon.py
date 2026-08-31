@@ -72,6 +72,11 @@ SENSITIVE_KEY_PATTERNS = (
     "pesel",
     "ssn",
     "email",
+    # The OAuth password grant sends the account address as "username", which
+    # matched none of the patterns above and landed in a capture in the clear.
+    "username",
+    "user_name",
+    "login",
     "phone",
     "msisdn",
     "firstname",

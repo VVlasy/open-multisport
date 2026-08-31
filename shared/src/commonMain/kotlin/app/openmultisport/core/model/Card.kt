@@ -70,6 +70,30 @@ sealed interface CheckInCredential {
         val issuedAtMillis: Long,
         val validForSeconds: Int,
     ) : CheckInCredential
+
+    /**
+     * MultiSport's own visit code, generated on the device once per second.
+     *
+     * This is a special case of [Rotating] whose algorithm is not TOTP: the
+     * payload is a `.`-separated string ending in `:`, and the last field is the
+     * 16-byte installation GUID XORed with the current timestamp (see
+     * `VisitCode` and docs/API-NOTES.md). It carries no shared secret - every
+     * input below is public card data - so the watch can produce a valid,
+     * scannable code with only the clock. That is why it is offline-forever.
+     *
+     * [installationId] must be the GUID the official app registered as the
+     * card's virtual-access device (`currentVAPhoneInstallationId`); a code
+     * built from any other GUID is rejected at the reader.
+     */
+    @Serializable
+    @SerialName("multisport")
+    data class Multisport(
+        override val symbology: Symbology = Symbology.QR,
+        val cardServiceId: Int,
+        val installationId: String,
+        val countryCode: String,
+        val countryWindId: Int,
+    ) : CheckInCredential
 }
 
 /** A credential resolved against a point in time - this is what gets drawn. */

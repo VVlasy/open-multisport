@@ -51,6 +51,19 @@ object CheckInCodeEngine {
                 isStale = remainingMillis <= 0,
             )
         }
+
+        is CheckInCredential.Multisport -> {
+            // Regenerated every whole second from the clock; never stale, never
+            // needs the network. `serverTime` only sets a payload flag.
+            val nextSecondMillis = (nowMillis / 1000 + 1) * 1000
+            RenderedCode(
+                payload = VisitCode.generate(credential, nowMillis, serverTime = false),
+                symbology = credential.symbology,
+                secondsRemaining = 1,
+                expiresAtMillis = nextSecondMillis,
+                isStale = false,
+            )
+        }
     }
 
     /**
@@ -61,7 +74,10 @@ object CheckInCodeEngine {
      */
     fun needsRefresh(credential: CheckInCredential, nowMillis: Long, leadSeconds: Int = 20): Boolean =
         when (credential) {
-            is CheckInCredential.Static, is CheckInCredential.Rotating -> false
+            is CheckInCredential.Static,
+            is CheckInCredential.Rotating,
+            is CheckInCredential.Multisport,
+            -> false
             is CheckInCredential.Issued -> {
                 val expiresAt = credential.issuedAtMillis + credential.validForSeconds * 1000L
                 nowMillis >= expiresAt - leadSeconds * 1000L
