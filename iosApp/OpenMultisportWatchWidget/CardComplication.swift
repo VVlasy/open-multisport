@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetKit
 
 /// A watch-face complication whose only job is to open the app.
@@ -70,10 +71,24 @@ struct CardComplicationView: View {
     /// The app's own mark. It is a white shape on transparency, exported as a
     /// template so the watch face tints it like every other complication -
     /// the full app icon would arrive as a filled square once desaturated.
+    ///
+    /// Loaded through UIImage so a failed asset lookup degrades to a visible
+    /// SF symbol instead of rendering nothing - an empty image and a redaction
+    /// skeleton look identical from the wrist, and that ambiguity has already
+    /// cost a day.
     private var mark: some View {
-        Image("ComplicationIcon")
-            .resizable()
-            .scaledToFit()
+        Group {
+            if let ui = UIImage(named: "ComplicationIcon") {
+                Image(uiImage: ui)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Image(systemName: "sportscourt")
+                    .resizable()
+                    .scaledToFit()
+            }
+        }
     }
 }
 
@@ -84,6 +99,11 @@ struct CardComplication: Widget {
                 // Required on watchOS 10+; accessory widgets are tinted by the
                 // face, so the container itself stays out of the way.
                 .containerBackground(.clear, for: .widget)
+                // Never redact. Redaction exists to hide personal data in the
+                // placeholder state, and this widget has none - it is a logo
+                // and the app's name. Left to its own devices the system has
+                // been showing the redaction skeleton *instead of* content.
+                .unredacted()
         }
         .configurationDisplayName("OpenMultisport")
         .description("Opens your card, one tap from the watch face.")

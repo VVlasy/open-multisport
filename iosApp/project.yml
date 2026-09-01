@@ -123,6 +123,12 @@ targets:
         # taken any other unused one does just as well.
         PRODUCT_BUNDLE_IDENTIFIER: app.openmultisport.ios.watchkitapp.cardface
         TARGETED_DEVICE_FAMILY: "4"
+        # Debug builds normally split into a stub executable plus a debug dylib
+        # the stub loads - fine for an app Xcode launches, but this extension is
+        # launched by the system after being sideloaded via devicectl, and a
+        # widget process that fails to start renders as a permanent placeholder
+        # skeleton. Link it as one ordinary binary instead.
+        ENABLE_DEBUG_DYLIB: NO
     info:
       path: OpenMultisportWatchWidget/Info.plist
       properties:
