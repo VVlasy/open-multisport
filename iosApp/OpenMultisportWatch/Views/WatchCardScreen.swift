@@ -62,6 +62,12 @@ struct WatchCardScreen: View {
         .onChange(of: model.canShowCode) { _, canShow in
             if canShow { showUnavailableSheet = false }
         }
+        // A revoke landing while the sheet is open takes the screen over, so
+        // the sheet gets out of the way rather than being dismissed by hand to
+        // reveal a second message underneath.
+        .onChange(of: model.isRevoked) { _, revoked in
+            if revoked { showUnavailableSheet = false }
+        }
         .onAppear { announceUnavailableIfNeeded() }
         .onChange(of: model.canShowCode) { _, canShow in
             if !canShow { announceUnavailableIfNeeded() }
@@ -359,7 +365,14 @@ struct WatchCardScreen: View {
     }
 
     private func announceUnavailableIfNeeded() {
-        guard model.code != nil, !model.canShowCode, !hasAnnouncedUnavailable else { return }
+        // Never over a revoke. Both states mean "no code for you", but the
+        // revoke notice is the definitive one - and "move your iPhone closer,
+        // try again" is advice that a revoke immediately contradicts. Showing
+        // them back to back reads as the app changing its mind.
+        guard model.code != nil,
+              !model.canShowCode,
+              !model.isRevoked,
+              !hasAnnouncedUnavailable else { return }
         hasAnnouncedUnavailable = true
         showUnavailableSheet = true
     }
