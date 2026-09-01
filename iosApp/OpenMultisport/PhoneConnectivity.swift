@@ -218,7 +218,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// The phone and the watch share one virtual-access registration, so when
     /// the card is activated on another device they are both the old device -
     /// and the right answer for both is to stop, not to sync harder.
-    func reconcile(_ snapshot: CardSnapshot) {
+    /// - Returns: false when the snapshot must not reach the wrist at all, so a
+    ///   caller holding one can refuse rather than merely follow this with a
+    ///   check that has already been overtaken.
+    @discardableResult
+    func reconcile(_ snapshot: CardSnapshot) -> Bool {
         let client = CoreEnvironment.client
         let change = client.reconcileDeviceBinding(snapshot: snapshot)
         // Superseded, or never set up on this device at all: either way there is
@@ -227,10 +231,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             print("[watch-sync] no virtual access on this device; retiring this phone and watch")
             client.revokeFromWatch()
             sendRevoke()
-            return
+            return false
         }
-        guard client.cardLocation == .phone else { return }
+        guard client.cardLocation == .phone else { return false }
         send(snapshot)
+        return true
     }
 
     private func push(_ snapshot: CardSnapshot, on session: WCSession) {
@@ -433,13 +438,19 @@ extension PhoneConnectivity: WCSessionDelegate {
                 replyHandler([:])
                 return
             }
+            // The binding check comes first, not after: answering and then
+            // revoking hands the watch a code it was never entitled to and
+            // relies on a second message to take it back. `reconcile` also
+            // leaves a servable snapshot in the application context, so a watch
+            // that cold starts later finds it without having to ask again.
+            guard self.reconcile(snapshot) else {
+                replyHandler([:])
+                return
+            }
             replyHandler([
                 WatchSync.shared.VERSION_KEY: WatchSync.shared.PROTOCOL_VERSION,
                 WatchSync.shared.SNAPSHOT_KEY: SnapshotCodec.shared.encode(snapshot: snapshot),
             ])
-            // Also leave it in the application context, so a watch that cold
-            // starts later finds it without having to ask again.
-            self.reconcile(snapshot)
         }
     }
 

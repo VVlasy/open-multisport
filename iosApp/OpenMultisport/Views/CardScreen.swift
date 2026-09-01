@@ -235,7 +235,7 @@ struct CardScreen: View {
     /// Identical to the Settings flow on purpose - custody moves only when the
     /// watch confirms, wherever the hand-off started from.
     private func performTransfer() {
-        guard let snapshot = model.snapshot else { return }
+        guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
         let creds = model.client.storedCredentialsJson() ?? ""
         connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
     }
@@ -256,10 +256,13 @@ struct CardScreen: View {
         UIScreen.main.brightness = 1.0
     }
 
+    /// Consumes the captured value, so only a raise that actually took one can
+    /// restore it. Without that, turning the setting off left the last captured
+    /// brightness to be re-applied on every exit.
     private func restoreBrightness() {
-        if let previousBrightness {
-            UIScreen.main.brightness = previousBrightness
-        }
+        guard let previousBrightness else { return }
+        UIScreen.main.brightness = previousBrightness
+        self.previousBrightness = nil
     }
 }
 

@@ -370,6 +370,31 @@ class OpenMultisportClientTest {
     }
 
     @Test
+    fun aBindingWrittenInGenerateModeIsUselessToCopyModeUntilItIsCleared() = runTest {
+        // Regression: the binding's installationId means "this install" in
+        // generate mode and "the registered device" in copy mode, so carrying
+        // one across a mode switch leaves a card that can never match again.
+        // The UI clears it on the switch; this pins down why it must.
+        val store = InMemorySecureStore()
+        val provider = multisportProvider("11111111-1111-1111-1111-111111111111")
+        val generateMode = OpenMultisportClient(provider, store, clock, localInstallationId = ours)
+        generateMode.signIn("me@example.test", "secret")
+        generateMode.reconcileDeviceBinding((generateMode.refreshSnapshot() as Outcome.Success).value)
+        assertTrue(generateMode.isDeviceSuperseded)
+
+        // Same store, copy mode now. The stale binding claims our own id, which
+        // the server will never report, so the supersede can never lift.
+        val copyMode = OpenMultisportClient(provider, store, clock)
+        val snapshot = (copyMode.refreshSnapshot() as Outcome.Success).value
+        assertEquals(DeviceBindingChange.SUPERSEDED, copyMode.reconcileDeviceBinding(snapshot))
+
+        copyMode.clearDeviceBinding()
+
+        assertEquals(DeviceBindingChange.ADOPTED, copyMode.reconcileDeviceBinding(snapshot))
+        assertFalse(copyMode.isDeviceSuperseded)
+    }
+
+    @Test
     fun signingOutForgetsTheBinding() = runTest {
         val (client, _, store) = client(multisportProvider("11111111-1111-1111-1111-111111111111"))
         client.signIn("me@example.test", "secret")

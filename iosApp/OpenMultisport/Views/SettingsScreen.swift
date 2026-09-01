@@ -51,10 +51,15 @@ struct SettingsScreen: View {
                             }
                         }
                         .onChange(of: region) { _, newValue in
-                            CoreEnvironment.region = newValue
-                            model.replaceClient(CoreEnvironment.rebuildClient())
-                            // The session belongs to the old region's account.
-                            Task { await model.signOut() }
+                            Task {
+                                // The session belongs to the old region's
+                                // account - and so does the watch's copy of the
+                                // card, so this has to go through the helper
+                                // that revokes it, not model.signOut() alone.
+                                await signOut()
+                                CoreEnvironment.region = newValue
+                                model.replaceClient(CoreEnvironment.rebuildClient())
+                            }
                         }
                     }
                 } header: {
@@ -288,8 +293,13 @@ struct SettingsScreen: View {
                 Text("Copy from server").tag("copy")
             }
             .onChange(of: loginDeviceMode) { _, _ in
+                // The binding records an id whose meaning depends on the mode:
+                // in generate mode it is *this* install, in copy mode it is the
+                // registered one. Carried across a switch it can never match
+                // again, and the card would stay blocked for good.
+                model.client.clearDeviceBinding()
                 model.replaceClient(CoreEnvironment.rebuildClient())
-                Task { await model.load() }
+                Task { await model.load(forceRefresh: true) }
             }
 
             Button {
@@ -459,11 +469,16 @@ struct SettingsScreen: View {
         if model.snapshot == nil {
             return "No card loaded yet. Pull to refresh on the Check in tab."
         }
+        if model.needsCardSetup {
+            return model.isRegisteredElsewhere
+                ? "The card is registered to another device, so there is no code to put on the watch. Set it up on this iPhone first."
+                : "The card is not set up on this iPhone yet, so there is no code to transfer."
+        }
         return nil
     }
 
     private func performTransfer() {
-        guard let snapshot = model.snapshot else { return }
+        guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
         // Pins the card to this watch. Null when it has not checked in yet;
         // the first check-in after the transfer fills it in.
         // Custody is not flipped here. `PhoneConnectivity` moves it only when

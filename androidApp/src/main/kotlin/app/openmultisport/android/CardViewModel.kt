@@ -126,6 +126,11 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     fun signOut() {
         viewModelScope.launch {
             val provider = client.providerId
+            // The watch first: its copy works offline, so it has to be dropped
+            // whether or not the provider sign-out succeeds. Leaving a usable
+            // card on a wrist after the account is signed out on the phone is
+            // the one thing the custody rules exist to prevent.
+            wearSync.revoke()
             client.signOut()
             // Match the official app: a signed-out install keeps no device
             // identity and no face.
@@ -136,6 +141,20 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             _setupState.value = SetupState.UNKNOWN
             _status.value = Status.NeedsSignIn
         }
+    }
+
+    /**
+     * Switches which device id a login claims, and forgets the old binding.
+     *
+     * The binding records an id whose meaning depends on the mode: in generate
+     * mode it is *this* install, in copy mode it is the registered one. Carried
+     * across a switch it can never match again, and the card would stay blocked
+     * for good.
+     */
+    fun setLoginDeviceMode(mode: LoginDeviceMode) {
+        client.clearDeviceBinding()
+        CoreEnvironment.setLoginDeviceMode(app, mode)
+        rebuildClient()
     }
 
     /** Rebuilds the client after a settings change and reloads through it. */
@@ -188,12 +207,13 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         // Settle the device binding before anything reads it, so a card that
         // now lives elsewhere blocks the code instead of showing a stale one.
         client.reconcileDeviceBinding(snapshot)
-        val needsSetup = client.cardNeedsSetup(snapshot)
-        _setupState.value = when {
-            needsSetup -> SetupState.NOWHERE
+        val was = _setupState.value
+        val now = when {
+            client.cardNeedsSetup(snapshot) -> SetupState.NOWHERE
             client.isDeviceSuperseded -> SetupState.ELSEWHERE
             else -> SetupState.HELD
         }
+        _setupState.value = now
 
         _snapshot.value = snapshot
         _code.value = client.renderCode(snapshot)
@@ -202,11 +222,14 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         // A snapshot this device cannot draw a code from is not one to put on a
         // wrist either - the pair shares one registration. And a watch that was
         // sent a card before it moved must be told, or it goes on showing a code
-        // that is no longer this account's.
-        if (_setupState.value == SetupState.HELD) {
-            wearSync.send(snapshot)
-        } else {
-            wearSync.revoke()
+        // that is no longer this account's. Only on the way out, though: a
+        // revoke on every refresh would be Data Layer traffic every five
+        // minutes saying nothing new. On a change, including the first read of
+        // a cold start - which is exactly when a watch may be holding a card
+        // that moved while the phone app was closed.
+        when {
+            now == SetupState.HELD -> wearSync.send(snapshot)
+            was != now -> wearSync.revoke()
         }
     }
 }

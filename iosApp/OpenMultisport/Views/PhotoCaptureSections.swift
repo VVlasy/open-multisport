@@ -60,19 +60,26 @@ struct PhotoCaptureSections: View {
 
     /// Advisory only: the reader is a human reviewer, not Vision. A picture with
     /// no face found is warned about, never blocked outright.
+    ///
+    /// Off the main actor, because `perform` is synchronous and a `View` is
+    /// main-actor isolated - run inline it froze the form for the length of the
+    /// detection, and the "Checking for face" state never got a frame to appear
+    /// in.
     private func check(_ image: UIImage) async {
         guard let cgImage = image.cgImage else {
             faceDetected = false
             return
         }
-        let request = VNDetectFaceLandmarksRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-        do {
-            try handler.perform([request])
-            faceDetected = !(request.results ?? []).isEmpty
-        } catch {
-            faceDetected = false
-        }
+        faceDetected = await Task.detached(priority: .userInitiated) {
+            let request = VNDetectFaceLandmarksRequest()
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            do {
+                try handler.perform([request])
+                return !(request.results ?? []).isEmpty
+            } catch {
+                return false
+            }
+        }.value
     }
 }
 

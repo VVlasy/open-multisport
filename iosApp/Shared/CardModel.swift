@@ -105,6 +105,11 @@ final class CardModel: ObservableObject {
     }
 
     func apply(_ snapshot: CardSnapshot) {
+        // Settle the device binding before the view reads it, so a card that
+        // now lives on another device blocks the code instead of showing a
+        // stale QR. Every path in needs this - the cached snapshot applied at
+        // init and after a provider switch, not only a fresh load.
+        _ = client.reconcileDeviceBinding(snapshot: snapshot)
         self.snapshot = snapshot
         self.lastUpdated = Date(timeIntervalSince1970: Double(snapshot.generatedAtMillis) / 1000)
         self.code = client.renderCode(snapshot: snapshot)
@@ -171,10 +176,6 @@ final class CardModel: ObservableObject {
         guard let result else { return }
 
         if let fresh = result.snapshot {
-            // Settle the device binding before the view reads it, so a card that
-            // now lives on another device (or isn't set up here yet) blocks the
-            // code instead of showing a stale QR.
-            _ = client.reconcileDeviceBinding(snapshot: fresh)
             apply(fresh)
         } else if result.requiresSignIn {
             status = .needsSignIn

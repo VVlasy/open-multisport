@@ -105,8 +105,11 @@ enum CoreEnvironment {
         // In "generate" mode the client is told this device's own id, so the
         // card is active only once setup has claimed it here. In "copy" mode it
         // stays nil and the client impersonates the registered device.
-        let localId: String? =
-            (provider == .multisport && loginDeviceMode == "generate") ? deviceId : nil
+        //
+        // Not gated on the provider: the demo backend takes the same id as its
+        // own registered install, so generate mode behaves there exactly as it
+        // does against MultiSport - which is the point of having a demo.
+        let localId: String? = loginDeviceMode == "generate" ? deviceId : nil
         return OpenMultisportClient(
             provider: sportsProvider,
             secureStore: KeychainSecureStore(),
@@ -145,8 +148,11 @@ enum CoreEnvironment {
     private static var hardwareIdentifier: String {
         var info = utsname()
         uname(&info)
+        // Sized before the inout access opens: reading `info.machine` inside
+        // the closure would overlap the exclusive access to it.
+        let capacity = MemoryLayout.size(ofValue: info.machine)
         let identifier = withUnsafePointer(to: &info.machine) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: info.machine)) {
+            pointer.withMemoryRebound(to: CChar.self, capacity: capacity) {
                 String(validatingUTF8: $0)
             }
         }

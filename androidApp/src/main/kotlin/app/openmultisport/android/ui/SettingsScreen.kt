@@ -70,8 +70,7 @@ fun SettingsScreen(viewModel: CardViewModel, onBack: () -> Unit, onSetUpCard: ()
             LoginDeviceMode.entries.forEach { mode ->
                 ChoiceRow(mode.displayName, deviceMode == mode) {
                     deviceMode = mode
-                    CoreEnvironment.setLoginDeviceMode(context, mode)
-                    viewModel.rebuildClient()
+                    viewModel.setLoginDeviceMode(mode)
                 }
             }
         }
