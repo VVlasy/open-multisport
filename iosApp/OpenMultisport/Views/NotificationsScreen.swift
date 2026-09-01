@@ -3,6 +3,15 @@ import SwiftUI
 
 struct NotificationsScreen: View {
     @EnvironmentObject private var model: CardModel
+
+    /// The tab badge, owned by `RootView` but written from here.
+    ///
+    /// The badge used to come from its own server call while the list came from
+    /// another, so the two could disagree - "2 unseen" over a screen saying you
+    /// are all caught up. Deriving it from the list that is actually on screen
+    /// makes that impossible.
+    @Binding var unseenCount: Int
+
     @State private var notifications: [Shared.Notification] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -13,6 +22,16 @@ struct NotificationsScreen: View {
             Group {
                 if isLoading && notifications.isEmpty {
                     ProgressView()
+                } else if let errorMessage, notifications.isEmpty {
+                    // Distinct from "you have none". Saying you are all caught
+                    // up when the request failed is the app inventing an answer.
+                    ContentUnavailableView {
+                        Label("Could not load notifications", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("Try again") { Task { await loadNotifications() } }
+                    }
                 } else if notifications.isEmpty {
                     ContentUnavailableView(
                         "No notifications",
@@ -35,16 +54,18 @@ struct NotificationsScreen: View {
 
     private func loadNotifications() async {
         isLoading = true
-        let result = try? await model.client.fetchNotifications()
-        if let result {
-            if result.isSuccess {
-                notifications = result.notifications
-                errorMessage = nil
-            } else {
-                errorMessage = result.failureMessage
-            }
+        defer { isLoading = false }
+
+        // A nil result is cancellation, which is not a failure to report.
+        guard let result = try? await model.client.fetchNotifications() else { return }
+
+        guard result.isSuccess else {
+            errorMessage = result.failureMessage ?? "Could not reach the server"
+            return
         }
-        isLoading = false
+        notifications = result.notifications
+        errorMessage = nil
+        unseenCount = notifications.filter { $0.status == .unseen }.count
     }
 
     private func markSeenIfNeeded(_ item: Shared.Notification) {
@@ -53,6 +74,7 @@ struct NotificationsScreen: View {
         let id = item.id
         guard !readQueue.contains(id) else { return }
         readQueue.insert(id)
+        unseenCount = max(0, unseenCount - 1)
         Task {
             try? await Task.sleep(for: .milliseconds(300))
             _ = try? await model.client.markNotificationsRead(ids: [KotlinInt(int: id)])

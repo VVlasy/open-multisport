@@ -322,7 +322,9 @@ struct SettingsScreen: View {
 
     private func performTransfer() {
         guard let snapshot = model.snapshot else { return }
-        model.transferToWatch()
+        // Pins the card to this watch. Null when it has not checked in yet;
+        // the first check-in after the transfer fills it in.
+        model.transferToWatch(watchDeviceId: connectivity.lastWatchDeviceId)
         let creds = model.client.storedCredentialsJson() ?? ""
         connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
     }

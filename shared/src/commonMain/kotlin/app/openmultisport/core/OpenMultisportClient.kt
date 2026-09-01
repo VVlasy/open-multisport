@@ -306,14 +306,46 @@ class OpenMultisportClient(
 
     val cardLocation: CardLocation get() = readTransferState().location
 
-    fun transferToWatch() {
+    /**
+     * @param watchDeviceId identifies the watch being handed the card, so a
+     * second paired watch cannot pick it up. Kotlin default arguments are not
+     * exported to Swift, so it is required rather than defaulted; pass null
+     * only when the watch has not identified itself yet.
+     */
+    fun transferToWatch(watchDeviceId: String?) {
         writeTransferState(
             CardTransferState(
                 location = CardLocation.WATCH,
                 transferredAtMillis = clock.nowMillis(),
                 lastWatchContactMillis = clock.nowMillis(),
+                watchDeviceId = watchDeviceId,
             ),
         )
+    }
+
+    /**
+     * True when [deviceId] is a watch other than the one holding the card.
+     *
+     * Lenient in both unknown directions on purpose: a card that is not on a
+     * watch has no holder to defend, and a transfer made before the holder was
+     * recorded - or a watch that does not name itself - is accepted rather than
+     * revoked. Cutting a card off on a guess is worse than the duplicate this
+     * prevents.
+     */
+    fun isForeignWatch(deviceId: String?): Boolean {
+        val state = readTransferState()
+        if (state.location != CardLocation.WATCH) return false
+        val holder = state.watchDeviceId ?: return false
+        if (deviceId == null) return false
+        return deviceId != holder
+    }
+
+    /** Records which watch is holding the card, once it has said so. */
+    fun recordWatchDeviceId(deviceId: String) {
+        val current = readTransferState()
+        if (current.location == CardLocation.WATCH && current.watchDeviceId == null) {
+            writeTransferState(current.copy(watchDeviceId = deviceId))
+        }
     }
 
     // -------------------------------------------------------- device binding

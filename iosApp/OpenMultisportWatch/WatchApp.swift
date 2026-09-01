@@ -50,6 +50,7 @@ final class WatchCardModel: ObservableObject {
 
     private let receiver = WatchConnectivityReceiver.shared
     private var ticker: Timer?
+    private var graceTimer: Timer?
 
     /// What to say about the photo, or nil when there is nothing to say.
     ///
@@ -92,9 +93,39 @@ final class WatchCardModel: ObservableObject {
     /// is the thing custody exists to prevent.
     var canShowCode: Bool {
         if isTransferred { return true }
-        if !isSessionReady { return true } // not known yet; do not flash a warning
-        return isPhoneReachable
+        return phonePresence != .away
     }
+
+    /// Whether the phone is around, with a deliberate hesitation in the middle.
+    ///
+    /// `WCSession.isReachable` is false for the first beat after the app wakes,
+    /// because the session re-establishes a moment behind the view appearing.
+    /// Reading it strictly meant one frame of "your card is on your phone" on
+    /// every single wrist raise. The code was valid two seconds ago, so the
+    /// watch keeps showing it and waits before contradicting itself.
+    enum PhonePresence { case present, checking, away }
+
+    @Published private(set) var phonePresence: PhonePresence = .checking
+
+    /// Long enough to cover a wake, short enough that walking away from the
+    /// phone is noticed while you are still looking at the watch.
+    private static let reachabilityGrace: TimeInterval = 3
+
+    /// True once the doubt has lasted long enough to be worth admitting to.
+    @Published private(set) var isPhoneUncertain = false
+
+    /// Show the spinner only where the code could actually be withheld. A
+    /// transferred watch holds the card outright, so it never waits on anyone.
+    var isConfirmingPhone: Bool { !isTransferred && isPhoneUncertain }
+
+    /// The spinner deliberately lags the grace period rather than starting with
+    /// it. A wrist raise re-establishes reachability a beat late, so a spinner
+    /// shown the instant we are unsure would appear on nearly every raise -
+    /// which is the flashing complaint again, in a new costume. Below this the
+    /// code simply stays on screen, because it was valid a second ago.
+    private static let spinnerDelay: TimeInterval = 1.2
+
+    private var spinnerTimer: Timer?
 
     /// True when the phone must be reachable to get a usable code.
     var needsPhone: Bool {
@@ -124,8 +155,10 @@ final class WatchCardModel: ObservableObject {
         // Reachability must not depend on the ticker: it decides whether the
         // code may be shown at all, and a stalled ticker would freeze it.
         receiver.onReachabilityChange = { [weak self] reachable, ready in
-            self?.isPhoneReachable = reachable
-            self?.isSessionReady = ready
+            guard let self else { return }
+            self.isPhoneReachable = reachable
+            self.isSessionReady = ready
+            self.updatePresence()
         }
         receiver.onAvatar = { [weak self] data in
             self?.avatar = WatchAvatar.decode(data)
@@ -166,20 +199,117 @@ final class WatchCardModel: ObservableObject {
     /// rather than wait for a tick that may never arrive.
     func resume() {
         receiver.activate()
-        isPhoneReachable = receiver.isPhoneReachable
-        isSessionReady = receiver.isSessionReady
+        resumePresence()
         recompute()
         startTicking()
         receiver.sendCheckIn()
+        WatchAppDelegate.scheduleCheckIn()
         if !isTransferred {
             receiver.requestRefresh()
         }
+    }
+
+    /// Moves the presence state, never straight from `present` to `away`.
+    ///
+    /// Reachable is believed at once - there is nothing to lose by showing the
+    /// code sooner. Unreachable is put on probation for `reachabilityGrace`,
+    /// and only becomes `away` if it is still true when that expires. A state
+    /// that is already `away` stays there, so waking next to no phone does not
+    /// flash the code either: neither direction gets contradicted without
+    /// evidence.
+    private func updatePresence() {
+        if isPhoneReachable {
+            graceTimer?.invalidate()
+            graceTimer = nil
+            setPresence(.present)
+            return
+        }
+        guard isSessionReady else {
+            setPresence(.checking)
+            return
+        }
+        guard phonePresence != .away else { return }
+        // Already counting down: let it finish. Restarting the clock on every
+        // poll would mean the grace never expires and the notice never appears.
+        guard graceTimer == nil else { return }
+
+        setPresence(.checking)
+        let timer = Timer(timeInterval: Self.reachabilityGrace, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.graceTimer = nil
+                guard !self.receiver.isPhoneReachableNow else { return }
+                self.setPresence(.away)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        graceTimer = timer
+    }
+
+    /// Re-decides the phone's presence on waking, rather than carrying the last
+    /// verdict onto the screen.
+    ///
+    /// `away` is sticky while the app runs, which is right - it stops the code
+    /// flashing up next to no phone. Across a sleep it is wrong: the phone may
+    /// well be back, and showing the warning before asking means a wrist raise
+    /// that would have been fine greets you with a warning. So a wake always
+    /// re-checks, and while it does the spinner stands in - immediately if we
+    /// last knew the phone was gone, because there is no code we are entitled
+    /// to show while the answer is unknown.
+    private func resumePresence() {
+        isPhoneReachable = receiver.isPhoneReachableNow
+        isSessionReady = receiver.isSessionReadyNow
+
+        if isPhoneReachable {
+            setPresence(.present)
+            return
+        }
+
+        let wasAway = phonePresence == .away
+        graceTimer?.invalidate()
+        graceTimer = nil
+        phonePresence = .checking
+        if wasAway {
+            spinnerTimer?.invalidate()
+            spinnerTimer = nil
+            isPhoneUncertain = true
+        }
+        updatePresence()
+    }
+
+    /// Moves the state and arms or cancels the spinner with it, so the two
+    /// cannot drift apart.
+    private func setPresence(_ next: PhonePresence) {
+        phonePresence = next
+
+        guard next == .checking else {
+            spinnerTimer?.invalidate()
+            spinnerTimer = nil
+            isPhoneUncertain = false
+            return
+        }
+        guard spinnerTimer == nil, !isPhoneUncertain else { return }
+        let timer = Timer(timeInterval: Self.spinnerDelay, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.spinnerTimer = nil
+                if self.phonePresence == .checking { self.isPhoneUncertain = true }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        spinnerTimer = timer
     }
 
     /// Nothing worth drawing while the screen is off.
     func suspend() {
         ticker?.invalidate()
         ticker = nil
+        // The presence state is kept: whatever was true when the screen went
+        // dark is the best guess for when it comes back.
+        graceTimer?.invalidate()
+        graceTimer = nil
+        spinnerTimer?.invalidate()
+        spinnerTimer = nil
     }
 
     func acknowledgeRevoke() {
@@ -188,6 +318,9 @@ final class WatchCardModel: ObservableObject {
     }
 
     func refresh() {
+        isPhoneReachable = receiver.isPhoneReachableNow
+        isSessionReady = receiver.isSessionReadyNow
+        updatePresence()
         if isTransferred {
             Task { await refreshFromAPI() }
         } else {
@@ -205,7 +338,10 @@ final class WatchCardModel: ObservableObject {
     }
 
     private func makeWatchClient(credentialsJson: String) -> OpenMultisportClient? {
-        let endpoints = MultisportEndpoints.companion.CZ
+        // The region the phone sent with the transfer, not a hardcoded one:
+        // an independent watch outside that country would otherwise call the
+        // wrong API on every refresh.
+        let endpoints = MultisportEndpoints.companion.forCountry(code: receiver.storedRegion())
         let provider = MultisportProvider(
             endpoints: endpoints,
             api: ApiClient(
@@ -239,8 +375,13 @@ final class WatchCardModel: ObservableObject {
             nowMillis: Int64(Date().timeIntervalSince1970 * 1000),
             serverTime: false
         )
-        isPhoneReachable = receiver.isPhoneReachable
-        isSessionReady = receiver.isSessionReady
+        // Re-checked on every refresh, not only when the delegate fires. The
+        // custody rule is what decides whether this code may be on screen at
+        // all, so it is worth confirming each time the code is redrawn rather
+        // than trusting a notification to have arrived.
+        isPhoneReachable = receiver.isPhoneReachableNow
+        isSessionReady = receiver.isSessionReadyNow
+        updatePresence()
     }
 
     /// Once a second, in `.common` mode so a scroll of the card screen does not

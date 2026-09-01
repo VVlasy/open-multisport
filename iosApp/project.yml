@@ -45,7 +45,9 @@ targets:
     info:
       path: OpenMultisport/Info.plist
       properties:
-        CFBundleDisplayName: OpenMultisport
+        # Two words on purpose: Spotlight matches app names by word prefix,
+        # so a run-together "OpenMultisport" is only reachable by typing "open".
+        CFBundleDisplayName: Open Multisport
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
@@ -90,7 +92,9 @@ targets:
     info:
       path: OpenMultisportWatch/Info.plist
       properties:
-        CFBundleDisplayName: OpenMultisport
+        # Two words on purpose: Spotlight matches app names by word prefix,
+        # so a run-together "OpenMultisport" is only reachable by typing "open".
+        CFBundleDisplayName: Open Multisport
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Single-target watch app (watchOS 7+).
@@ -100,6 +104,33 @@ targets:
     dependencies:
       - framework: Frameworks/Shared.xcframework
         embed: false
+      - target: OpenMultisportWatchWidget
+        embed: true
+
+  # ------------------------------------------------- Watch face complication
+  # A widget extension, which is what a complication is on watchOS 9 and later.
+  # It links nothing and reads nothing: its only job is to be one tap from the
+  # face. See OpenMultisportWatchWidget/CardComplication.swift.
+  OpenMultisportWatchWidget:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: OpenMultisportWatchWidget
+    settings:
+      base:
+        # Must stay a child of the watch app's id. The suffix itself is
+        # arbitrary - Apple's App ID namespace is global, so if one string is
+        # taken any other unused one does just as well.
+        PRODUCT_BUNDLE_IDENTIFIER: app.openmultisport.ios.watchkitapp.cardface
+        TARGETED_DEVICE_FAMILY: "4"
+    info:
+      path: OpenMultisportWatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Check in
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
 schemes:
   OpenMultisport:

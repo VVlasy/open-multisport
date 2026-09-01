@@ -105,61 +105,50 @@ struct CardScreen: View {
         .multilineTextAlignment(.center)
     }
 
+    /// The card is on the watch, so the code is on the watch. No mirroring.
+    ///
+    /// This used to depend on whether the watch seemed to be nearby, which the
+    /// phone turns out not to be able to know: reachability only means the
+    /// watch app is frontmost, and a check-in only arrives when someone opens
+    /// it. Guessing produced a code that came and went for no reason the user
+    /// could see. Custody is a fact the phone does know, so it decides.
     @ViewBuilder
     private var cardOnWatchView: some View {
-        VStack(spacing: 16) {
-            // Deliberately `isWatchPresent`, not `isWatchReachable`: the latter
-            // is only true while the watch app is frontmost, so it goes false
-            // seconds after you lower your wrist to look at the phone.
-            if connectivity.isWatchPresent {
-                // The code first and full size, then the custody note small
-                // underneath it - the code is what the screen is for.
-                if let code = model.code {
-                    CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
-                        .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
-
-                    Label(
-                        connectivity.isWatchReachable
-                            ? "On your Apple Watch · connected"
-                            : "On your Apple Watch · nearby",
-                        systemImage: "applewatch"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                    CountdownLabel(code: code, refreshesEverySecond: model.isLiveCode)
-                }
-            } else {
+        VStack(spacing: 20) {
+            VStack(spacing: 12) {
                 Image(systemName: "applewatch")
-                    .font(.system(size: 48))
+                    .font(.system(size: 44))
                     .foregroundStyle(Color.accentColor)
                 Text("Card is on your Apple Watch")
                     .font(.headline)
-                Label(watchAbsenceTitle, systemImage: "wifi.slash")
-                    .font(.subheadline)
-                    .foregroundStyle(.orange)
-                Text("The QR code is only shown here once your watch has checked in. Your watch can still show the code on its own, with or without the phone.")
-                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                Text("Check in from your watch — it works on its own, with or without this phone. Return the card in Settings to use it here again.")
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
+            .background(.quaternary.opacity(0.4))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+
+            if let seen = connectivity.lastWatchContactAt {
+                Label(
+                    "Watch last checked in \(seen.formatted(.relative(presentation: .named)))",
+                    systemImage: "applewatch.radiowaves.left.and.right"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             if let snapshot = model.snapshot {
                 CardSummary(snapshot: snapshot, providerId: model.client.providerId)
+
+                if let usage = snapshot.usage {
+                    UsageRow(usage: usage)
+                }
             }
         }
-        .padding(.top, 20)
-    }
-
-    /// Says which of the three ways the watch can be absent this actually is,
-    /// rather than lumping them all into "not connected".
-    private var watchAbsenceTitle: String {
-        if !connectivity.isWatchPaired { return "No watch paired" }
-        if !connectivity.isWatchAppInstalled { return "Watch app not installed" }
-        if let seen = connectivity.lastWatchContactAt {
-            return "Watch last seen \(seen.formatted(.relative(presentation: .named)))"
-        }
-        return "Waiting for the watch to check in"
     }
 
     /// A dim screen is the most common reason a reader will not scan.

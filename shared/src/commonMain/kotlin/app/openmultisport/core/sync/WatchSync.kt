@@ -29,6 +29,15 @@ object WatchSync {
     val CREDENTIALS_KEY: String = "credentials"
     val REVOKE_KEY: String = "revoke"
 
+    /**
+     * The provider region the phone is signed in to.
+     *
+     * A transferred watch talks to the API on its own, so it has to know which
+     * country's endpoints to use. Without this it would fall back to a hardcoded
+     * one and every refresh outside that country would fail.
+     */
+    val REGION_KEY: String = "region"
+
     fun encode(snapshot: CardSnapshot): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
         SNAPSHOT_KEY to SnapshotCodec.encode(snapshot),
@@ -37,11 +46,13 @@ object WatchSync {
     fun encodeTransfer(
         snapshot: CardSnapshot,
         credentialsJson: String,
+        region: String,
     ): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
         SNAPSHOT_KEY to SnapshotCodec.encode(snapshot),
         TRANSFER_KEY to CardLocation.WATCH.name,
         CREDENTIALS_KEY to credentialsJson,
+        REGION_KEY to region,
     )
 
     /**
@@ -87,4 +98,7 @@ object WatchSync {
 
     fun credentials(payload: Map<String, Any?>): String? =
         payload[CREDENTIALS_KEY] as? String
+
+    fun region(payload: Map<String, Any?>): String? =
+        payload[REGION_KEY] as? String
 }

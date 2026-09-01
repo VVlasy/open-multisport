@@ -48,8 +48,8 @@ final class CardModel: ObservableObject {
 
     var canRevokeFromWatch: Bool { client.canRevokeAfterDisconnect() }
 
-    func transferToWatch() {
-        client.transferToWatch()
+    func transferToWatch(watchDeviceId: String?) {
+        client.transferToWatch(watchDeviceId: watchDeviceId)
         objectWillChange.send()
     }
 

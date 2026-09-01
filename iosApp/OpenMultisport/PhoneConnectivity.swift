@@ -36,22 +36,17 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// When the watch last actually spoke to us, from the stored custody state.
     @Published private(set) var lastWatchContactAt: Date?
 
+    /// The last watch to identify itself, so a transfer can be pinned to it.
+    @Published private(set) var lastWatchDeviceId: String?
+
     @Published private(set) var lastSyncedAt: Date?
 
-    /// Whether the watch can be counted on to be holding the card: paired, app
-    /// installed, and either live now or heard from recently. This is what the
-    /// UI should ask, because `isWatchReachable` answers a different and much
-    /// narrower question.
-    var isWatchPresent: Bool {
-        guard isWatchPaired, isWatchAppInstalled else { return false }
-        if isWatchReachable { return true }
-        guard let lastWatchContactAt else { return false }
-        return Date().timeIntervalSince(lastWatchContactAt) < Self.contactFreshness
-    }
-
-    /// How long a check-in counts for. Comfortably longer than the gap between
-    /// two glances at the watch, far shorter than the 48-hour revoke window.
-    private static let contactFreshness: TimeInterval = 30 * 60
+    // There is deliberately no "is the watch nearby" here any more. The phone
+    // cannot answer that: `isWatchReachable` only means the watch app is
+    // frontmost, and the check-in that would have stood in for it arrives only
+    // when someone opens the watch app - watchOS will not schedule a reliable
+    // background one. Custody decides what the phone shows instead. See
+    // docs/WATCH.md, "Why the phone does not mirror the code".
 
     /// Guards the state below: WatchConnectivity delivers on a background queue
     /// while the UI sets these from the main one.
@@ -109,12 +104,28 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         guard let session, session.activationState == .activated, session.isPaired else { return }
         let payload = WatchSync.shared.encodeTransfer(
             snapshot: snapshot,
-            credentialsJson: credentialsJson
+            credentialsJson: credentialsJson,
+            region: CoreEnvironment.region ?? "cz"
         )
         // Guaranteed delivery: a transfer command must survive the watch being
         // out of range, and must not be replaced by a later plain sync.
         session.transferUserInfo(payload as [String: Any])
         markSynced()
+    }
+
+    /// Gives the watch something to receive, so its delivery proves it is there.
+    ///
+    /// While the card is on the watch the phone sends it no snapshots, so
+    /// without this there would be nothing in flight to confirm and the
+    /// 48-hour window would rest entirely on someone opening the watch app.
+    func pingWatch() {
+        guard let session, session.activationState == .activated, session.isPaired else { return }
+        guard CoreEnvironment.client.cardLocation == .watch else { return }
+        let alreadyQueued = session.outstandingUserInfoTransfers.contains {
+            $0.userInfo[WatchRequest.key] as? String == WatchRequest.ping
+        }
+        guard !alreadyQueued else { return }
+        session.transferUserInfo(WatchRequest.payload(WatchRequest.ping))
     }
 
     /// Tells the watch the card has come back to the phone. The watch keeps it
@@ -245,6 +256,32 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         DispatchQueue.main.async { self.lastSyncedAt = Date() }
     }
 
+    /// Vets an inbound payload and records the contact. False means ignore it.
+    ///
+    /// An iPhone can be paired with several Apple Watches, and WatchConnectivity
+    /// talks to whichever is active without saying which. So the holder is
+    /// pinned at transfer time and any *other* watch that speaks up while the
+    /// card is out gets its copy revoked rather than served - otherwise
+    /// switching watches would hand the card over silently and leave two of them
+    /// believing they hold it.
+    @discardableResult
+    private func admit(_ payload: [String: Any]) -> Bool {
+        let client = CoreEnvironment.client
+        let deviceId = WatchRequest.deviceId(payload)
+
+        if let deviceId, client.isForeignWatch(deviceId: deviceId) {
+            print("[watch-sync] a second Apple Watch spoke up; revoking its copy")
+            sendRevoke()
+            return false
+        }
+        if let deviceId {
+            client.recordWatchDeviceId(deviceId: deviceId)
+            DispatchQueue.main.async { self.lastWatchDeviceId = deviceId }
+        }
+        noteContact()
+        return true
+    }
+
     /// Records that the watch spoke to us.
     ///
     /// It goes straight to the shared client rather than through the UI
@@ -315,7 +352,10 @@ extension PhoneConnectivity: WCSessionDelegate {
         didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
-        noteContact()
+        guard admit(message) else {
+            replyHandler([:])
+            return
+        }
         guard WatchRequest.isSnapshotRequest(message) else {
             replyHandler([:])
             return
@@ -337,7 +377,7 @@ extension PhoneConnectivity: WCSessionDelegate {
 
     /// The same request with no reply expected.
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        noteContact()
+        guard admit(message) else { return }
         if WatchRequest.isSnapshotRequest(message) {
             serveSnapshotRequest()
         }
@@ -348,9 +388,22 @@ extension PhoneConnectivity: WCSessionDelegate {
     /// answer goes back as an application context the watch picks up on its own
     /// next wake. That round trip needs neither app to be on screen.
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
-        noteContact()
+        guard admit(userInfo) else { return }
         if WatchRequest.isSnapshotRequest(userInfo) {
             serveSnapshotRequest()
         }
+    }
+
+    /// A queued transfer reaching the watch is contact evidence in its own
+    /// right, and the only kind that needs nobody to open anything. watchOS
+    /// wakes the watch app to receive it, so this fires while the wearer is
+    /// doing nothing at all - which is what keeps the 48-hour window honest.
+    func session(
+        _ session: WCSession,
+        didFinish userInfoTransfer: WCSessionUserInfoTransfer,
+        error: Error?
+    ) {
+        guard error == nil else { return }
+        noteContact()
     }
 }

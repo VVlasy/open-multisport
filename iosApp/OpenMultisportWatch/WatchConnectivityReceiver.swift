@@ -41,6 +41,30 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     /// by provider the way the phone does.
     private let avatarProviderId = "watch"
 
+    /// Identifies this watch to the phone, so a card handed to one watch is not
+    /// silently picked up by another paired one. Stable per device for as long
+    /// as the app stays installed - a reinstall looks like a different watch,
+    /// which is the safe direction to be wrong in.
+    private var deviceId: String? {
+        WKInterfaceDevice.current().identifierForVendor?.uuidString
+    }
+
+    /// Asks the session directly rather than trusting the last delegate
+    /// callback. `sessionReachabilityDidChange` is the normal way to hear about
+    /// a phone going away, but it is a notification, not a guarantee - and a
+    /// missed one would leave a code on screen that custody says to hide.
+    var isPhoneReachableNow: Bool {
+        session?.isReachable ?? false
+    }
+
+    /// Likewise for activation. If this were only ever set from the delegate
+    /// and that callback were missed, the watch would sit in "do not know yet"
+    /// forever - and "do not know" shows the code, so a missed callback would
+    /// silently defeat the custody rule.
+    var isSessionReadyNow: Bool {
+        session?.activationState == .activated
+    }
+
     /// The last photo the phone sent, from disk. Works with no phone nearby.
     func cachedAvatar() -> Data? {
         WatchAvatar.Cache.load(for: avatarProviderId)
@@ -67,6 +91,11 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     private var credentialsURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("credentials.json")
+    }
+
+    private var regionURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("region.txt")
     }
 
     private var stateURL: URL {
@@ -135,6 +164,12 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         try? String(contentsOf: credentialsURL, encoding: .utf8)
     }
 
+    /// The provider region the phone was signed in to, for the watch's own API
+    /// calls. Defaults to the first region rather than failing outright.
+    func storedRegion() -> String {
+        (try? String(contentsOf: regionURL, encoding: .utf8)) ?? "cz"
+    }
+
     /// Asks the phone for a fresh snapshot.
     ///
     /// `sendMessage` is the fast path and only works while the phone is
@@ -153,7 +188,7 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             queueRefresh(on: session)
             return
         }
-        session.sendMessage(WatchRequest.snapshotPayload, replyHandler: { [weak self] reply in
+        session.sendMessage(WatchRequest.payload(WatchRequest.snapshot, deviceId: deviceId), replyHandler: { [weak self] reply in
             self?.handle(payload: reply)
         }, errorHandler: { [weak self] error in
             print("[watch-sync] live refresh failed: \(error); queueing instead")
@@ -175,11 +210,11 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             return
         }
         pendingCheckIn = false
-        queue(WatchRequest.checkInPayload, on: session)
+        queue(WatchRequest.payload(WatchRequest.checkIn, deviceId: deviceId), on: session)
     }
 
     private func queueRefresh(on session: WCSession) {
-        queue(WatchRequest.snapshotPayload, on: session)
+        queue(WatchRequest.payload(WatchRequest.snapshot, deviceId: deviceId), on: session)
     }
 
     /// Queues at most one outstanding request of each kind, so a watch that is
@@ -203,6 +238,7 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             // dismissed, or at the next launch - which is the whole thing
             // revocation exists to stop.
             try? FileManager.default.removeItem(at: cacheURL)
+            try? FileManager.default.removeItem(at: regionURL)
             WatchAvatar.Cache.delete(for: avatarProviderId)
             DispatchQueue.main.async {
                 self.isTransferred = false
@@ -223,10 +259,28 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             }
         }
 
+        // A plain snapshot - one with no transfer key - can only have come
+        // from a phone that still holds the card: `reconcile` refuses to sync
+        // otherwise. So receiving one is proof this watch is a mirror, and the
+        // custody flag is corrected from it rather than being trusted to have
+        // stayed right across app versions and failed reclaims.
+        if !WatchSync.shared.isTransfer(payload: payload),
+           payload[WatchSync.shared.SNAPSHOT_KEY] is String,
+           isTransferred {
+            persistState(transferred: false, revoked: isRevoked, acknowledged: isRevokeAcknowledged)
+            DispatchQueue.main.async {
+                self.isTransferred = false
+                self.onReclaim?()
+            }
+        }
+
         // Check for transfer.
         if WatchSync.shared.isTransfer(payload: payload) {
             if let creds = WatchSync.shared.credentials(payload: payload), !creds.isEmpty {
                 try? creds.write(to: credentialsURL, atomically: true, encoding: .utf8)
+            }
+            if let region = WatchSync.shared.region(payload: payload), !region.isEmpty {
+                try? region.write(to: regionURL, atomically: true, encoding: .utf8)
             }
             persistState(transferred: true, revoked: false, acknowledged: false)
             DispatchQueue.main.async {

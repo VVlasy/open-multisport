@@ -19,7 +19,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        // Before anything touches the shared client, which reads the store.
+        FreshInstall.purgeKeychainIfReinstalled()
+
         PhoneConnectivity.shared.activate()
+        SpotlightIndex.index()
 
         // Registration has to happen before launch finishes, hence here.
         BGTaskScheduler.shared.register(
@@ -53,6 +57,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         scheduleRefresh() // always leave a successor behind
 
         let work = Task {
+            // Costs nothing when the card is on the phone; when it is on the
+            // watch this is the only thing keeping the 48-hour window fed.
+            PhoneConnectivity.shared.pingWatch()
+
             if let snapshot = await PhoneConnectivity.shared.loadSnapshot(forceRefresh: true) {
                 PhoneConnectivity.shared.reconcile(snapshot)
             }

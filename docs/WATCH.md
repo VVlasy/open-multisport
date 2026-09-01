@@ -109,6 +109,45 @@ live message right now?" are different questions:
 | is the watch app frontmost this second | `isReachable` |
 | **is the watch holding my card and around** | `isWatchPresent` - paired, installed, and reachable *or* checked in within 30 minutes |
 
+## Why the phone does not mirror the code
+
+When the card is on the watch, the phone shows no code at all. That is a
+deliberate retreat from something that did not work.
+
+The phone tried to mirror the code "while the watch is nearby", which needs the
+phone to know the watch is nearby - and it cannot:
+
+- `WCSession.isReachable` on iOS is true only while the watch app is
+  **frontmost**. It goes false seconds after the wrist drops, so it means "the
+  watch app is open right now", not "the watch exists".
+- The watch's check-in was meant to stand in for it, but a check-in only
+  happens when someone opens the watch app. There is no periodic one.
+
+The obvious repair - have the watch check in from a background task - does not
+survive contact with the platform:
+
+| | |
+|---|---|
+| budget | ~1 task/hour for apps **in the Dock**, shared across them; a few per hour only with a complication on the **active** watch face |
+| minimum horizon | ~5 minutes; sooner is refused |
+| guarantee | none - the system decides, and the frequency is intentionally undocumented |
+| watchOS 26 | developers report `scheduleBackgroundRefresh` never firing `handle(_:)` at all; open, unresolved, DTS asked for a sysdiagnose |
+
+So the best case was "roughly hourly, if the user happens to keep the app in the
+Dock, on an OS where it may not fire at all". A freshness window built on that
+is a coin toss, and the symptom is the worst kind: a code that appears and
+disappears for no reason the user can see.
+
+Custody is a fact the phone *does* know, so custody decides. Card on the phone,
+the phone shows the code; card on the watch, the watch does. The check-in is
+still sent and still recorded - it feeds the 48-hour revoke window and the "last
+checked in" line - it just no longer gates anything.
+
+Note the asymmetry is real and not laziness: the **watch** can tell whether the
+phone is nearby, because on watchOS `isReachable` means the paired iPhone is in
+range rather than frontmost. That is why the watch still hides its code in
+mirror mode and the phone does not try to.
+
 ## One registration, one pair
 
 The provider treats the phone and the watch as a single device. A MultiSport

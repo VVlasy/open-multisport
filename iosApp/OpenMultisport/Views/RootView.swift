@@ -12,7 +12,7 @@ struct RootView: View {
                 TabView {
                     CardScreen()
                         .tabItem { Label("Card", systemImage: "qrcode") }
-                    NotificationsScreen()
+                    NotificationsScreen(unseenCount: $unseenCount)
                         .tabItem { Label("Alerts", systemImage: "bell") }
                         .badge(unseenCount)
                     SettingsScreen()

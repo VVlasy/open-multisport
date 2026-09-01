@@ -10,6 +10,15 @@ data class CardTransferState(
     val location: CardLocation = CardLocation.PHONE,
     val transferredAtMillis: Long? = null,
     val lastWatchContactMillis: Long? = null,
+    /**
+     * Which Apple Watch is holding the card.
+     *
+     * An iPhone can be paired with several watches, and WatchConnectivity talks
+     * to whichever is active without saying which that is. Without pinning the
+     * holder, switching watches would hand the card to the new one silently and
+     * leave two watches believing they hold it.
+     */
+    val watchDeviceId: String? = null,
 )
 
 /**
