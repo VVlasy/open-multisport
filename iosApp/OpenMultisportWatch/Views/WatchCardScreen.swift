@@ -86,6 +86,13 @@ struct WatchCardScreen: View {
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
+            if let warning = model.photoWarning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 2)
+            }
         }
         .padding(.top, 6)
     }

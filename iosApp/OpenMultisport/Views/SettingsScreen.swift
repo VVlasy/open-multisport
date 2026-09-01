@@ -17,6 +17,7 @@ struct SettingsScreen: View {
     @State private var deviceMatching: String?
     @State private var currentInstallation: String?
     @State private var smsViaEmail: String?
+    @State private var installationIsLocal = false
 
     /// Ten taps on the installation id, the usual way in. Sticky once found,
     /// because making someone tap ten times twice is a joke that stops being
@@ -88,10 +89,17 @@ struct SettingsScreen: View {
                         Text(deviceMatching ?? "…")
                     }
                     LabeledContent("Installation ID") {
-                        Text(currentInstallation ?? "…")
-                            .font(.system(.caption2, design: .monospaced))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(currentInstallation ?? "…")
+                                .font(.system(.caption2, design: .monospaced))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            if installationIsLocal {
+                                Text("stored on this device")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
                     }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: countDeveloperTap)
@@ -358,8 +366,27 @@ struct SettingsScreen: View {
         }
     }
 
+    /// The installation id this device already knows without asking anyone: the
+    /// binding it recorded, or failing that the one inside the card it is
+    /// holding. Both survive a restart and neither needs a network.
+    private var localInstallationId: String? {
+        if let bound = model.client.readDeviceBinding().installationId { return bound }
+        if let snapshot = model.snapshot {
+            return model.client.credentialDeviceId(credential: snapshot.credential)
+        }
+        return nil
+    }
+
     private func loadDeviceInfo() async {
         guard model.isSignedIn else { return }
+
+        // Show what is known locally straight away. Offline, the three calls
+        // below each sit out a 20-second timeout before failing, and there is
+        // no reason to display "…" for a minute for a value already on disk.
+        if currentInstallation == nil, let local = localInstallationId {
+            currentInstallation = local
+            installationIsLocal = true
+        }
 
         if let result = try? await model.client.checkMatchingDevice(),
            let info = result.successOrNull as? DeviceRegistrationInfo {
@@ -367,21 +394,34 @@ struct SettingsScreen: View {
             let matching = info.isMatching
             deviceMatching = matching ? "Matching" : (active ? "Active, not matching" : "No registrations")
         } else {
-            deviceMatching = "Unavailable"
+            deviceMatching = unreachableLabel
         }
 
         if let result = try? await model.client.currentInstallation(),
-           let info = result.successOrNull as? DeviceInstallationInfo {
-            currentInstallation = info.installationId ?? "None"
+           let info = result.successOrNull as? DeviceInstallationInfo,
+           let installationId = info.installationId {
+            currentInstallation = installationId
+            installationIsLocal = false
+        } else if let local = localInstallationId {
+            // The server could not be asked, but the answer is not unknown.
+            currentInstallation = local
+            installationIsLocal = true
         } else {
-            currentInstallation = "Unavailable"
+            currentInstallation = unreachableLabel
+            installationIsLocal = false
         }
 
         if let result = try? await model.client.isSmsViaEmailAllowed(),
            let allowed = result.successOrNull {
             smsViaEmail = allowed.boolValue ? "Allowed" : "Not allowed"
         } else {
-            smsViaEmail = "Unavailable"
+            smsViaEmail = unreachableLabel
         }
+    }
+
+    /// Says why a value is missing rather than just that it is.
+    private var unreachableLabel: String {
+        if case .offline = model.status { return "Offline" }
+        return "Needs connection"
     }
 }

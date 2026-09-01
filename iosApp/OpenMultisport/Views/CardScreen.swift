@@ -221,6 +221,15 @@ struct CardSummary: View {
                 .frame(width: 132, height: 132)
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(.quaternary, lineWidth: 1))
+                .overlay(alignment: .bottomTrailing) {
+                    if isPhotoVerified {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 34))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .green)
+                            .offset(x: -2, y: -2)
+                    }
+                }
 
             if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
                 Text(name)
@@ -232,10 +241,14 @@ struct CardSummary: View {
             // so it shrinks to a thumbnail and the details get the width.
             HStack(alignment: .top, spacing: 12) {
                 if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { image in
-                        image.resizable().aspectRatio(contentMode: .fit)
-                    } placeholder: {
-                        RoundedRectangle(cornerRadius: 6).fill(.quaternary)
+                    CachedRemoteImage(url: url) {
+                        // Reads as "a card we have not drawn yet" rather than
+                        // as a broken rectangle.
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 6).fill(.quaternary)
+                            Image(systemName: "creditcard")
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                     .frame(width: 76, height: 48)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -287,14 +300,26 @@ struct CardSummary: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// Matched on the Kotlin enum's `name` for the same reason `CodeRenderer`
+    /// does: the bridged Swift case names are a mangling away from wrong.
+    private var isPhotoVerified: Bool {
+        snapshot.photoVerificationStatus?.name == "VERIFIED"
+    }
+
     /// API photo URL first, then the locally chosen avatar, then a placeholder.
     @ViewBuilder
     private var avatar: some View {
         if let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) {
-            AsyncImage(url: url) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                avatarPlaceholder
+            CachedRemoteImage(url: url, contentMode: .fill) {
+                // Falls back to whatever was chosen locally while the server
+                // photo is unavailable, rather than to a grey circle.
+                if let stored = AvatarStore.load(for: providerId) {
+                    Image(uiImage: stored)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    avatarPlaceholder
+                }
             }
         } else if let stored = AvatarStore.load(for: providerId) {
             Image(uiImage: stored)
@@ -382,13 +407,11 @@ struct PhotoVerificationBanner: View {
                 .onTapGesture { showPhotoChange = true }
                 .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             case .verified:
-                bannerView(
-                    icon: "person.crop.circle.badge.checkmark",
-                    text: "Photo verified",
-                    color: .green
-                )
-                .onTapGesture { showPhotoChange = true }
-                .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+                // Nothing to say. A verified photo is the normal case, and a
+                // full-width green bar to announce that nothing is wrong just
+                // pushes the card down the screen. The tick on the photo in
+                // `CardSummary` carries it instead.
+                EmptyView()
             default:
                 EmptyView()
             }

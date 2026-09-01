@@ -203,20 +203,26 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// The download happens once and off the sync path - this call never blocks
     /// on the network - and the push that follows it carries the result.
     private func avatarData(for snapshot: CardSnapshot) -> Data? {
-        let providerId = CoreEnvironment.client.providerId
-        if let local = AvatarStore.load(for: providerId), let encoded = WatchAvatar.encode(local) {
+        if let local = AvatarStore.load(for: CoreEnvironment.client.providerId),
+           let encoded = WatchAvatar.encode(local) {
             return encoded
         }
-        if let cached = WatchAvatar.Cache.load(for: providerId) {
-            return cached
+        guard let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) else {
+            return nil
         }
-        if let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) {
-            fetchPhoto(from: url, providerId: providerId, then: snapshot)
+        // Deliberately the same cache the card screen fills. Fetching the photo
+        // separately meant a second request that could fail on its own - an
+        // expiring URL, a token the plain session does not carry - and leave the
+        // watch with no photo while the phone was happily showing one. If the
+        // phone can draw it, the watch gets exactly those bytes.
+        if let shown = RemoteImageCache.load(for: url) {
+            return WatchAvatar.encode(shown)
         }
+        fetchPhoto(from: url, then: snapshot)
         return nil
     }
 
-    private func fetchPhoto(from url: URL, providerId: String, then snapshot: CardSnapshot) {
+    private func fetchPhoto(from url: URL, then snapshot: CardSnapshot) {
         let shouldStart = lock.withLock { () -> Bool in
             guard !isFetchingPhoto else { return false }
             isFetchingPhoto = true
@@ -226,10 +232,10 @@ final class PhoneConnectivity: NSObject, ObservableObject {
 
         Task { [weak self] in
             defer { self?.lock.withLock { self?.isFetchingPhoto = false } }
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let image = UIImage(data: data),
-                  let encoded = WatchAvatar.encode(image) else { return }
-            WatchAvatar.Cache.save(encoded, for: providerId)
+            guard let (data, response) = try? await URLSession.shared.data(from: url) else { return }
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return }
+            guard UIImage(data: data) != nil else { return }
+            RemoteImageCache.save(data, for: url)
             // Now that there is a photo to send, send it.
             self?.send(snapshot)
         }

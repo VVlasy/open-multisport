@@ -34,6 +34,8 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     var onReclaim: (() -> Void)?
     /// Called when a newer holder photo arrives.
     var onAvatar: ((Data) -> Void)?
+    /// Called with (isPhoneReachable, isSessionReady) whenever either changes.
+    var onReachabilityChange: ((Bool, Bool) -> Void)?
 
     /// The watch holds one card at a time, so it does not need to key the photo
     /// by provider the way the phone does.
@@ -290,6 +292,7 @@ extension WatchConnectivityReceiver: WCSessionDelegate {
         DispatchQueue.main.async {
             self.isSessionReady = (state == .activated)
             self.isPhoneReachable = session.isReachable
+            self.onReachabilityChange?(self.isPhoneReachable, self.isSessionReady)
             if self.pendingRefresh { self.requestRefresh() }
             // Every launch of the watch app is a contact worth recording.
             self.sendCheckIn()
@@ -313,6 +316,7 @@ extension WatchConnectivityReceiver: WCSessionDelegate {
     func sessionReachabilityDidChange(_ session: WCSession) {
         DispatchQueue.main.async {
             self.isPhoneReachable = session.isReachable
+            self.onReachabilityChange?(self.isPhoneReachable, self.isSessionReady)
             guard session.isReachable else { return }
             if self.pendingRefresh { self.requestRefresh() }
             if self.pendingCheckIn { self.sendCheckIn() }

@@ -7,12 +7,19 @@ struct OpenMultisportWatchApp: App {
 
     @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var appDelegate
     @StateObject private var model = WatchCardModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             WatchCardScreen()
                 .environmentObject(model)
                 .task { model.start() }
+                // `.task` runs once, when the view first appears. Coming back
+                // from a wrist-down sleep does not re-run it, so without this
+                // nothing tells the model that time has passed.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { model.resume() } else { model.suspend() }
+                }
         }
     }
 }
@@ -43,6 +50,19 @@ final class WatchCardModel: ObservableObject {
 
     private let receiver = WatchConnectivityReceiver.shared
     private var ticker: Timer?
+
+    /// What to say about the photo, or nil when there is nothing to say.
+    ///
+    /// Only the unhappy cases get words: at a desk the photo is either accepted
+    /// or it is a conversation, and a "verified" line every time would train
+    /// people to stop reading it.
+    var photoWarning: String? {
+        switch snapshot?.photoVerificationStatus?.name {
+        case "REJECTED": return "Photo rejected — fix it on your iPhone"
+        case "UNVERIFIED", "REVERIFICATION": return "Photo awaiting verification"
+        default: return nil
+        }
+    }
 
     var holderName: String? {
         snapshot?.card.holderName ?? snapshot?.member?.displayName
@@ -101,6 +121,12 @@ final class WatchCardModel: ObservableObject {
         receiver.onSnapshot = { [weak self] snapshot in
             self?.apply(snapshot)
         }
+        // Reachability must not depend on the ticker: it decides whether the
+        // code may be shown at all, and a stalled ticker would freeze it.
+        receiver.onReachabilityChange = { [weak self] reachable, ready in
+            self?.isPhoneReachable = reachable
+            self?.isSessionReady = ready
+        }
         receiver.onAvatar = { [weak self] data in
             self?.avatar = WatchAvatar.decode(data)
         }
@@ -129,6 +155,31 @@ final class WatchCardModel: ObservableObject {
             receiver.requestRefresh()
         }
         startTicking()
+    }
+
+    /// Called when the app comes back to the front.
+    ///
+    /// A suspended app has no run loop, so the ticker does not fire while the
+    /// wrist is down, and watchOS does not reliably restart a repeating timer
+    /// afterwards. More basic than that: a code derived from the clock is stale
+    /// the moment the app stops recomputing it, so waking has to redraw at once
+    /// rather than wait for a tick that may never arrive.
+    func resume() {
+        receiver.activate()
+        isPhoneReachable = receiver.isPhoneReachable
+        isSessionReady = receiver.isSessionReady
+        recompute()
+        startTicking()
+        receiver.sendCheckIn()
+        if !isTransferred {
+            receiver.requestRefresh()
+        }
+    }
+
+    /// Nothing worth drawing while the screen is off.
+    func suspend() {
+        ticker?.invalidate()
+        ticker = nil
     }
 
     func acknowledgeRevoke() {

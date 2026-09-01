@@ -96,6 +96,22 @@ final class CardModel: ObservableObject {
         return false
     }
 
+    /// Called when the app comes back to the front.
+    ///
+    /// Same reason as on the watch: a backgrounded app's run loop is stopped,
+    /// so the ticker misses every fire while it is away and the code on screen
+    /// is whatever it was when the app left. Redraw first, then start ticking
+    /// again rather than trusting the old timer to pick up where it left off.
+    func resume() {
+        tick()
+        startTicking()
+    }
+
+    func suspend() {
+        ticker?.invalidate()
+        ticker = nil
+    }
+
     /// Recomputes the displayed code from the clock. No network, no I/O.
     func tick() {
         guard let snapshot else { return }
