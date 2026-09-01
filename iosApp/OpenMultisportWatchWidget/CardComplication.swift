@@ -47,7 +47,7 @@ struct CardComplicationView: View {
 
         case .accessoryRectangular:
             HStack(spacing: 8) {
-                mark.frame(width: 24, height: 24)
+                mark(side: 24)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("OpenMultisport").font(.headline)
                     Text("Open your card").font(.caption2)
@@ -56,30 +56,34 @@ struct CardComplicationView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
         case .accessoryCorner:
-            mark
-                .frame(width: 22, height: 22)
+            mark(side: 22)
                 .widgetLabel("OpenMultisport")
 
         default: // .accessoryCircular, and anything added later
             ZStack {
                 AccessoryWidgetBackground()
-                mark.padding(5)
+                mark(side: 40)
             }
         }
     }
 
-    /// The app's own mark. It is a white shape on transparency, exported as a
-    /// template so the watch face tints it like every other complication -
-    /// the full app icon would arrive as a filled square once desaturated.
+    /// The app's own mark, thumbnailed to the exact size the family displays.
     ///
-    /// Loaded through UIImage so a failed asset lookup degrades to a visible
-    /// SF symbol instead of rendering nothing - an empty image and a redaction
-    /// skeleton look identical from the wrist, and that ambiguity has already
-    /// cost a day.
-    private var mark: some View {
+    /// WidgetKit archives the *bitmap*, not the laid-out view: `.resizable()`
+    /// shrinks pixels on screen but the archiver still sees the full asset,
+    /// and it enforces a per-family pixel budget - blow it and the whole
+    /// timeline fails to archive, which renders as a blank widget. That, after
+    /// everything, was the blank complication: a 400px logo against a ~110px
+    /// budget. So the image is downscaled *before* SwiftUI ever holds it.
+    ///
+    /// Loaded through UIImage so a failed lookup degrades to a visible SF
+    /// symbol instead of rendering nothing - an empty image and a failure
+    /// look identical from the wrist, and that ambiguity has already cost a
+    /// day.
+    private func mark(side: CGFloat) -> some View {
         Group {
-            if let ui = UIImage(named: "ComplicationIcon") {
-                Image(uiImage: ui)
+            if let thumb = Self.thumbnail(side: side) {
+                Image(uiImage: thumb)
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
@@ -89,6 +93,31 @@ struct CardComplicationView: View {
                     .scaledToFit()
             }
         }
+        .frame(width: side, height: side)
+    }
+
+    private static var thumbnails: [CGFloat: UIImage] = [:]
+
+    private static func thumbnail(side: CGFloat) -> UIImage? {
+        if let cached = thumbnails[side] { return cached }
+        // CoreGraphics rather than preparingThumbnail(of:), which watchOS does
+        // not have. 2x pixels for a 2x screen, wrapped back with the right
+        // scale so the point size stays `side` and the archiver sees only
+        // those pixels.
+        guard let source = UIImage(named: "ComplicationIcon")?.cgImage else { return nil }
+        let pixels = Int(side * 2)
+        guard let context = CGContext(
+            data: nil, width: pixels, height: pixels,
+            bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(source, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
+        guard let scaled = context.makeImage() else { return nil }
+        let sized = UIImage(cgImage: scaled, scale: 2, orientation: .up)
+        thumbnails[side] = sized
+        return sized
     }
 }
 
