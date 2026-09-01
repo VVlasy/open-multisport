@@ -55,6 +55,23 @@ struct SignInScreen: View {
         NavigationStack {
             Form {
                 Section {
+                    VStack(spacing: 12) {
+                        Image("LogoMark")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 76, height: 76)
+                        Text("OpenMultisport")
+                            .font(.title2.weight(.semibold))
+                        Text("Your MultiSport code, on your wrist.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .listRowBackground(Color.clear)
+                }
+
+                Section {
                     TextField("Email", text: $identifier)
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
@@ -80,6 +97,7 @@ struct SignInScreen: View {
                 .disabled(identifier.isEmpty || isWorking)
             }
             .navigationTitle("OpenMultisport")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showSettings = true } label: {
