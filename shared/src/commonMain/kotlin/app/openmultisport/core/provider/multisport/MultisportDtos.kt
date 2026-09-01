@@ -2,6 +2,7 @@ package app.openmultisport.core.provider.multisport
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Wire types for the MultiSport API, matched to captured responses
@@ -145,4 +146,42 @@ internal data class CurrentPhoneInstallationResponseDto(
 @Serializable
 internal data class SmsViaEmailAllowedResponseDto(
     val allowed: Boolean? = null,
+)
+
+// ── Card setup: SMS registration + AssignVirtualAccess (MUTATING) ────────
+// Enum-valued responses: the server may emit the status as a number (1 = OK) or
+// as a name, so `status` is a JsonElement and MultisportProvider maps both.
+
+@Serializable
+internal data class GetSmsVerificationCodeRequestDto(
+    val phoneNumber: String,
+    val privacyPolicyAgreementAccepted: Boolean? = true,
+    val marketingContentAgreementAccepted: Boolean? = false,
+    val phoneName: String = "OpenMultisport",
+    val osVersionNumber: String = "18.0",
+    val phoneBrand: String = "Apple",
+    val phoneModel: String = "iPhone",
+)
+
+@Serializable
+internal data class ConfirmSmsVerificationCodeRequestDto(
+    val phoneNumber: String,
+    val verificationCode: Int,
+    val phoneInstallationId: String,
+    val proceedWhenPhoneNumberAssignedToDifferentAccount: Boolean = false,
+    val phoneName: String = "OpenMultisport",
+    val osVersionNumber: String = "18.0",
+    val phoneBrand: String = "Apple",
+    val phoneModel: String = "iPhone",
+)
+
+@Serializable
+internal data class AssignVirtualAccessRequestDto(
+    val phoneInstallationId: String,
+)
+
+/** Shared shape for the enum-status responses above. */
+@Serializable
+internal data class StatusResponseDto(
+    val status: JsonElement? = null,
 )

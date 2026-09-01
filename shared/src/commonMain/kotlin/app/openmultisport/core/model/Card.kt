@@ -29,6 +29,26 @@ data class DeviceInstallationInfo(
     val installationId: String?,
 )
 
+/** Device descriptors the SMS registration calls carry. */
+data class DeviceInfo(
+    val phoneName: String = "OpenMultisport",
+    val osVersionNumber: String = "18.0",
+    val phoneBrand: String = "Apple",
+    val phoneModel: String = "iPhone",
+)
+
+/** `GetSmsVerificationCode` outcome (maps GetSmsVerificationCodeStatus). */
+enum class SmsCodeResult { OK, INVALID_PHONE, DEVICE_LIMIT_EXCEEDED, USER_SMS_LIMIT, TEMPORARY_PROBLEM, UNKNOWN }
+
+/** `ConfirmSmsVerificationCode` outcome (maps ConfirmSmsVerificationCodeStatus). */
+enum class SmsConfirmResult {
+    OK, INVALID_CODE, INVALID_PHONE, INVALID_INSTALLATION,
+    PHONE_ON_OTHER_ACCOUNT, DEVICE_LIMIT_EXCEEDED, TEMPORARY_PROBLEM, UNKNOWN
+}
+
+/** `AssignVirtualAccess` outcome (maps AssignVirtualAccessStatus). */
+enum class AssignAccessResult { OK, INVALID_PARAMETERS, INSTALLATION_NOT_ACTIVE, TEMPORARY_PROBLEM, UNKNOWN }
+
 @Serializable
 data class Card(
     val id: String,

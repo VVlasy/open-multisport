@@ -10,8 +10,12 @@ import app.openmultisport.core.model.Notification
 import app.openmultisport.core.model.NotificationConsents
 import app.openmultisport.core.model.NotificationIcon
 import app.openmultisport.core.model.NotificationStatus
+import app.openmultisport.core.model.AssignAccessResult
+import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.DeviceInstallationInfo
 import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.SmsCodeResult
+import app.openmultisport.core.model.SmsConfirmResult
 import app.openmultisport.core.model.PhotoChangeLimitStatus
 import app.openmultisport.core.model.PhotoChangeResult
 import app.openmultisport.core.model.PhotoVerificationStatus
@@ -27,6 +31,8 @@ import app.openmultisport.core.provider.ProviderProtocolException
 import app.openmultisport.core.provider.SignInRequest
 import app.openmultisport.core.provider.SportsProvider
 import app.openmultisport.core.runCatchingCancellable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Client for the MultiSport mobile API (`api-mobile.bsinternational.pl`),
@@ -227,6 +233,96 @@ class MultisportProvider(
         )
         return DeviceInstallationInfo(installationId = dto.installationId)
     }
+
+    // ── Card setup (MUTATING): SMS registration + AssignVirtualAccess ────
+    // The status field can arrive as a number (1 = OK) or a name; statusText
+    // normalises it and each when() accepts both forms.
+
+    override suspend fun requestSmsCode(
+        session: Session,
+        phoneNumber: String,
+        privacyAccepted: Boolean,
+        marketingAccepted: Boolean,
+        deviceInfo: DeviceInfo,
+    ): SmsCodeResult {
+        requireConfigured()
+        val dto = api.postJson<GetSmsVerificationCodeRequestDto, StatusResponseDto>(
+            path = endpoints.smsVerificationCodePath(),
+            body = GetSmsVerificationCodeRequestDto(
+                phoneNumber = phoneNumber,
+                privacyPolicyAgreementAccepted = privacyAccepted,
+                marketingContentAgreementAccepted = marketingAccepted,
+                phoneName = deviceInfo.phoneName,
+                osVersionNumber = deviceInfo.osVersionNumber,
+                phoneBrand = deviceInfo.phoneBrand,
+                phoneModel = deviceInfo.phoneModel,
+            ),
+            token = session.accessToken,
+        )
+        return when (statusText(dto.status)) {
+            "1", "OK" -> SmsCodeResult.OK
+            "2", "DeviceAssignmentLimitExceeded" -> SmsCodeResult.DEVICE_LIMIT_EXCEEDED
+            "3", "InvalidPhoneNumber" -> SmsCodeResult.INVALID_PHONE
+            "4", "TemporaryProblemTryAgainLater" -> SmsCodeResult.TEMPORARY_PROBLEM
+            "5", "UserSmsLimitExceeded" -> SmsCodeResult.USER_SMS_LIMIT
+            else -> SmsCodeResult.UNKNOWN
+        }
+    }
+
+    override suspend fun confirmSmsCode(
+        session: Session,
+        phoneNumber: String,
+        code: Int,
+        installationId: String,
+        deviceInfo: DeviceInfo,
+    ): SmsConfirmResult {
+        requireConfigured()
+        val dto = api.postJson<ConfirmSmsVerificationCodeRequestDto, StatusResponseDto>(
+            path = endpoints.confirmSmsVerificationCodePath(),
+            body = ConfirmSmsVerificationCodeRequestDto(
+                phoneNumber = phoneNumber,
+                verificationCode = code,
+                phoneInstallationId = installationId,
+                phoneName = deviceInfo.phoneName,
+                osVersionNumber = deviceInfo.osVersionNumber,
+                phoneBrand = deviceInfo.phoneBrand,
+                phoneModel = deviceInfo.phoneModel,
+            ),
+            token = session.accessToken,
+        )
+        return when (statusText(dto.status)) {
+            "1", "OK" -> SmsConfirmResult.OK
+            "2", "DeviceAssignmentLimitExceeded" -> SmsConfirmResult.DEVICE_LIMIT_EXCEEDED
+            "3", "InvalidVerificationCode" -> SmsConfirmResult.INVALID_CODE
+            "4", "InvalidPhoneNumber" -> SmsConfirmResult.INVALID_PHONE
+            "5", "InvalidPhoneInstallationId" -> SmsConfirmResult.INVALID_INSTALLATION
+            "6", "PhoneNumberAssignedToDifferentAccount" -> SmsConfirmResult.PHONE_ON_OTHER_ACCOUNT
+            "7", "TemporaryProblemTryAgainLater" -> SmsConfirmResult.TEMPORARY_PROBLEM
+            else -> SmsConfirmResult.UNKNOWN
+        }
+    }
+
+    override suspend fun assignVirtualAccess(session: Session, installationId: String): AssignAccessResult {
+        requireConfigured()
+        val dto = api.postJson<AssignVirtualAccessRequestDto, StatusResponseDto>(
+            path = endpoints.assignVirtualAccessPath(),
+            body = AssignVirtualAccessRequestDto(phoneInstallationId = installationId),
+            token = session.accessToken,
+        )
+        // Card details now report a different registered device; drop the cache.
+        cachedDetails = null
+        cachedToken = null
+        return when (statusText(dto.status)) {
+            "1", "OK" -> AssignAccessResult.OK
+            "2", "InvalidParameters" -> AssignAccessResult.INVALID_PARAMETERS
+            "3", "InstallationNotActive" -> AssignAccessResult.INSTALLATION_NOT_ACTIVE
+            "999", "TemporaryProblemTryAgainLater" -> AssignAccessResult.TEMPORARY_PROBLEM
+            else -> AssignAccessResult.UNKNOWN
+        }
+    }
+
+    /** The enum status as a token, whether the server sent a number or a name. */
+    private fun statusText(element: JsonElement?): String? = (element as? JsonPrimitive)?.content
 
     override suspend fun isSmsViaEmailAllowed(session: Session): Boolean? {
         requireConfigured()

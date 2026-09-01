@@ -65,6 +65,15 @@ data class MultisportEndpoints(
     fun currentInstallationPath(): String = "/api/v1/$country/$lang/Register/GetCurrentPhoneInstallationForUser"
     fun smsViaEmailAllowedPath(): String = "/api/v1/$country/$lang/Register/IsSmsCodeViaEmailAllowed"
 
+    // ── Card setup: SMS device registration + virtual-access claim ────
+    // [MUTATES THE ACCOUNT] These register THIS device (a fresh install GUID)
+    // and move the card's virtual access onto it. Used only by the "generate
+    // new device id" login mode. See docs/DEVICE-FLOWS.md.
+    fun sendSmsViaEmailPath(): String = "/api/v1/$country/$lang/Register/SendSmsViaEmail"
+    fun smsVerificationCodePath(): String = "/api/v1/$country/$lang/Register/GetSmsVerificationCode"
+    fun confirmSmsVerificationCodePath(): String = "/api/v1/$country/$lang/Register/ConfirmSmsVerificationCode"
+    fun assignVirtualAccessPath(): String = "/api/v1/$country/$lang/Card/AssignVirtualAccess"
+
     val isConfigured: Boolean get() = !baseUrl.contains(".invalid")
 
     companion object {

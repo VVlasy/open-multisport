@@ -6,8 +6,12 @@ import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Member
 import app.openmultisport.core.model.Notification
 import app.openmultisport.core.model.NotificationConsents
+import app.openmultisport.core.model.AssignAccessResult
+import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.DeviceInstallationInfo
 import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.SmsCodeResult
+import app.openmultisport.core.model.SmsConfirmResult
 import app.openmultisport.core.model.PhotoChangeLimitStatus
 import app.openmultisport.core.model.PhotoChangeResult
 import app.openmultisport.core.model.PhotoVerificationStatus
@@ -44,6 +48,29 @@ interface SportsProvider {
     suspend fun loadVisits(session: Session, page: Int = 0, pageSize: Int = 20): List<Visit>
 
     suspend fun signOut(session: Session) {}
+
+    // ── Card setup for the "generate new device id" mode (MUTATING) ──────
+    // Register a fresh install id via SMS, then claim virtual access for it.
+    // Defaults are no-ops so providers that don't support setup need nothing.
+
+    suspend fun requestSmsCode(
+        session: Session,
+        phoneNumber: String,
+        privacyAccepted: Boolean,
+        marketingAccepted: Boolean,
+        deviceInfo: DeviceInfo,
+    ): SmsCodeResult = SmsCodeResult.UNKNOWN
+
+    suspend fun confirmSmsCode(
+        session: Session,
+        phoneNumber: String,
+        code: Int,
+        installationId: String,
+        deviceInfo: DeviceInfo,
+    ): SmsConfirmResult = SmsConfirmResult.UNKNOWN
+
+    suspend fun assignVirtualAccess(session: Session, installationId: String): AssignAccessResult =
+        AssignAccessResult.UNKNOWN
 
     /**
      * Authoritative server time in epoch millis, or null when the provider has
