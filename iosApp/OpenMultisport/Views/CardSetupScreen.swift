@@ -51,10 +51,18 @@ struct CardSetupScreen: View {
         } header: {
             Text("Activate on this device")
         } footer: {
-            Text("This moves your MultiSport virtual card onto THIS device. Your official MultiSport app will stop showing its QR until you set it up there again. You'll get a real SMS with a code. Your photo is not touched — set it under Change photo if you need to.")
-                .foregroundStyle(.orange)
+            if isDemo {
+                Text("The demo backend stands in for MultiSport here: no SMS is sent, any phone number is accepted, and the code is \(DemoBackend.shared.SMS_CODE).")
+            } else {
+                Text("This moves your MultiSport virtual card onto THIS device. Your official MultiSport app will stop showing its QR until you set it up there again. You'll get a real SMS with a code. Your photo is not touched — set it under Change photo if you need to.")
+                    .foregroundStyle(.orange)
+            }
         }
     }
+
+    /// The demo backend runs the same three steps, so the flow is unchanged -
+    /// only the warnings, which would be false, and the code, which is fixed.
+    private var isDemo: Bool { CoreEnvironment.provider == .demo }
 
     @ViewBuilder
     private var phoneSection: some View {
@@ -74,10 +82,14 @@ struct CardSetupScreen: View {
 
     @ViewBuilder
     private var codeSection: some View {
-        Section("Enter the code from the SMS") {
+        Section {
             TextField("Verification code", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
+        } header: {
+            Text(isDemo ? "Enter the demo code" : "Enter the code from the SMS")
+        } footer: {
+            if isDemo { Text("The demo code is \(DemoBackend.shared.SMS_CODE).") }
         }
         Section {
             Button("Confirm & activate") { Task { await confirm() } }

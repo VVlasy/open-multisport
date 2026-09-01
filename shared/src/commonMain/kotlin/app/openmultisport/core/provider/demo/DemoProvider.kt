@@ -2,12 +2,13 @@ package app.openmultisport.core.provider.demo
 
 import app.openmultisport.core.Clock
 import app.openmultisport.core.SystemClock
+import app.openmultisport.core.model.AssignAccessResult
 import app.openmultisport.core.model.Card
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.CheckInCredential
+import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.DeviceInstallationInfo
 import app.openmultisport.core.model.DeviceRegistrationInfo
-import app.openmultisport.core.model.HmacAlgorithm
 import app.openmultisport.core.model.Member
 import app.openmultisport.core.model.Notification
 import app.openmultisport.core.model.NotificationConsents
@@ -17,6 +18,8 @@ import app.openmultisport.core.model.PhotoChangeLimitStatus
 import app.openmultisport.core.model.PhotoChangeResult
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.Session
+import app.openmultisport.core.model.SmsCodeResult
+import app.openmultisport.core.model.SmsConfirmResult
 import app.openmultisport.core.model.Symbology
 import app.openmultisport.core.model.UsageSummary
 import app.openmultisport.core.model.Visit
@@ -30,12 +33,21 @@ import app.openmultisport.core.provider.SportsProvider
  * A provider that needs no backend.
  *
  * It exists so the phone and watch apps can be built, run, screenshotted and
- * demoed before a single packet has been captured - and so the offline code
- * path is exercised for real, since the demo credential rotates exactly like a
- * TOTP-style one would.
+ * demoed before a single packet has been captured - and so every state the
+ * real provider can be in is reachable without touching a real account.
+ *
+ * Account state lives in [DemoBackend], not here, because it has to survive the
+ * client being rebuilt. The credential is MultiSport-shaped rather than a
+ * TOTP one so the device-binding path the real card depends on - "is the
+ * registered installation *this* device?" - is exercised for real; the
+ * developer controls on [DemoBackend] drive the states around it.
+ *
+ * @param thisInstallationId the id this install would claim the card with. The
+ * demo seeds a fresh account onto it so the first run shows a working card.
  */
 class DemoProvider(
     private val clock: Clock = SystemClock,
+    private val thisInstallationId: String = "demo-00000000-0000-0000-0000-000000000000",
 ) : SportsProvider {
 
     override val id: String = "demo"
@@ -76,16 +88,22 @@ class DemoProvider(
         isVirtualOnly = false,
     )
 
-    override suspend fun loadCredential(session: Session): CheckInCredential =
-        CheckInCredential.Rotating(
+    /**
+     * Whatever install the demo backend has the card registered to - or
+     * [CheckInCredential.None] when it is registered nowhere, which is what a
+     * card that has never been set up looks like on the real API too.
+     */
+    override suspend fun loadCredential(session: Session): CheckInCredential {
+        DemoBackend.seedIfUntouched(thisInstallationId)
+        val installationId = DemoBackend.virtualAccessInstallationId ?: return CheckInCredential.None
+        return CheckInCredential.Multisport(
             symbology = Symbology.QR,
-            // "openmultisportdemo" in base32; fixed so demo screenshots are stable.
-            secretBase32 = "N5YGK3TNOVWHI2LTOBXXE5DEMVWW6===",
-            periodSeconds = 60,
-            digits = 8,
-            algorithm = HmacAlgorithm.SHA1,
-            payloadPrefix = "OMS-",
+            cardServiceId = 4821,
+            installationId = installationId,
+            countryCode = "cz",
+            countryWindId = 2,
         )
+    }
 
     override suspend fun loadUsage(session: Session) = UsageSummary(
         periodStartMillis = clock.nowMillis() - 20L * 24 * 3_600_000,
@@ -109,8 +127,12 @@ class DemoProvider(
 
     // ── M4: Photo verification ──────────────────────────────────────
 
-    override suspend fun loadPhotoVerificationStatus(session: Session) =
-        PhotoVerificationStatus.VERIFIED
+    override suspend fun loadPhotoVerificationStatus(session: Session): PhotoVerificationStatus? {
+        // No virtual card, no face to verify - matches the real provider, which
+        // has no installation id to ask about.
+        if (DemoBackend.virtualAccessInstallationId == null) return null
+        return DemoBackend.photoStatus
+    }
 
     // ── M5: Notifications ───────────────────────────────────────────
 
@@ -142,15 +164,38 @@ class DemoProvider(
 
     override suspend fun checkPhotoChangeLimit(session: Session) = PhotoChangeLimitStatus.OK
 
-    override suspend fun submitPhotoChange(session: Session) = PhotoChangeResult.OK
+    override suspend fun submitPhotoChange(session: Session) = DemoBackend.submitPhotoChange()
 
     // ── M7: Device registration (read-only) ─────────────────────────
 
-    override suspend fun checkMatchingDevice(session: Session) =
-        DeviceRegistrationInfo(hasActiveRegistrations = true, isMatching = true)
+    override suspend fun checkMatchingDevice(session: Session) = DeviceRegistrationInfo(
+        hasActiveRegistrations = DemoBackend.virtualAccessInstallationId != null,
+        isMatching = DemoBackend.virtualAccessInstallationId == thisInstallationId,
+    )
 
     override suspend fun currentInstallation(session: Session) =
-        DeviceInstallationInfo(installationId = "demo-00000000-0000-0000-0000-000000000000")
+        DeviceInstallationInfo(installationId = DemoBackend.virtualAccessInstallationId)
 
     override suspend fun isSmsViaEmailAllowed(session: Session) = true
+
+    // ── Card setup - the same three steps as the real provider ──────
+
+    override suspend fun requestSmsCode(
+        session: Session,
+        phoneNumber: String,
+        privacyAccepted: Boolean,
+        marketingAccepted: Boolean,
+        deviceInfo: DeviceInfo,
+    ): SmsCodeResult = DemoBackend.requestSms(phoneNumber)
+
+    override suspend fun confirmSmsCode(
+        session: Session,
+        phoneNumber: String,
+        code: Int,
+        installationId: String,
+        deviceInfo: DeviceInfo,
+    ): SmsConfirmResult = DemoBackend.confirmSms(code, installationId)
+
+    override suspend fun assignVirtualAccess(session: Session, installationId: String): AssignAccessResult =
+        DemoBackend.assignVirtualAccess(installationId)
 }

@@ -298,7 +298,7 @@ struct WatchCardScreen: View {
                 .foregroundStyle(.red)
             Text("Card removed")
                 .font(.headline)
-            Text("This card is no longer active on this watch — it was returned to your iPhone, or activated on another device. Open the app on your iPhone to restore access.")
+            Text("This card is no longer active on this watch — it was returned to your iPhone, or the card is no longer set up on it. Open the app on your iPhone to restore access.")
                 .font(.caption2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)

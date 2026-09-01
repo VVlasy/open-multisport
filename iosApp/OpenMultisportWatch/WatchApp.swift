@@ -385,7 +385,11 @@ final class WatchCardModel: ObservableObject {
         return OpenMultisportClient(
             provider: provider,
             secureStore: store,
-            clock: SystemClock.shared
+            clock: SystemClock.shared,
+            // The watch never mints an install id of its own: it renders the
+            // credential the phone hands it, and the phone has already decided
+            // whether that credential is this pair's to show.
+            localInstallationId: nil
         )
     }
 

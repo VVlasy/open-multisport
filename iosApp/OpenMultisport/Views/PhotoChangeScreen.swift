@@ -22,16 +22,16 @@ struct PhotoChangeScreen: View {
                 Section {
                     statusView
                 } header: {
-                    Text("Photo Change")
+                    Text("Status")
                 } footer: {
                     Text("Changing your photo burns a finite server-side quota and triggers re-verification of your card. Your card status will change to Unverified.")
                         .foregroundStyle(.orange)
                 }
 
                 if limitStatus == "OK" {
-                    Section("Select Photo") {
+                    Section("Choose a photo") {
                         PhotosPicker(selection: $selectedItem, matching: .images) {
-                            Label("Choose from Library", systemImage: "photo.on.rectangle")
+                            Label("Choose from library", systemImage: "photo.on.rectangle")
                         }
                         .onChange(of: selectedItem) { _, newItem in
                             Task { await loadImage(from: newItem) }
@@ -52,7 +52,7 @@ struct PhotoChangeScreen: View {
                                 Button(role: .destructive) {
                                     showConfirmation = true
                                 } label: {
-                                    Label("Submit Photo Change", systemImage: "arrow.up.circle")
+                                    Label("Submit photo change", systemImage: "arrow.up.circle")
                                         .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -76,7 +76,7 @@ struct PhotoChangeScreen: View {
                     }
                 }
             }
-            .navigationTitle("Change Photo")
+            .navigationTitle("Change photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -89,7 +89,7 @@ struct PhotoChangeScreen: View {
                 isPresented: $showConfirmation,
                 titleVisibility: .visible
             ) {
-                Button("Submit Photo Change", role: .destructive) {
+                Button("Submit photo change", role: .destructive) {
                     Task { await doSubmit() }
                 }
                 Button("Cancel", role: .cancel) {}

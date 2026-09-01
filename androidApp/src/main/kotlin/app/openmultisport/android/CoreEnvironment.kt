@@ -9,6 +9,7 @@ import app.openmultisport.core.provider.demo.DemoProvider
 import app.openmultisport.core.provider.multisport.MultisportEndpoints
 import app.openmultisport.core.provider.multisport.MultisportProvider
 import app.openmultisport.core.store.AndroidKeystoreSecureStore
+import java.util.UUID
 
 /**
  * Chooses the provider. The demo one is the default so the app runs end to end
@@ -31,9 +32,26 @@ object CoreEnvironment {
             .edit().putString(KEY_PROVIDER, choice.name).apply()
     }
 
+    /**
+     * A stable per-install identifier, for APIs that bind a card to a device.
+     *
+     * Note: this is not yet passed to the client as `localInstallationId`. The
+     * SMS card-setup flow that claims the card for a generated id only exists
+     * on iOS so far, and a phone that can be locked out of its card with no way
+     * to claim it back is worse than one that reads the registered device. So
+     * Android stays in "copy" mode until it has the setup screen too.
+     */
+    fun deviceId(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.getString(KEY_DEVICE_ID, null)?.let { return it }
+        val generated = UUID.randomUUID().toString()
+        prefs.edit().putString(KEY_DEVICE_ID, generated).apply()
+        return generated
+    }
+
     fun createClient(context: Context): OpenMultisportClient {
         val provider: SportsProvider = when (providerChoice(context)) {
-            ProviderChoice.DEMO -> DemoProvider(SystemClock)
+            ProviderChoice.DEMO -> DemoProvider(SystemClock, deviceId(context))
             ProviderChoice.MULTISPORT -> {
                 val endpoints = MultisportEndpoints.CZ
                 MultisportProvider(
@@ -56,4 +74,5 @@ object CoreEnvironment {
 
     private const val PREFS = "open_multisport"
     private const val KEY_PROVIDER = "provider"
+    private const val KEY_DEVICE_ID = "device_id"
 }

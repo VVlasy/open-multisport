@@ -28,6 +28,9 @@ struct SettingsScreen: View {
     @State private var developerTaps = 0
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var avatarRevision = 0
+    /// The demo backend is a Kotlin singleton, so SwiftUI cannot observe it.
+    /// Bumped by every demo control to redraw the state lines above them.
+    @State private var demoRevision = 0
 
     /// Which device id the login uses. "copy" impersonates the registered
     /// device (read-only, QR immediately); "generate" mints a fresh id that must
@@ -67,26 +70,30 @@ struct SettingsScreen: View {
                 // What remains is what actually works: general preferences and
                 // this device's own identity.
                 if model.isSignedIn {
-                Section {
-                    Toggle("Marketing", isOn: $marketingConsent)
-                        .onChange(of: marketingConsent) { _, _ in saveConsents() }
-                    Toggle("System", isOn: $systemConsent)
-                        .onChange(of: systemConsent) { _, _ in saveConsents() }
-                } header: {
-                    Text("Notifications")
-                } footer: {
-                    Text("Controls which push notifications the backend sends.")
-                }
-
-                Section("Photo") {
-                    Button {
-                        showPhotoChange = true
-                    } label: {
-                        Label("Change Photo", systemImage: "person.crop.circle.badge.plus")
+                    Section {
+                        Toggle("Marketing", isOn: $marketingConsent)
+                            .onChange(of: marketingConsent) { _, _ in saveConsents() }
+                        Toggle("System", isOn: $systemConsent)
+                            .onChange(of: systemConsent) { _, _ in saveConsents() }
+                    } header: {
+                        Text("Notifications")
+                    } footer: {
+                        Text("Controls which push notifications the backend sends.")
                     }
-                }
 
-                watchSection
+                    // No card on this device, no face to change - the call
+                    // carries the installation id, and there isn't one.
+                    if !model.needsCardSetup {
+                        Section("Photo") {
+                            Button {
+                                showPhotoChange = true
+                            } label: {
+                                Label("Change photo", systemImage: "person.crop.circle.badge.plus")
+                            }
+                        }
+                    }
+
+                    watchSection
                 }
 
                 Section {
@@ -105,19 +112,31 @@ struct SettingsScreen: View {
                         Text(smsViaEmail ?? "…")
                     }
                     LabeledContent("This device") {
-                        if model.isDeviceSuperseded {
-                            Text("Superseded").foregroundStyle(.red)
+                        if model.isRegisteredElsewhere {
+                            Text("Card is elsewhere").foregroundStyle(.red)
+                        } else if model.needsCardSetup {
+                            Text("Not set up").foregroundStyle(.orange)
                         } else if model.client.readDeviceBinding().installationId != nil {
-                            Text("Registered").foregroundStyle(.green)
+                            Text("Holds the card").foregroundStyle(.green)
                         } else {
                             Text("Not yet seen").foregroundStyle(.secondary)
                         }
                     }
+
+                    if model.needsCardSetup, model.isSignedIn {
+                        Button {
+                            showCardSetup = true
+                        } label: {
+                            Label("Set up card on this iPhone", systemImage: "iphone.badge.exclamationmark")
+                        }
+                    }
                 } header: {
-                    Text("Device Registration")
+                    Text("Device registration")
                 } footer: {
-                    if model.isDeviceSuperseded {
-                        Text("This card was activated on another device, so this iPhone and its Apple Watch have both stopped showing the code. Activate the card on this iPhone again, or sign out.")
+                    if model.isRegisteredElsewhere {
+                        Text("The card is registered to another device, so this iPhone and its Apple Watch both stay dark. Setting it up here moves it, and the other device stops working.")
+                    } else if model.needsCardSetup {
+                        Text("This card has no virtual access on any device yet. Set it up here to get a code.")
                     }
                 }
 
@@ -258,6 +277,32 @@ struct SettingsScreen: View {
                 Task { await model.load() }
             }
 
+            Picker("Login device id", selection: $loginDeviceMode) {
+                Text("Generate new").tag("generate")
+                Text("Copy from server").tag("copy")
+            }
+            .onChange(of: loginDeviceMode) { _, _ in
+                model.replaceClient(CoreEnvironment.rebuildClient())
+                Task { await model.load() }
+            }
+
+            Button {
+                showCardSetup = true
+            } label: {
+                Label("Run card setup again", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .tint(.orange)
+        } header: {
+            Text("Developer")
+        } footer: {
+            Text(loginDeviceMode == "generate"
+                 ? "Generate new: this iPhone mints its own installation id and shows a code only once the card has been claimed for it, the way the official app behaves — one device at a time. Setting up moves the card here and stops the official app showing its QR until you set it up there again."
+                 : "Copy from server: this iPhone reuses whichever installation id the card is already registered to, so a code appears at once and nothing on the server changes. Two devices then show the same code, which the real app never does.")
+        }
+
+        demoBackendSection
+
+        Section {
             PhotosPicker(selection: $developerAvatarItem, matching: .images) {
                 Label("Set avatar manually", systemImage: "person.crop.circle.badge.plus")
             }
@@ -274,29 +319,88 @@ struct SettingsScreen: View {
                 }
             }
 
-            Picker("Login device id", selection: $loginDeviceMode) {
-                Text("Copy from API (impersonate)").tag("copy")
-                Text("Generate new (claim card)").tag("generate")
-            }
-            .onChange(of: loginDeviceMode) { _, _ in
-                model.replaceClient(CoreEnvironment.rebuildClient())
-                Task { await model.load() }
-            }
-
-            Button {
-                showCardSetup = true
-            } label: {
-                Label("Set up virtual card on this device", systemImage: "iphone.badge.exclamationmark")
-            }
-            .tint(.orange)
-
             Button("Hide developer settings") { developerMode = false }
         } header: {
-            Text("Developer")
+            Text("Avatar")
         } footer: {
-            Text("Sets the photo this app shows and sends to the watch. It changes nothing on the server - use Change Photo for that.")
+            Text("Sets the photo this app shows and sends to the watch. It changes nothing on the server - use Change photo for that.")
         }
         .id(avatarRevision)
+    }
+
+    /// Plays the server, so every state the real one can put the app in is
+    /// reachable without touching a real account: card on another device, card
+    /// on none, photo in review, photo turned down.
+    @ViewBuilder
+    private var demoBackendSection: some View {
+        if provider == .demo {
+            Section {
+                LabeledContent("Card") {
+                    Text(DemoBackend.shared.describe(localInstallationId: CoreEnvironment.deviceId))
+                }
+                LabeledContent("Photo") { Text(demoPhotoLabel) }
+
+                Button {
+                    runDemo { DemoBackend.shared.moveCardToAnotherDevice() }
+                } label: {
+                    Label("Register card on another device", systemImage: "iphone.badge.exclamationmark")
+                }
+
+                Button {
+                    runDemo { DemoBackend.shared.clearVirtualAccess() }
+                } label: {
+                    Label("Remove card from all devices", systemImage: "creditcard.trianglebadge.exclamationmark")
+                }
+
+                Button {
+                    runDemo { DemoBackend.shared.approvePhoto() }
+                } label: {
+                    Label("Approve photo", systemImage: "checkmark.seal")
+                }
+
+                Button {
+                    runDemo { DemoBackend.shared.holdPhotoForReview() }
+                } label: {
+                    Label("Put photo back in review", systemImage: "clock.badge.questionmark")
+                }
+
+                Button {
+                    runDemo { DemoBackend.shared.rejectPhoto() }
+                } label: {
+                    Label("Reject photo", systemImage: "xmark.seal")
+                }
+
+                Button(role: .destructive) {
+                    runDemo { DemoBackend.shared.reset() }
+                } label: {
+                    Label("Reset demo account", systemImage: "arrow.counterclockwise")
+                }
+            } header: {
+                Text("Demo backend")
+            } footer: {
+                Text("Drives the fake account the Demo backend serves, so the card and photo states can be checked without a real one. Card setup here takes any phone number and the code \(DemoBackend.shared.SMS_CODE).")
+            }
+            .id(demoRevision)
+        }
+    }
+
+    /// Every demo control does the same two things: change the fake server,
+    /// then make the app notice. The binding is re-read on the way through, so
+    /// a card that moved retires the watch as it would in earnest.
+    private func runDemo(_ change: @escaping () -> Void) {
+        change()
+        demoRevision += 1
+        Task { await model.load(forceRefresh: true) }
+    }
+
+    private var demoPhotoLabel: String {
+        switch DemoBackend.shared.photoStatus {
+        case .verified: return "Approved"
+        case .unverified: return "In review"
+        case .rejected: return "Rejected"
+        case .reverification: return "Re-verification"
+        default: return "Unknown"
+        }
     }
 
     private func countDeveloperTap() {

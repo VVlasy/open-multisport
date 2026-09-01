@@ -81,7 +81,7 @@ enum CoreEnvironment {
         let sportsProvider: SportsProvider
         switch provider {
         case .demo:
-            sportsProvider = DemoProvider(clock: SystemClock.shared)
+            sportsProvider = DemoProvider(clock: SystemClock.shared, thisInstallationId: deviceId)
         case .multisport:
             let endpoints = MultisportEndpoints.companion.forCountry(code: region ?? "cz")
             sportsProvider = MultisportProvider(
