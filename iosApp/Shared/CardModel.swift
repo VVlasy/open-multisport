@@ -89,8 +89,9 @@ final class CardModel: ObservableObject {
     ///
     /// MultiSport's visit code can be regenerated every whole second, but the
     /// reader accepts a window and redrawing a QR once a second costs battery
-    /// on both devices for no gain a human can perceive.
-    static let liveCodeInterval: TimeInterval = 5
+    /// on both devices for no gain a human can perceive. Three seconds is what
+    /// the official app uses, so a reader tuned to its cadence sees the same.
+    static let liveCodeInterval: TimeInterval = 3
 
     /// True when the code is derived from the clock alone rather than counting
     /// down to an expiry, so a "new code in Ns" label would be meaningless.
