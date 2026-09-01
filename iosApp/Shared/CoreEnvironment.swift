@@ -111,4 +111,10 @@ enum CoreEnvironment {
         UserDefaults.standard.set(generated, forKey: "deviceId")
         return generated
     }
+
+    /// Forgets the local device id, so the next `deviceId` access mints a fresh
+    /// one. Called on sign-out so a new login starts from a clean identity.
+    static func clearDeviceId() {
+        UserDefaults.standard.removeObject(forKey: "deviceId")
+    }
 }

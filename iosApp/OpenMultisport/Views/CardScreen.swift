@@ -49,7 +49,9 @@ struct CardScreen: View {
                             }
                         }
 
-                        PhotoVerificationBanner(snapshot: snapshot)
+                        if !model.isDeviceSuperseded {
+                            PhotoVerificationBanner(snapshot: snapshot)
+                        }
 
                         // The code and its status line are one unit, closer to
                         // each other than to anything else - the outer stack's
@@ -80,10 +82,14 @@ struct CardScreen: View {
                             }
                         }
 
-                        CardSummary(snapshot: snapshot, providerId: model.client.providerId)
+                        // Suppressed while the card has moved to another device:
+                        // the face and card details must not read as valid.
+                        if !model.isDeviceSuperseded {
+                            CardSummary(snapshot: snapshot, providerId: model.client.providerId)
 
-                        if let usage = snapshot.usage {
-                            UsageRow(usage: usage)
+                            if let usage = snapshot.usage {
+                                UsageRow(usage: usage)
+                            }
                         }
                     } else {
                         ContentUnavailableView(

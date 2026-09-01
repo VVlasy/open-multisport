@@ -173,7 +173,14 @@ final class CardModel: ObservableObject {
     }
 
     func signOut() async {
+        let providerId = client.providerId
         try? await client.signOut()
+        // Match the official app: a signed-out install keeps no device identity
+        // and no face. Drop the local device id (so the next login mints a fresh
+        // one) and the cached avatar, phone- and watch-side.
+        CoreEnvironment.clearDeviceId()
+        AvatarStore.delete(for: providerId)
+        WatchAvatar.Cache.delete(for: providerId)
         snapshot = nil
         code = nil
         status = .needsSignIn
