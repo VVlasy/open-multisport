@@ -183,7 +183,7 @@ final class WatchCardModel: ObservableObject {
         isRevokeAcknowledged = receiver.isRevokeAcknowledged
 
         if let cached = receiver.cachedSnapshot() {
-            apply(cached)
+            apply(cached, source: .cache)
         }
         if let cachedAvatar = receiver.cachedAvatar() {
             avatar = WatchAvatar.decode(cachedAvatar)
@@ -193,7 +193,7 @@ final class WatchCardModel: ObservableObject {
         }
 
         receiver.onSnapshot = { [weak self] snapshot in
-            self?.apply(snapshot)
+            self?.apply(snapshot, source: .phone)
         }
         // Reachability must not depend on the ticker: it decides whether the
         // code may be shown at all, and a stalled ticker would freeze it.
@@ -397,7 +397,7 @@ final class WatchCardModel: ObservableObject {
         guard let client = makeWatchClient(credentialsJson: credsJson) else { return }
         let result = try? await client.reloadSnapshot()
         if let snapshot = result?.snapshot {
-            apply(snapshot)
+            apply(snapshot, source: .api)
         }
     }
 
@@ -431,9 +431,22 @@ final class WatchCardModel: ObservableObject {
         )
     }
 
-    private func apply(_ snapshot: CardSnapshot) {
+    /// Where a snapshot came from, because it decides whether the device
+    /// binding is being *told* to us or *checked* against.
+    enum SnapshotSource {
+        /// Handed over by the phone. The phone is the authority on which
+        /// device the card is registered to, so this re-baselines.
+        case phone
+        /// Fetched by this watch on its own. Nobody vouched for it, so this is
+        /// the one that compares.
+        case api
+        /// Read back from disk at launch - last known, so it compares too.
+        case cache
+    }
+
+    private func apply(_ snapshot: CardSnapshot, source: SnapshotSource) {
         self.snapshot = snapshot
-        reconcileDeviceBinding(snapshot)
+        reconcileDeviceBinding(snapshot, source: source)
         recompute()
         startTicking() // the interval depends on which credential arrived
     }
@@ -447,8 +460,20 @@ final class WatchCardModel: ObservableObject {
     /// authority - if it re-registers the card, the id it sends *is* the right
     /// one and adopting it is correct. Independent, there is nobody to defer
     /// to, so a changed id means the card has moved on without this watch.
-    private func reconcileDeviceBinding(_ snapshot: CardSnapshot) {
+    private func reconcileDeviceBinding(_ snapshot: CardSnapshot, source: SnapshotSource) {
         guard let current = deviceId(of: snapshot) else { return }
+
+        // Anything the phone sends is the truth, not a claim to be checked -
+        // it holds the registration. Comparing against it meant the transfer's
+        // own snapshot was measured against a baseline recorded before it, so
+        // handing the card over announced "card is on another device" the
+        // moment it arrived.
+        guard source != .phone else {
+            receiver.setCardDeviceId(current)
+            isCardElsewhere = false
+            return
+        }
+
         guard isTransferred, let held = receiver.storedCardDeviceId() else {
             receiver.setCardDeviceId(current)
             isCardElsewhere = false
