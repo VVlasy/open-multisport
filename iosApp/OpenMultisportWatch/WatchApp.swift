@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct OpenMultisportWatchApp: App {
 
+    @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var appDelegate
     @StateObject private var model = WatchCardModel()
 
     var body: some Scene {
@@ -34,6 +35,15 @@ final class WatchCardModel: ObservableObject {
 
     var lastUpdated: Date? {
         snapshot.map { Date(timeIntervalSince1970: Double($0.generatedAtMillis) / 1000) }
+    }
+
+    /// True when the code is re-derived every whole second, which makes a
+    /// seconds countdown meaningless - see `CardModel.codeRefreshesEverySecond`.
+    var codeRefreshesEverySecond: Bool {
+        guard let credential = snapshot?.credential else { return false }
+        if credential is CheckInCredentialMultisport { return true }
+        if let rotating = credential as? CheckInCredentialRotating { return rotating.periodSeconds <= 2 }
+        return false
     }
 
     /// True when the phone must be reachable to get a usable code.
@@ -122,11 +132,16 @@ final class WatchCardModel: ObservableObject {
         isPhoneReachable = receiver.isPhoneReachable
     }
 
+    /// Once a second, in `.common` mode so a scroll of the card screen does not
+    /// stall it. docs/WATCH.md calls for exactly this: the watch advances the
+    /// code from its own clock, and nothing else has to happen for it to work.
     private func startTicking() {
         ticker?.invalidate()
-        ticker = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.recompute() }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
     }
 }
 

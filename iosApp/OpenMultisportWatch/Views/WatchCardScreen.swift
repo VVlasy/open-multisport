@@ -17,6 +17,11 @@ struct WatchCardScreen: View {
                         Label("Expired", systemImage: "exclamationmark.triangle")
                             .font(.caption2)
                             .foregroundStyle(.orange)
+                    } else if model.codeRefreshesEverySecond {
+                        // A countdown that reads 1 every second is just noise.
+                        Label("live", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     } else if let remaining = code.secondsRemaining?.intValue {
                         Text("\(remaining)s")
                             .font(.caption2.monospacedDigit())

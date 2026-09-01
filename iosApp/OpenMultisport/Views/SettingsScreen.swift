@@ -27,7 +27,7 @@ struct SettingsScreen: View {
                     }
                     .onChange(of: provider) { _, newValue in
                         CoreEnvironment.provider = newValue
-                        model.replaceClient(CoreEnvironment.makeClient())
+                        model.replaceClient(CoreEnvironment.rebuildClient())
                         Task { await model.load() }
                     }
                 }

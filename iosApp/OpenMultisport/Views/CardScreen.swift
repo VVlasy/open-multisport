@@ -18,7 +18,7 @@ struct CardScreen: View {
                         CheckInCodeView(code: code, maxHeight: 260)
                             .frame(maxWidth: .infinity)
 
-                        CountdownLabel(code: code)
+                        CountdownLabel(code: code, refreshesEverySecond: model.codeRefreshesEverySecond)
 
                         CardSummary(snapshot: snapshot, providerId: model.client.providerId)
 
@@ -60,7 +60,7 @@ struct CardScreen: View {
                 if let code = model.code {
                     CheckInCodeView(code: code, maxHeight: 200)
                         .frame(maxWidth: .infinity)
-                    CountdownLabel(code: code)
+                    CountdownLabel(code: code, refreshesEverySecond: model.codeRefreshesEverySecond)
                 }
             } else {
                 Label("Watch not connected", systemImage: "wifi.slash")
@@ -94,19 +94,34 @@ struct CardScreen: View {
 
 struct CountdownLabel: View {
     let code: RenderedCode
+    /// True for a code the device re-derives every second. Counting down from
+    /// one over and over says nothing, so the label says what is happening.
+    var refreshesEverySecond = false
 
     var body: some View {
-        if let remaining = code.secondsRemaining?.intValue {
-            HStack(spacing: 6) {
-                Image(systemName: code.isStale ? "exclamationmark.triangle" : "clock")
-                Text(code.isStale ? "Expired - refresh to get a new code" : "New code in \(remaining)s")
+        Group {
+            if code.isStale {
+                label("exclamationmark.triangle", "Expired - refresh to get a new code")
+                    .foregroundStyle(.orange)
+            } else if refreshesEverySecond {
+                label("arrow.triangle.2.circlepath", "Refreshing every second")
+                    .foregroundStyle(.secondary)
+            } else if let remaining = code.secondsRemaining?.intValue {
+                label("clock", "New code in \(remaining)s")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            } else {
+                label("checkmark.circle", "This code does not expire")
+                    .foregroundStyle(.secondary)
             }
-            .font(.footnote)
-            .foregroundStyle(code.isStale ? .orange : .secondary)
-        } else {
-            Text("This code does not expire")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+        }
+        .font(.footnote)
+    }
+
+    private func label(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+            Text(text)
         }
     }
 }

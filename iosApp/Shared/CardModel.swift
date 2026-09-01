@@ -71,6 +71,16 @@ final class CardModel: ObservableObject {
         startTicking()
     }
 
+    /// True when the code is re-derived every whole second, so a "new code in
+    /// Ns" countdown would only ever read 1. MultiSport's visit code is like
+    /// this; the UI says so rather than pretending to count down.
+    var codeRefreshesEverySecond: Bool {
+        guard let credential = snapshot?.credential else { return false }
+        if credential is CheckInCredentialMultisport { return true }
+        if let rotating = credential as? CheckInCredentialRotating { return rotating.periodSeconds <= 2 }
+        return false
+    }
+
     /// Recomputes the displayed code from the clock. No network, no I/O.
     func tick() {
         guard let snapshot else { return }
@@ -146,11 +156,18 @@ final class CardModel: ObservableObject {
     }
 
     /// Ticks once a second only while a code actually counts down.
+    ///
+    /// Scheduled in `.common` mode on purpose: the default run loop mode stops
+    /// firing while the card screen is being scrolled, which would freeze both
+    /// the countdown and - for a code that is re-derived every second - the
+    /// code itself.
     private func startTicking() {
         ticker?.invalidate()
         guard let code, code.secondsRemaining != nil else { return }
-        ticker = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
     }
 }

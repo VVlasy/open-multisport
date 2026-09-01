@@ -52,6 +52,12 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
+        # Lets the phone top the watch up while its own UI is closed. Must stay
+        # in step with AppDelegate.refreshTaskIdentifier.
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - app.openmultisport.ios.refresh
     dependencies:
       # Static framework: linked, not embedded, so there is nothing to re-sign.
       - framework: Frameworks/Shared.xcframework

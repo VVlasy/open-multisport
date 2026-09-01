@@ -4,7 +4,8 @@ import SwiftUI
 @main
 struct OpenMultisportApp: App {
 
-    @StateObject private var model = CardModel(client: CoreEnvironment.makeClient())
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var model = CardModel(client: CoreEnvironment.client)
     @StateObject private var connectivity = PhoneConnectivity.shared
 
     var body: some Scene {
@@ -13,6 +14,10 @@ struct OpenMultisportApp: App {
                 .environmentObject(model)
                 .environmentObject(connectivity)
                 .task {
+                    // The session is already live - `AppDelegate` activated it
+                    // at launch. This only points the request handler at what
+                    // the user can see, so a refresh the watch asks for updates
+                    // the screen too instead of quietly loading behind it.
                     connectivity.snapshotProvider = { [weak model] in
                         await model?.load(forceRefresh: true)
                         return await model?.snapshot

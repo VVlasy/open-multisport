@@ -1,41 +1,99 @@
 #if canImport(CoreImage)
 import CoreImage
 #endif
+import CoreGraphics
 import Foundation
 import Shared
 import SwiftUI
 
 /// Turns a check-in payload into a scannable image.
 ///
+/// QR is drawn by `QRCode`, our own encoder, because `CoreImage` is absent from
+/// the watchOS SDK altogether - not a thinner filter set, no framework at all -
+/// and a watch that cannot draw the code has no reason to exist. Drawing it
+/// ourselves on the phone too means both screens show the same modules.
+///
+/// The remaining symbologies still go through Core Image, so they render on the
+/// phone and fall back to the payload as text on the watch. See docs/WATCH.md.
+///
 /// The symbology is matched on the Kotlin enum's `name` rather than on the
 /// bridged Swift case, because Kotlin/Native's enum-name mangling is one more
 /// thing to get wrong at a boundary that is otherwise stable.
-///
-/// If a generator is unavailable (Core Image ships a different filter set per
-/// platform, and watchOS is the sparse one), `image(for:)` returns nil and the
-/// views fall back to showing the payload as large text. Confirm on a real
-/// watch which symbologies render - see docs/WATCH.md.
 enum CodeRenderer {
 
     #if canImport(CoreImage)
     private static let context = CIContext(options: [.useSoftwareRenderer: true])
     #endif
 
+    /// The last image handed out. SwiftUI re-evaluates the card view for plenty
+    /// of reasons that have nothing to do with the code, and MultiSport's
+    /// payload is re-derived every second, so not re-encoding an unchanged one
+    /// is worth the four lines - especially on the watch.
+    /// Main-actor only, which is where `CheckInCodeView.body` runs.
+    @MainActor private static var memo: (payload: String, symbology: String, image: CGImage)?
+
+    @MainActor
     static func image(for code: RenderedCode, scale: CGFloat = 12) -> CGImage? {
-        #if canImport(CoreImage)
-        guard let data = code.payload.data(using: .ascii) ?? code.payload.data(using: .utf8) else {
+        let symbology = code.symbology.name
+        if let memo, memo.payload == code.payload, memo.symbology == symbology {
+            return memo.image
+        }
+        guard let image = render(payload: code.payload, symbology: symbology, scale: scale) else {
             return nil
         }
-        guard let filterName = filterName(for: code.symbology.name),
+        memo = (code.payload, symbology, image)
+        return image
+    }
+
+    private static func render(payload: String, symbology: String, scale: CGFloat) -> CGImage? {
+        if symbology == "QR" {
+            // M: a good trade between density and tolerance of a scuffed screen.
+            guard let code = QRCode.encode(payload, correction: .medium) else { return nil }
+            return bitmap(code)
+        }
+        return coreImage(payload: payload, symbology: symbology, scale: scale)
+    }
+
+    /// One byte per module plus the four-module quiet zone the spec asks for.
+    /// The view scales it up with nearest-neighbour, so there is no point
+    /// producing anything larger here.
+    private static func bitmap(_ code: QRCode, quietModules: Int = 4) -> CGImage? {
+        let side = code.size + quietModules * 2
+        var pixels = [UInt8](repeating: 255, count: side * side)
+        for y in 0..<code.size {
+            let row = (y + quietModules) * side + quietModules
+            for x in 0..<code.size where code.isDark(x: x, y: y) {
+                pixels[row + x] = 0
+            }
+        }
+        guard let data = CFDataCreate(nil, pixels, pixels.count),
+              let provider = CGDataProvider(data: data) else { return nil }
+        return CGImage(
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bitsPerPixel: 8,
+            bytesPerRow: side,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
+    }
+
+    private static func coreImage(payload: String, symbology: String, scale: CGFloat) -> CGImage? {
+        #if canImport(CoreImage)
+        guard let data = payload.data(using: .ascii) ?? payload.data(using: .utf8) else {
+            return nil
+        }
+        guard let filterName = filterName(for: symbology),
               let filter = CIFilter(name: filterName) else {
             return nil
         }
 
         filter.setValue(data, forKey: "inputMessage")
-        if filterName == "CIQRCodeGenerator" {
-            // M: a good trade between density and tolerance of a scuffed screen.
-            filter.setValue("M", forKey: "inputCorrectionLevel")
-        }
         if filterName == "CICode128BarcodeGenerator" {
             filter.setValue(NSNumber(value: 8.0), forKey: "inputQuietSpace")
         }
@@ -50,7 +108,6 @@ enum CodeRenderer {
 
     private static func filterName(for symbologyName: String) -> String? {
         switch symbologyName {
-        case "QR": return "CIQRCodeGenerator"
         case "CODE_128", "EAN_13": return "CICode128BarcodeGenerator"
         case "PDF_417": return "CIPDF417BarcodeGenerator"
         case "AZTEC": return "CIAztecCodeGenerator"
@@ -79,7 +136,6 @@ struct CheckInCodeView: View {
                     .interpolation(.none)
                     .aspectRatio(contentMode: .fit)
                     .frame(maxHeight: maxHeight)
-                    .padding(8)
                     .background(Color.white)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             } else {

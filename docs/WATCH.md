@@ -47,6 +47,64 @@ The Android payload includes a `syncedAt` field. Without it the Data Layer
 silently drops a byte-identical item, and the watch would never learn that the
 card had been re-checked.
 
+## Neither app has to be open
+
+This is the part that is easy to get wrong, and this project got it wrong once:
+the transports above are all background-capable, but only if the session exists
+when the payload lands. Both platforms will launch an app *without any UI* to
+deliver watch data, and a `WCSession` activated from a SwiftUI `.task` does not
+exist in that launch - the scene is never built, the delegate is never set, and
+the counterpart's request times out into nothing.
+
+So on Apple, activation happens in the app delegates and nowhere else:
+
+| | activates the session | completes the background wake |
+|---|---|---|
+| iPhone | `AppDelegate.application(_:didFinishLaunchingWithOptions:)` | iOS does it |
+| Watch | `WatchAppDelegate.applicationDidFinishLaunching()` | `WatchAppDelegate.handle(_:)` |
+
+Two rules follow from that, and both are load-bearing:
+
+- **Nothing on the delivery path may reach for a view model.** A background
+  launch has no `CardModel`, so `PhoneConnectivity` loads through
+  `CoreEnvironment.client`, the one client for the process. When the UI *is* up
+  it installs a `snapshotProvider` so the same request also refreshes the
+  screen - an optimisation, never the only path.
+- **A `WKWatchConnectivityRefreshBackgroundTask` must be completed, but not
+  early.** Completing it before `WCSession.hasContentPending` clears truncates
+  delivery; never completing it gets the app throttled out of future wakes.
+  `WatchConnectivityReceiver.hold(_:)` waits for the session to go quiet, with a
+  ten-second deadline so a session that never activates cannot wedge it.
+
+The round trip that needs no UI at all, end to end:
+
+```
+ watch (asleep)                                  phone (not running)
+ ┌──────────────────────────┐                    ┌────────────────────────┐
+ │ requestRefresh()         │                    │                        │
+ │  not reachable →         │  transferUserInfo  │  iOS launches the app  │
+ │  queue the request    ───┼───────────────────▶│  in the background     │
+ │                          │                    │         ↓              │
+ │                          │                    │  delegate is already   │
+ │                          │                    │  set → load snapshot   │
+ │  watchOS wakes the app   │ updateApplication  │         ↓              │
+ │  ◀───────────────────────┼────────Context─────┼──  push to watch       │
+ │  write to disk           │                    └────────────────────────┘
+ │  complete the wake       │
+ └──────────────────────────┘
+```
+
+`sendMessage` is the fast path when both are awake, and is never the only route
+to anything: on iOS `isReachable` is true *only* while the watch app is
+frontmost, so anything that depends on it is a feature that stops working the
+moment the user lowers their wrist.
+
+The phone also schedules a `BGAppRefreshTask` so the watch's copy does not go
+stale while the phone app sits unopened for days. It is best-effort by
+definition - the system decides if it ever runs - so nothing depends on it. For
+a `Rotating` or MultiSport credential the watch is fine regardless; it only
+matters for the visit counts and for a card whose details changed.
+
 ## Why the code can advance without the phone
 
 `CheckInCodeEngine.render(credential, now)` is pure. Given a `Rotating`
@@ -72,17 +130,27 @@ these are the options, in order of preference:
 Android uses ZXing (`BarcodeRenderer`), shared by the phone and the watch so
 both draw from the same code path.
 
-Apple uses Core Image (`CodeRenderer`). **Open item:** Core Image ships a
-different filter set per platform, and watchOS is the sparse one. Verify on a
-real watch which of `CIQRCodeGenerator`, `CICode128BarcodeGenerator`,
-`CIPDF417BarcodeGenerator` and `CIAztecCodeGenerator` are actually available -
-this could not be checked from a Linux container. `CodeRenderer.image(for:)`
-returns nil when a generator is missing and the view falls back to showing the
-payload as large text.
+Apple draws QR with `QRCode`, our own encoder, and everything else with Core
+Image (`CodeRenderer`).
 
-If the symbology you need has no watchOS generator, the fallback is to render
-the image on the phone and send it in the payload. That costs the offline
-rotation property, so only do it for the symbology that needs it.
+**Settled:** watchOS has no Core Image. Not a thinner filter set - the framework
+is absent from the watchOS SDK entirely, at every deployment target, so
+`CIQRCodeGenerator` is unreachable there and the watch used to fall through to
+"Cannot draw QR here" for every symbology. `QRCodeEncoder.swift` is a pure-Swift
+ISO/IEC 18004 encoder (versions 1-40, numeric/alphanumeric/byte mode) with no
+dependency beyond Foundation, so the watch draws its own code with nothing but
+the clock. The phone uses it too, so both screens show identical modules.
+
+MultiSport's payload is digits, `.` and `:`, which is entirely inside the QR
+alphanumeric alphabet: it packs at 5.5 bits per character instead of 8, so a
+150-character visit code lands at version 6 (41x41) rather than version 8
+(49x49). That is a real difference on a 41mm screen.
+
+The other symbologies still go through Core Image, so on the watch `CODE_128`,
+`PDF_417`, `AZTEC` and friends fall back to showing the payload as large text.
+If one of them ever becomes the symbology that matters, the options are to
+encode it in Swift the same way or to render on the phone and ship the image -
+the latter costs the offline rotation property, so prefer the former.
 
 ## Things that decide whether this feels good
 

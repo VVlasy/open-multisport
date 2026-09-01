@@ -30,6 +30,36 @@ enum CoreEnvironment {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "provider") }
     }
 
+    private static let clientLock = NSLock()
+    private static var cachedClient: OpenMultisportClient?
+
+    /// The one client for the process.
+    ///
+    /// Sharing it is what lets the app work with no UI on screen: iOS launches
+    /// the app in the background to deliver a WatchConnectivity payload, and
+    /// that launch never builds a SwiftUI scene, so there is no `CardModel` to
+    /// ask. The connectivity layer reaches for this instead, and when the UI is
+    /// up both look at the same session, server-time offset and cached snapshot
+    /// rather than two clients quietly disagreeing.
+    static var client: OpenMultisportClient {
+        clientLock.lock()
+        defer { clientLock.unlock() }
+        if let cachedClient { return cachedClient }
+        let created = makeClient()
+        cachedClient = created
+        return created
+    }
+
+    /// Rebuilds the shared client - after switching provider in Settings, say.
+    @discardableResult
+    static func rebuildClient() -> OpenMultisportClient {
+        clientLock.lock()
+        defer { clientLock.unlock() }
+        let created = makeClient()
+        cachedClient = created
+        return created
+    }
+
     static func makeClient() -> OpenMultisportClient {
         let sportsProvider: SportsProvider
         switch provider {
