@@ -100,13 +100,6 @@ struct CardSetupScreen: View {
             if isDemo { Text("The demo code is \(DemoBackend.shared.SMS_CODE).") }
         }
         Section {
-            LabeledContent("Device id") {
-                Text(installationId.isEmpty ? "MISSING" : installationId)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(installationId.isEmpty ? .red : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
             Button("Confirm code") { Task { await confirm() } }
                 .disabled(code.isEmpty)
             if let message { Text(message).foregroundStyle(.red).font(.callout) }
