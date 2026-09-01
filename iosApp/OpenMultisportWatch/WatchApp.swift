@@ -98,6 +98,10 @@ final class WatchCardModel: ObservableObject {
     /// otherwise. Two devices showing a code from opposite sides of a building
     /// is the thing custody exists to prevent.
     var canShowCode: Bool {
+        // A revoked card is never shown, acknowledged or not. Dismissing the
+        // notice means "I have read this", not "give it back" - and the code
+        // is the one thing revocation exists to withdraw.
+        if isRevoked { return false }
         // Checked before the transfer shortcut: a card registered to some other
         // device is refused at the reader no matter who holds it, and holding
         // it is exactly the case where nobody else is around to say so.
@@ -168,6 +172,16 @@ final class WatchCardModel: ObservableObject {
     }
 
     func start() {
+        // Custody before the card, not after. `apply` runs the device-binding
+        // check, and that check only compares while transferred - so applying
+        // first, with the flags still at their defaults, made it take the
+        // "adopt whatever you are handed" path every single launch. The
+        // detection was dead on arrival for the one case it exists to catch:
+        // an independent watch whose card has moved on without it.
+        isTransferred = receiver.isTransferred
+        isRevoked = receiver.isRevoked
+        isRevokeAcknowledged = receiver.isRevokeAcknowledged
+
         if let cached = receiver.cachedSnapshot() {
             apply(cached)
         }
@@ -177,9 +191,6 @@ final class WatchCardModel: ObservableObject {
         if let cachedArt = receiver.cachedCardArt() {
             cardArt = WatchAvatar.decode(cachedArt)
         }
-        isTransferred = receiver.isTransferred
-        isRevoked = receiver.isRevoked
-        isRevokeAcknowledged = receiver.isRevokeAcknowledged
 
         receiver.onSnapshot = { [weak self] snapshot in
             self?.apply(snapshot)

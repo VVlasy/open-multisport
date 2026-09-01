@@ -56,6 +56,12 @@ struct WatchCardScreen: View {
         }
         .ignoresSafeArea(edges: .top)
         .sheet(isPresented: $showUnavailableSheet) { unavailableSheet }
+        // A sheet explaining why there is no code must not outlive the reason.
+        // The phone coming back while it is open would otherwise leave a
+        // warning sitting over a perfectly good code.
+        .onChange(of: model.canShowCode) { _, canShow in
+            if canShow { showUnavailableSheet = false }
+        }
         .onAppear { announceUnavailableIfNeeded() }
         .onChange(of: model.canShowCode) { _, canShow in
             if !canShow { announceUnavailableIfNeeded() }
@@ -92,6 +98,11 @@ struct WatchCardScreen: View {
             VStack(spacing: 10) {
                 if model.isRevoked, !model.isRevokeAcknowledged {
                     revokedView
+                } else if model.isRevoked {
+                    // Read and put away, but still revoked: there is no card
+                    // here to blur or explain, so this is the empty state -
+                    // not the card screen with something drawn over it.
+                    noCardView
                 } else if let code = model.code {
                     // The card is here either way - what changes is whether
                     // this watch may use it. Unavailable states blur the code
