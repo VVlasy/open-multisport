@@ -42,6 +42,14 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
         WidgetCenter.shared.invalidateConfigurationRecommendations()
     }
 
+    /// Every activation, not only cold launch: the watch app spends its life
+    /// suspended, and an invalidation that waits for `didFinishLaunching` can
+    /// wait days. Re-rendering two tiny widgets on wake costs nothing.
+    func applicationDidBecomeActive() {
+        WidgetCenter.shared.reloadAllTimelines()
+        WidgetCenter.shared.invalidateConfigurationRecommendations()
+    }
+
     static func scheduleCheckIn() {
         WKApplication.shared().scheduleBackgroundRefresh(
             withPreferredDate: Date(timeIntervalSinceNow: checkInInterval),
