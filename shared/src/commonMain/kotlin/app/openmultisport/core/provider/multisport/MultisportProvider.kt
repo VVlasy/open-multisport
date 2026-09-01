@@ -301,7 +301,13 @@ class MultisportProvider(
             "5", "InvalidPhoneInstallationId" -> SmsConfirmResult.INVALID_INSTALLATION
             "6", "PhoneNumberAssignedToDifferentAccount" -> SmsConfirmResult.PHONE_ON_OTHER_ACCOUNT
             "7", "TemporaryProblemTryAgainLater" -> SmsConfirmResult.TEMPORARY_PROBLEM
-            else -> SmsConfirmResult.UNKNOWN
+            // Carrying the server's own word rather than collapsing to
+            // UNKNOWN. A code can only be confirmed once, so an unreadable
+            // reply spends it - and being told "unknown" leaves nothing to act
+            // on and nothing to map next time.
+            else -> throw ProviderProtocolException(
+                "unexpected confirm status: ${statusText(dto.status) ?: "none"}",
+            )
         }
     }
 

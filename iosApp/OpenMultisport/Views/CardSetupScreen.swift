@@ -238,7 +238,12 @@ struct CardSetupScreen: View {
         case "PHONE_ON_OTHER_ACCOUNT": return "That number is tied to a different account."
         case "DEVICE_LIMIT_EXCEEDED": return "Device assignment limit reached for this account."
         case "TEMPORARY_PROBLEM": return "Temporary problem — try again."
-        default: return "Couldn't confirm the code (\(status))."
+        // Anything else is the app admitting it does not know: either the
+        // server answered with something unmapped, or the call failed - and
+        // the status now carries which, in the server's or the network's own
+        // words. Worth showing verbatim, because a confirmation code is spent
+        // on the attempt whatever the outcome.
+        default: return "Couldn't confirm the code. \(status)\n\nRequest a new code before trying again — the last one has been used."
         }
     }
 }

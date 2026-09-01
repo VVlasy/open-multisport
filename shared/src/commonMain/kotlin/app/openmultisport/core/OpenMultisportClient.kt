@@ -231,7 +231,7 @@ class OpenMultisportClient(
     suspend fun fetchPhotoChangeLimit(): String {
         return when (val result = checkPhotoChangeLimit()) {
             is Outcome.Success -> result.value.name
-            is Outcome.Failure -> "UNKNOWN"
+            is Outcome.Failure -> "${result.reason.name}: ${result.message}"
         }
     }
 
@@ -251,7 +251,7 @@ class OpenMultisportClient(
     suspend fun fetchSubmitPhotoChange(): String {
         return when (val result = submitPhotoChange()) {
             is Outcome.Success -> result.value.name
-            is Outcome.Failure -> "UNKNOWN"
+            is Outcome.Failure -> "${result.reason.name}: ${result.message}"
         }
     }
 
@@ -281,7 +281,7 @@ class OpenMultisportClient(
         }
         return when (outcome) {
             is Outcome.Success -> outcome.value.name
-            is Outcome.Failure -> "UNKNOWN"
+            is Outcome.Failure -> "${outcome.reason.name}: ${outcome.message}"
         }
     }
 
@@ -292,7 +292,7 @@ class OpenMultisportClient(
         }
         return when (outcome) {
             is Outcome.Success -> outcome.value.name
-            is Outcome.Failure -> "UNKNOWN"
+            is Outcome.Failure -> "${outcome.reason.name}: ${outcome.message}"
         }
     }
 
@@ -321,7 +321,7 @@ class OpenMultisportClient(
         if (submitPhoto) {
             photoStatus = when (val outcome = submitPhotoChange(installationId)) {
                 is Outcome.Success -> outcome.value.name
-                is Outcome.Failure -> "UNKNOWN"
+                is Outcome.Failure -> "${outcome.reason.name}: ${outcome.message}"
             }
             if (photoStatus != PhotoChangeResult.OK.name) {
                 return CardSetupOutcome(
@@ -350,7 +350,7 @@ class OpenMultisportClient(
         }
         return when (outcome) {
             is Outcome.Success -> outcome.value.name
-            is Outcome.Failure -> "UNKNOWN"
+            is Outcome.Failure -> "${outcome.reason.name}: ${outcome.message}"
         }
     }
 
