@@ -309,12 +309,19 @@ class MultisportProvider(
 
     override suspend fun setNotificationConsents(session: Session, marketing: Boolean, system: Boolean) {
         requireConfigured()
-        val accountId = cardDetails(session).euzAccountId
+        val details = cardDetails(session)
+        val accountId = details.euzAccountId
             ?: throw ProviderProtocolException("card details carried no euzAccountId")
         api.postJson<UpsertNotificationConsentsRequestDto, Map<String, String>>(
             path = endpoints.upsertConsentsPath(),
             body = UpsertNotificationConsentsRequestDto(
                 endUserAccountId = accountId,
+                // Bind the consent to the *registered* push token (the same
+                // 142-char value the official app sends), not the "*******"
+                // placeholder - otherwise the server records it against nothing
+                // and the change never sticks. The push itself still reaches the
+                // registered device, not this clone.
+                deviceToken = details.deviceToken ?: "*******",
                 marketingConsent = marketing,
                 systemConsent = system,
                 mobileAppLanguage = endpoints.lang,

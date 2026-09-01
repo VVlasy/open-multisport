@@ -38,13 +38,17 @@ internal data class GetUserCardDetailsDto(
     val cardProductName: String? = null,
     val activationDate: String? = null,
     val deactivationDate: String? = null,
-    @SerialName("CardImagePath") val cardImagePath: String? = null,
-    @SerialName("UserPhotoUrl") val userPhotoUrl: String? = null,
-    @SerialName("LoyaltyProgramEnabled") val loyaltyProgramEnabled: Boolean? = null,
-    @SerialName("CardTypeCode") val cardTypeCode: String? = null,
-    @SerialName("IsVirtualOnly") val isVirtualOnly: Boolean? = null,
-    @SerialName("ClientStatus") val clientStatus: String? = null,
+    // The wire is camelCase (the app's PascalCase C# names are not what ships).
+    val cardImagePath: String? = null,
+    // No server-side face photo exists (the photo is device-local); stays null.
+    val userPhotoUrl: String? = null,
+    val loyaltyProgramEnabled: Boolean? = null,
+    val cardTypeCode: String? = null,
+    val isVirtualOnly: Boolean? = null,
+    val clientStatus: String? = null,
     val euzAccountId: Int? = null,
+    // The registered push token, reused when writing notification consents.
+    val deviceToken: String? = null,
     val notificationMarketingConsent: Boolean? = null,
     val notificationSystemConsent: Boolean? = null,
 )
@@ -52,7 +56,7 @@ internal data class GetUserCardDetailsDto(
 /** `GET /api/v1/{c}/{l}/Card/GetUserPhotoVerificationStatus`. */
 @Serializable
 internal data class PhotoVerificationStatusDto(
-    @SerialName("Status") val status: String? = null,
+    val status: String? = null,
 )
 
 // ── Notifications (v2) ──────────────────────────────────────────────────
@@ -99,18 +103,18 @@ internal data class UpsertNotificationConsentsRequestDto(
 /** `GET /api/v1/{c}/{l}/Register/CheckIfPhotoChangeLimitHasBeenExceeded`. */
 @Serializable
 internal data class CheckPhotoChangeLimitDto(
-    @SerialName("Status") val status: String? = null,
+    val status: String? = null,
 )
 
 /** `POST /api/v1/{c}/{l}/Register/SubmitPhotoChange`. */
 @Serializable
 internal data class SubmitPhotoChangeRequestDto(
-    @SerialName("PhoneInstallationId") val phoneInstallationId: String,
+    val phoneInstallationId: String,
 )
 
 @Serializable
 internal data class SubmitPhotoChangeResponseDto(
-    @SerialName("Status") val status: String? = null,
+    val status: String? = null,
 )
 
 // ── Device registration (v1, read-only) ────────────────────────────────
@@ -118,27 +122,27 @@ internal data class SubmitPhotoChangeResponseDto(
 /** `POST /api/v1/{c}/{l}/Register/CheckMatchingLastDeviceRegistration`. */
 @Serializable
 internal data class CheckMatchingDeviceRequestDto(
-    @SerialName("PhoneInstallationId") val phoneInstallationId: String? = null,
-    @SerialName("PhoneBrand") val phoneBrand: String = "Apple",
-    @SerialName("PhoneModel") val phoneModel: String = "iPhone",
-    @SerialName("PhoneName") val phoneName: String = "OpenMultisport",
-    @SerialName("OsVersion") val osVersion: String = "18.0",
+    val phoneInstallationId: String? = null,
+    val phoneBrand: String = "Apple",
+    val phoneModel: String = "iPhone",
+    val phoneName: String = "OpenMultisport",
+    val osVersion: String = "18.0",
 )
 
 @Serializable
 internal data class CheckMatchingDeviceResponseDto(
-    @SerialName("HasActiveRegistrations") val hasActiveRegistrations: Boolean? = null,
-    @SerialName("IsMatching") val isMatching: Boolean? = null,
+    val hasActiveRegistrations: Boolean? = null,
+    val isMatching: Boolean? = null,
 )
 
 /** `POST /api/v1/{c}/{l}/Register/GetCurrentPhoneInstallationForUser`. */
 @Serializable
 internal data class CurrentPhoneInstallationResponseDto(
-    @SerialName("InstallationId") val installationId: String? = null,
+    val installationId: String? = null,
 )
 
 /** `POST /api/v1/{c}/{l}/Register/IsSmsCodeViaEmailAllowed`. */
 @Serializable
 internal data class SmsViaEmailAllowedResponseDto(
-    @SerialName("Allowed") val allowed: Boolean? = null,
+    val allowed: Boolean? = null,
 )
