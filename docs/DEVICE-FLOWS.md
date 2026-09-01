@@ -181,3 +181,48 @@ Add an `@AppStorage("loginDeviceMode")` picker in **`SettingsScreen.swift` `deve
 | Item 3 **Mode B** | **[MUTATES REAL ACCOUNT]** — real SMS, `AssignVirtualAccess` **moves the registration off the official app**, consumes a photo-change slot, breaks the user's genuine app QR until they re-setup there. Confirmation-gated, never default. |
 | Item 4 (skip flow) | **None** — no `submitPhotoChange`/`AssignVirtualAccess`; null-id tolerated locally. |
 | Item 5 (photo/pending) | `SubmitPhotoChange` (already present; carries no image) consumes a server photo-change slot and triggers re-verification — same as the official Change-Photo path. Optimistic Unverified and avatar keying are local. |
+
+---
+
+## PART 3 — WHAT SHIPPED (branch `claude/device-setup-generate-mode`)
+
+Items 1–5 are implemented on iOS. Where the build differs from the plan above,
+the plan is the older document and this section is the truth.
+
+| Plan item | State | Notes |
+|---|---|---|
+| 1. Block QR **and** avatar when not matching | **Done (iOS)** | `CardScreen` gates the code, `PhotoVerificationBanner`, `CardSummary` (avatar) and `UsageRow` on one predicate. **Android still does not reconcile** — unchanged, still open. |
+| 2. Logout nulls device id + avatar | **Done** | `CardModel.signOut()` calls `CoreEnvironment.clearDeviceId()`, `AvatarStore.delete`, `WatchAvatar.Cache.delete`. |
+| 3. Two login modes | **Done, default flipped** | The picker defaults to **generate**, not copy — a deliberate change from the plan: the point is to behave like the real app, one device at a time. Copy stays available behind the developer toggle. |
+| 4. Skip / null tolerance | **Done** | `CheckInCredential.None`; `loadCredential` returns it instead of throwing; the card screen prompts for setup; `doSubmit` refuses without a chosen photo or without a card on this device. |
+| 5. Photo pending + account keying | **Done, differently** | Optimistic `UNVERIFIED` lives in the core (`OpenMultisportClient.markPhotoPending`, so it is cached and survives a relaunch offline). The avatar file is still keyed on the provider but **stamped** with the account id, and a load for a different account wipes it — same guard as `GetUserPhoto`, less churn than re-keying the watch wire format. |
+
+### Deliberate deviations
+
+- **Setup does not call `SubmitPhotoChange`.** The official app captures a photo
+  mid-setup (Part 1c), but `AssignVirtualAccess` is gated on `OnboardingState`,
+  not on the photo call, so the card moves without it. Skipping it spends no
+  verification slot; the photo is changed from the Change photo screen instead.
+- **`checkMatchingDevice()` still sends the remote id.** The plan suggests
+  switching it to the local id once the clone owns an installation. It is
+  diagnostic only — the gate is `reconcileDeviceBinding` — so it was left alone
+  rather than changed without a capture to check it against.
+- **Android stays in copy mode.** It has a device id now
+  (`CoreEnvironment.deviceId(context)`) but is not given `localInstallationId`,
+  because it has no card-setup screen: a phone that can be locked out of its
+  card with no way to claim it back is worse than one that reads the registered
+  device. Both the Android reconcile wiring and its setup screen are open.
+
+### How to exercise this without a real account
+
+The Demo backend now plays the server (`DemoBackend`, `DemoBackendTest`). Its
+credential is MultiSport-shaped, so the device-binding path is the real one.
+Developer settings → **Demo backend**:
+
+- **Register card on another device** — the superseded state, phone and watch.
+- **Remove card from all devices** — the never-set-up state (`None` credential).
+- **Approve / review / reject photo** — the three `PhotoVerificationBanner` states.
+- **Reset demo account** — back to a fresh account.
+
+Card setup against the demo takes any phone number and the fixed code the
+setup screen names. Nothing in the demo touches a real account.
