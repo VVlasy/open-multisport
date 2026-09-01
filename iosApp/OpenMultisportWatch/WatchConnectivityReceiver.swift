@@ -333,16 +333,26 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             isRevokeAcknowledged = false
 
         case "REVOKED":
-            persistState(transferred: false, revoked: true, acknowledged: false)
+            // A repeat revoke must not re-open a notice that has been read.
+            //
+            // The phone re-sends one whenever a watch it does not recognise
+            // speaks up - and a reinstalled watch has a new identity, so it
+            // earns one on every single check-in. Resetting the acknowledgement
+            // each time turned "Try again" into a loop: ask, get told the card
+            // is gone, dismiss, ask again, get told again. The news has not
+            // changed, so neither should the screen.
+            let acknowledged = isRevoked && isRevokeAcknowledged
+            persistState(transferred: false, revoked: true, acknowledged: acknowledged)
+            // Credentials go - a revoked watch must not reach the API on its
+            // own. The card itself stays: `canShowCode` refuses to draw a
+            // usable code while revoked, and keeping the photo and number
+            // means the screen can explain itself instead of going blank.
             clearCredentials()
-            try? FileManager.default.removeItem(at: cacheURL)
             try? FileManager.default.removeItem(at: regionURL)
             try? FileManager.default.removeItem(at: cardDeviceURL)
-            WatchAvatar.Cache.delete(for: avatarProviderId)
-            WatchAvatar.Cache.delete(for: WatchCardArt.cacheKey)
             isTransferred = false
             isRevoked = true
-            isRevokeAcknowledged = false
+            isRevokeAcknowledged = acknowledged
 
         default: // PHONE - the card is a mirror again, and stays on disk.
             guard isTransferred || isRevoked else { return }

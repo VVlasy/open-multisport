@@ -120,14 +120,22 @@ final class WatchCardModel: ObservableObject {
     @Published private(set) var isCardElsewhere = false
 
     var unavailableTitle: String {
-        isCardElsewhere ? "Card is on another device" : "Card is available on iPhone"
+        if isRevoked { return "Card removed" }
+        return isCardElsewhere ? "Card is on another device" : "Card is available on iPhone"
     }
 
     var unavailableDetail: String {
-        isCardElsewhere
+        if isRevoked {
+            return "This card is no longer active on this watch. Send it from your iPhone to use it here again."
+        }
+        return isCardElsewhere
             ? "The card was activated on a different device, so a code from this watch would be refused. Set it up again from your iPhone."
             : "Only available when your iPhone is nearby. Transfer the card to this watch to use it on its own."
     }
+
+    /// Red for the states needing action; yellow for a phone that is merely
+    /// elsewhere and will come back on its own.
+    var unavailableIsSerious: Bool { isRevoked || isCardElsewhere }
 
     /// Whether the phone is around, with a deliberate hesitation in the middle.
     ///
@@ -258,13 +266,10 @@ final class WatchCardModel: ObservableObject {
         isRevokeAcknowledged = receiver.isRevokeAcknowledged
 
         if becameRevoked {
-            // Drop the card itself, not just the banner over it.
-            snapshot = nil
-            code = nil
-            avatar = nil
-            cardArt = nil
-            ticker?.invalidate()
-            ticker = nil
+            // The card is kept, not dropped. `canShowCode` already refuses to
+            // draw one while revoked, and erasing it left a bare error screen
+            // where every other unavailable state shows the card behind a blur.
+            isCardElsewhere = false
         }
         // `canShowCode` and the spinner both hang off custody.
         updatePresence()

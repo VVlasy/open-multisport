@@ -62,11 +62,14 @@ struct WatchCardScreen: View {
         .onChange(of: model.canShowCode) { _, canShow in
             if canShow { showUnavailableSheet = false }
         }
-        // A revoke landing while the sheet is open takes the screen over, so
-        // the sheet gets out of the way rather than being dismissed by hand to
-        // reveal a second message underneath.
+        // A revoke arriving while the sheet is open changes what it should
+        // say, so it is re-announced with the new reason rather than left
+        // showing the old one.
         .onChange(of: model.isRevoked) { _, revoked in
-            if revoked { showUnavailableSheet = false }
+            if revoked {
+                hasAnnouncedUnavailable = false
+                announceUnavailableIfNeeded()
+            }
         }
         .onAppear { announceUnavailableIfNeeded() }
         .onChange(of: model.canShowCode) { _, canShow in
@@ -102,14 +105,7 @@ struct WatchCardScreen: View {
     private var scrollingCard: some View {
         ScrollView {
             VStack(spacing: 10) {
-                if model.isRevoked, !model.isRevokeAcknowledged {
-                    revokedView
-                } else if model.isRevoked {
-                    // Read and put away, but still revoked: there is no card
-                    // here to blur or explain, so this is the empty state -
-                    // not the card screen with something drawn over it.
-                    noCardView
-                } else if let code = model.code {
+                if let code = model.code {
                     // The card is here either way - what changes is whether
                     // this watch may use it. Unavailable states blur the code
                     // and say why above it, rather than replacing the screen:
@@ -313,9 +309,9 @@ struct WatchCardScreen: View {
     /// Sits above the code so the reason is read before the blur is puzzled at.
     private var unavailableBanner: some View {
         Label(model.unavailableTitle,
-              systemImage: model.isCardElsewhere ? "exclamationmark.triangle.fill" : "iphone")
+              systemImage: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone")
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.yellow)
+            .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
             .multilineTextAlignment(.center)
             .padding(.top, 2)
     }
@@ -330,9 +326,9 @@ struct WatchCardScreen: View {
             .blur(radius: 10)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
-                Image(systemName: model.isCardElsewhere ? "exclamationmark.triangle.fill" : "iphone.gen3")
+                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone.gen3")
                     .font(.system(size: 20))
-                    .foregroundStyle(model.isCardElsewhere ? .red : .yellow)
+                    .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
                     .padding(10)
                     .background(.ultraThinMaterial, in: Circle())
             }
@@ -344,9 +340,9 @@ struct WatchCardScreen: View {
     private var unavailableSheet: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Image(systemName: model.isCardElsewhere ? "exclamationmark.triangle.fill" : "iphone.gen3")
+                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone.gen3")
                     .font(.title2)
-                    .foregroundStyle(model.isCardElsewhere ? .red : .yellow)
+                    .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
                 Text(model.unavailableTitle)
                     .font(.headline)
                     .multilineTextAlignment(.center)
@@ -354,45 +350,29 @@ struct WatchCardScreen: View {
                     .font(.caption2)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
-                Button("Try again") {
-                    model.refresh()
-                    showUnavailableSheet = false
-                }
-                .font(.caption2)
+                // No retry at all here. Every one of these states already has
+                // the card - what is missing is permission to use it, and no
+                // amount of asking supplies that. Retrying belongs to the one
+                // case where there is genuinely nothing loaded yet, and that
+                // is the empty state's button, not this sheet's.
             }
             .padding(.horizontal, 4)
         }
     }
 
     private func announceUnavailableIfNeeded() {
-        // Never over a revoke. Both states mean "no code for you", but the
-        // revoke notice is the definitive one - and "move your iPhone closer,
-        // try again" is advice that a revoke immediately contradicts. Showing
-        // them back to back reads as the app changing its mind.
+        // Revoke used to be excluded here because it had a screen of its own
+        // to announce it. Now every unavailable reason wears the same clothes -
+        // banner, blurred code, one sheet - so the sheet speaks for all of
+        // them and its own wording says which it is.
         guard model.code != nil,
               !model.canShowCode,
-              !model.isRevoked,
               !hasAnnouncedUnavailable else { return }
         hasAnnouncedUnavailable = true
         showUnavailableSheet = true
     }
 
-    private var revokedView: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "xmark.circle")
-                .font(.title2)
-                .foregroundStyle(.red)
-            Text("Card removed")
-                .font(.headline)
-            Text("This card is no longer active on this watch — it was returned to your iPhone, or the card is no longer set up on it. Open the app on your iPhone to restore access.")
-                .font(.caption2)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-            Button("OK", action: model.acknowledgeRevoke)
-                .font(.caption2)
-        }
-        .padding(.top, 12)
-    }
+
 
     private var noCardView: some View {
         VStack(spacing: 8) {
