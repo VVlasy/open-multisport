@@ -2,6 +2,7 @@ package app.openmultisport.core.code
 
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.RenderedCode
+import app.openmultisport.core.model.Symbology
 
 /**
  * Resolves a credential against the clock.
@@ -21,6 +22,14 @@ object CheckInCodeEngine {
         nowMillis: Long,
         serverTime: Boolean = false,
     ): RenderedCode = when (credential) {
+        is CheckInCredential.None -> RenderedCode(
+            payload = "",
+            symbology = Symbology.TEXT,
+            secondsRemaining = null,
+            expiresAtMillis = null,
+            isStale = true,
+        )
+
         is CheckInCredential.Static -> RenderedCode(
             payload = credential.payload,
             symbology = credential.symbology,
@@ -83,6 +92,7 @@ object CheckInCodeEngine {
      */
     fun needsRefresh(credential: CheckInCredential, nowMillis: Long, leadSeconds: Int = 20): Boolean =
         when (credential) {
+            is CheckInCredential.None,
             is CheckInCredential.Static,
             is CheckInCredential.Rotating,
             is CheckInCredential.Multisport,

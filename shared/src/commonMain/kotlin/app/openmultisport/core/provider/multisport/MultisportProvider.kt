@@ -145,8 +145,10 @@ class MultisportProvider(
         val dto = cardDetails(session)
         val cardServiceId = dto.cardServiceId
             ?: throw ProviderProtocolException("card details carried no cardServiceId")
-        val installationId = dto.currentVAPhoneInstallationId
-            ?: throw ProviderProtocolException("card details carried no currentVAPhoneInstallationId")
+        // No registered virtual-access device means the card is not set up: the
+        // member skipped setup, or it was never activated. That is a normal
+        // state to render ("set up your card"), not a protocol error.
+        val installationId = dto.currentVAPhoneInstallationId ?: return CheckInCredential.None
         val countryCode = dto.euzAccountTenantCountryCode ?: endpoints.country
         return CheckInCredential.Multisport(
             symbology = Symbology.QR,

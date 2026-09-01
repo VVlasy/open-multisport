@@ -220,8 +220,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// and the right answer for both is to stop, not to sync harder.
     func reconcile(_ snapshot: CardSnapshot) {
         let client = CoreEnvironment.client
-        if client.reconcileDeviceBinding(snapshot: snapshot) == .superseded {
-            print("[watch-sync] card activated on another device; retiring this phone and watch")
+        let change = client.reconcileDeviceBinding(snapshot: snapshot)
+        // Superseded, or never set up on this device at all: either way there is
+        // no code to put on the wrist, and a blank one is worse than none.
+        if change == .superseded || client.cardNeedsSetup(snapshot: snapshot) {
+            print("[watch-sync] no virtual access on this device; retiring this phone and watch")
             client.revokeFromWatch()
             sendRevoke()
             return
@@ -265,7 +268,8 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// The download happens once and off the sync path - this call never blocks
     /// on the network - and the push that follows it carries the result.
     private func avatarData(for snapshot: CardSnapshot) -> Data? {
-        if let local = AvatarStore.load(for: CoreEnvironment.client.providerId),
+        let account = snapshot.member?.id ?? snapshot.card.id
+        if let local = AvatarStore.load(for: CoreEnvironment.client.providerId, account: account),
            let encoded = WatchAvatar.encode(local) {
             return encoded
         }

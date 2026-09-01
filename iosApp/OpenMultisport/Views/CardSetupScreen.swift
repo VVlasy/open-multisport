@@ -6,8 +6,10 @@ import SwiftUI
 ///
 /// ⚠️ [MUTATES THE REAL ACCOUNT] It moves the card's virtual-access registration
 /// onto this device's generated id, which stops the official app from showing
-/// its QR until it is set up there again. It also sends a real SMS and consumes
-/// a server-side photo-change slot. This is the "generate new device id" mode.
+/// its QR until it is set up there again. It also sends a real SMS. It does not
+/// touch the photo (the official app captures one here; we leave that to the
+/// Change photo screen so no verification slot is spent). This is the "generate
+/// new device id" mode.
 struct CardSetupScreen: View {
     @EnvironmentObject private var model: CardModel
     @Environment(\.dismiss) private var dismiss
@@ -49,7 +51,7 @@ struct CardSetupScreen: View {
         } header: {
             Text("Activate on this device")
         } footer: {
-            Text("This moves your MultiSport virtual card onto THIS device. Your official MultiSport app will stop showing its QR until you set it up there again. You'll get an SMS code, and this uses one photo-change slot.")
+            Text("This moves your MultiSport virtual card onto THIS device. Your official MultiSport app will stop showing its QR until you set it up there again. You'll get a real SMS with a code. Your photo is not touched — set it under Change photo if you need to.")
                 .foregroundStyle(.orange)
         }
     }

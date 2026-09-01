@@ -4,6 +4,7 @@ import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceBindingChange
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Outcome
+import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.Symbology
 import app.openmultisport.core.provider.FakeProvider
 import app.openmultisport.core.provider.ProviderAuthException
@@ -252,6 +253,120 @@ class OpenMultisportClientTest {
 
         assertEquals(DeviceBindingChange.UNCHANGED, client.reconcileDeviceBinding(snapshot))
         assertFalse(client.isDeviceSuperseded)
+    }
+
+    // ---------------------------------------------------------- generate mode
+    // A client told its own installation id impersonates nothing: the card is
+    // live only once the server registration actually points at this device.
+
+    private val ours = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+
+    private fun generateModeClient(provider: FakeProvider) = OpenMultisportClient(
+        provider,
+        InMemorySecureStore(),
+        clock,
+        localInstallationId = ours,
+    )
+
+    @Test
+    fun generateModeWithTheCardOnAnotherDeviceIsSuperseded() = runTest {
+        val client = generateModeClient(multisportProvider("11111111-1111-1111-1111-111111111111"))
+        client.signIn("me@example.test", "secret")
+        val snapshot = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertEquals(DeviceBindingChange.SUPERSEDED, client.reconcileDeviceBinding(snapshot))
+        assertTrue(client.isDeviceSuperseded)
+        assertEquals(
+            "11111111-1111-1111-1111-111111111111",
+            client.readDeviceBinding().supersededByInstallationId,
+        )
+    }
+
+    @Test
+    fun generateModeAdoptsOnlyOnceTheServerNamesThisDevice() = runTest {
+        val provider = multisportProvider("11111111-1111-1111-1111-111111111111")
+        val client = generateModeClient(provider)
+        client.signIn("me@example.test", "secret")
+        client.reconcileDeviceBinding((client.refreshSnapshot() as Outcome.Success).value)
+        assertTrue(client.isDeviceSuperseded)
+
+        // Card setup ran: AssignVirtualAccess moved the registration here.
+        provider.credential = (provider.credential as CheckInCredential.Multisport)
+            .copy(installationId = ours)
+        clock.millis += 60_000
+        val mine = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertEquals(DeviceBindingChange.ADOPTED, client.reconcileDeviceBinding(mine))
+        assertFalse(client.isDeviceSuperseded)
+        assertEquals(ours, client.readDeviceBinding().installationId)
+    }
+
+    @Test
+    fun generateModeNeverAdoptsAForeignIdEvenOnFirstSight() = runTest {
+        // The copy-mode client would adopt this and show the other device's QR.
+        val provider = multisportProvider("11111111-1111-1111-1111-111111111111")
+        val (copyMode, _, _) = client(provider)
+        copyMode.signIn("me@example.test", "secret")
+        assertEquals(
+            DeviceBindingChange.ADOPTED,
+            copyMode.reconcileDeviceBinding((copyMode.refreshSnapshot() as Outcome.Success).value),
+        )
+
+        val generateMode = generateModeClient(multisportProvider("11111111-1111-1111-1111-111111111111"))
+        generateMode.signIn("me@example.test", "secret")
+        val snapshot = (generateMode.refreshSnapshot() as Outcome.Success).value
+
+        assertEquals(DeviceBindingChange.SUPERSEDED, generateMode.reconcileDeviceBinding(snapshot))
+        assertEquals(ours, generateMode.readDeviceBinding().installationId)
+    }
+
+    @Test
+    fun aCardWithNoVirtualAccessNeedsSetup() = runTest {
+        val provider = FakeProvider().apply { credential = CheckInCredential.None }
+        val (client, _, _) = client(provider)
+        client.signIn("me@example.test", "secret")
+        val snapshot = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertTrue(client.cardNeedsSetup(snapshot))
+        // Nothing to be superseded by - it was never registered anywhere.
+        assertEquals(DeviceBindingChange.UNCHANGED, client.reconcileDeviceBinding(snapshot))
+        assertFalse(client.isDeviceSuperseded)
+    }
+
+    @Test
+    fun anUnregisteredCardInGenerateModeAlsoWaitsForSetup() = runTest {
+        val provider = FakeProvider().apply { credential = CheckInCredential.None }
+        val client = generateModeClient(provider)
+        client.signIn("me@example.test", "secret")
+        val snapshot = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertTrue(client.cardNeedsSetup(snapshot))
+        assertEquals(DeviceBindingChange.SUPERSEDED, client.reconcileDeviceBinding(snapshot))
+    }
+
+    @Test
+    fun anAbsentCredentialRendersNoCodeRatherThanThrowing() = runTest {
+        val provider = FakeProvider().apply { credential = CheckInCredential.None }
+        val (client, _, _) = client(provider)
+        client.signIn("me@example.test", "secret")
+        val snapshot = (client.refreshSnapshot() as Outcome.Success).value
+
+        val code = client.renderCode(snapshot)
+        assertEquals("", code.payload)
+        assertTrue(code.isStale)
+    }
+
+    @Test
+    fun submittingAPhotoFlipsTheCardToUnverifiedBeforeTheServerSaysSo() = runTest {
+        val (client, _, _) = client()
+        client.signIn("me@example.test", "secret")
+        val snapshot = (client.refreshSnapshot() as Outcome.Success).value
+
+        val pending = client.markPhotoPending(snapshot)
+
+        assertEquals(PhotoVerificationStatus.UNVERIFIED, pending.photoVerificationStatus)
+        // Cached, so a relaunch offline still shows the banner.
+        assertEquals(PhotoVerificationStatus.UNVERIFIED, client.cachedSnapshot()?.photoVerificationStatus)
     }
 
     @Test

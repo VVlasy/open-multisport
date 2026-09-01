@@ -97,11 +97,24 @@ enum CoreEnvironment {
                 clock: SystemClock.shared
             )
         }
+        // In "generate" mode the client is told this device's own id, so the
+        // card is active only once setup has claimed it here. In "copy" mode it
+        // stays nil and the client impersonates the registered device.
+        let localId: String? =
+            (provider == .multisport && loginDeviceMode == "generate") ? deviceId : nil
         return OpenMultisportClient(
             provider: sportsProvider,
             secureStore: KeychainSecureStore(),
-            clock: SystemClock.shared
+            clock: SystemClock.shared,
+            localInstallationId: localId
         )
+    }
+
+    /// How login picks this device's id. "generate" (default) mints a fresh id
+    /// that must be claimed via card setup; "copy" impersonates the registered
+    /// device and shows the QR immediately.
+    static var loginDeviceMode: String {
+        UserDefaults.standard.string(forKey: "loginDeviceMode") ?? "generate"
     }
 
     /// A stable per-install identifier, for APIs that bind a token to a device.

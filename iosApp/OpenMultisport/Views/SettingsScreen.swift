@@ -32,7 +32,7 @@ struct SettingsScreen: View {
     /// Which device id the login uses. "copy" impersonates the registered
     /// device (read-only, QR immediately); "generate" mints a fresh id that must
     /// be claimed via card setup before it shows a code.
-    @AppStorage("loginDeviceMode") private var loginDeviceMode = "copy"
+    @AppStorage("loginDeviceMode") private var loginDeviceMode = "generate"
     @State private var showCardSetup = false
 
     var body: some View {
@@ -265,7 +265,7 @@ struct SettingsScreen: View {
                 Task { await setAvatar(from: item) }
             }
 
-            if AvatarStore.load(for: model.client.providerId) != nil {
+            if AvatarStore.load(for: model.client.providerId, account: model.accountId) != nil {
                 Button("Clear stored avatar", role: .destructive) {
                     AvatarStore.delete(for: model.client.providerId)
                     WatchAvatar.Cache.delete(for: model.client.providerId)
@@ -277,6 +277,10 @@ struct SettingsScreen: View {
             Picker("Login device id", selection: $loginDeviceMode) {
                 Text("Copy from API (impersonate)").tag("copy")
                 Text("Generate new (claim card)").tag("generate")
+            }
+            .onChange(of: loginDeviceMode) { _, _ in
+                model.replaceClient(CoreEnvironment.rebuildClient())
+                Task { await model.load() }
             }
 
             Button {
@@ -310,7 +314,7 @@ struct SettingsScreen: View {
         guard let item,
               let data = try? await item.loadTransferable(type: Data.self),
               let image = UIImage(data: data) else { return }
-        AvatarStore.save(image, for: model.client.providerId)
+        AvatarStore.save(image, for: model.client.providerId, account: model.accountId)
         WatchAvatar.Cache.delete(for: model.client.providerId)
         avatarRevision += 1
         pushToWatch()

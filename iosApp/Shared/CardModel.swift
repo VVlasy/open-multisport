@@ -66,6 +66,20 @@ final class CardModel: ObservableObject {
         client.readDeviceBinding().supersededByInstallationId
     }
 
+    /// True when there is no usable code here and the card has to be claimed on
+    /// this device - either the server has no virtual access registered at all,
+    /// or it is registered to a device that isn't this one.
+    var needsCardSetup: Bool {
+        guard let snapshot else { return false }
+        return client.cardNeedsSetup(snapshot: snapshot) || isDeviceSuperseded
+    }
+
+    /// True when the card is registered somewhere, just not here.
+    var isRegisteredElsewhere: Bool {
+        guard let snapshot else { return isDeviceSuperseded }
+        return isDeviceSuperseded && !client.cardNeedsSetup(snapshot: snapshot)
+    }
+
     func reclaimToPhone() {
         client.reclaimToPhone()
         objectWillChange.send()
@@ -74,6 +88,20 @@ final class CardModel: ObservableObject {
     func revokeFromWatch() {
         client.revokeFromWatch()
         objectWillChange.send()
+    }
+
+    /// The account the current snapshot belongs to, for anything stored per
+    /// member rather than per install (the avatar). Nil until a card has loaded.
+    var accountId: String? { snapshot?.member?.id ?? snapshot?.card.id }
+
+    /// Marks the photo as awaiting verification without waiting for the server.
+    ///
+    /// The official app commits the photo locally and flips the status the
+    /// instant the change is submitted, so the banner is correct offline and
+    /// does not flicker back to Verified while the refresh is in flight.
+    func markPhotoPendingVerification() {
+        guard let snapshot else { return }
+        apply(client.markPhotoPending(snapshot: snapshot))
     }
 
     func apply(_ snapshot: CardSnapshot) {
@@ -143,6 +171,10 @@ final class CardModel: ObservableObject {
         guard let result else { return }
 
         if let fresh = result.snapshot {
+            // Settle the device binding before the view reads it, so a card that
+            // now lives on another device (or isn't set up here yet) blocks the
+            // code instead of showing a stale QR.
+            _ = client.reconcileDeviceBinding(snapshot: fresh)
             apply(fresh)
         } else if result.requiresSignIn {
             status = .needsSignIn

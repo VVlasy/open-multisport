@@ -18,6 +18,7 @@ import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Notification
 import app.openmultisport.core.model.PhotoChangeLimitStatus
 import app.openmultisport.core.model.PhotoChangeResult
+import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.NotificationConsents
 import app.openmultisport.core.model.NotificationsResult
 import app.openmultisport.core.model.Outcome
@@ -47,6 +48,13 @@ class OpenMultisportClient(
     private val provider: SportsProvider,
     private val secureStore: SecureStore,
     private val clock: Clock = SystemClock,
+    /**
+     * This device's own install id, set only in "generate new device id" mode.
+     * When non-null, the card is active here only while the registered device is
+     * exactly this id; otherwise the card screen prompts for setup. When null
+     * ("copy" mode) the client impersonates whatever device is registered.
+     */
+    private val localInstallationId: String? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val mutex = Mutex()
@@ -213,6 +221,19 @@ class OpenMultisportClient(
             is Outcome.Success -> result.value.name
             is Outcome.Failure -> "UNKNOWN"
         }
+    }
+
+    /**
+     * Locally flags the photo as awaiting verification and caches that.
+     *
+     * The official app commits the chosen photo and flips the card to
+     * `Unverified` the moment the change is submitted, before any server round
+     * trip - so the banner is right immediately and stays right offline.
+     */
+    fun markPhotoPending(snapshot: CardSnapshot): CardSnapshot {
+        val updated = snapshot.copy(photoVerificationStatus = PhotoVerificationStatus.UNVERIFIED)
+        secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(updated))
+        return updated
     }
 
     suspend fun fetchSubmitPhotoChange(): String {
@@ -428,7 +449,33 @@ class OpenMultisportClient(
      * could shrug off would not be worth having.
      */
     fun reconcileDeviceBinding(snapshot: CardSnapshot): DeviceBindingChange {
-        val current = credentialDeviceId(snapshot.credential) ?: return DeviceBindingChange.UNCHANGED
+        val current = credentialDeviceId(snapshot.credential)
+        val localId = localInstallationId
+
+        // Generate mode: the card is active here only while THIS device is the
+        // registered one. Any other id (or none) means "set up on this device".
+        if (localId != null) {
+            if (current != null && current == localId) {
+                adopt(current)
+                return DeviceBindingChange.ADOPTED
+            }
+            val binding = readDeviceBinding()
+            if (!binding.isSuperseded || binding.installationId != localId) {
+                writeDeviceBinding(
+                    DeviceBinding(
+                        installationId = localId,
+                        boundAtMillis = clock.nowMillis(),
+                        supersededAtMillis = clock.nowMillis(),
+                        supersededByInstallationId = current,
+                    ),
+                )
+            }
+            return DeviceBindingChange.SUPERSEDED
+        }
+
+        // Copy mode: adopt whatever the server reports on first sight, then mark
+        // superseded if that registered id ever changes.
+        if (current == null) return DeviceBindingChange.UNCHANGED
         val binding = readDeviceBinding()
         val claimed = binding.installationId
 
@@ -454,6 +501,10 @@ class OpenMultisportClient(
         )
         return DeviceBindingChange.SUPERSEDED
     }
+
+    /** True when there is no code for this device and it needs setting up here. */
+    fun cardNeedsSetup(snapshot: CardSnapshot): Boolean =
+        snapshot.credential is CheckInCredential.None
 
     /** Forgets the binding, so the next snapshot adopts whatever is current. */
     fun clearDeviceBinding() {

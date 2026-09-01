@@ -84,6 +84,17 @@ data class Card(
 sealed interface CheckInCredential {
     val symbology: Symbology
 
+    /**
+     * No check-in code. The virtual card is not set up for this device - either
+     * it is registered to another device, or nowhere yet. The card screen shows
+     * a "set up on this device" prompt instead of a code.
+     */
+    @Serializable
+    @SerialName("none")
+    data object None : CheckInCredential {
+        override val symbology: Symbology get() = Symbology.TEXT
+    }
+
     @Serializable
     @SerialName("static")
     data class Static(

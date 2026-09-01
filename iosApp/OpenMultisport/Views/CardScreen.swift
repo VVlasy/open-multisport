@@ -7,6 +7,7 @@ struct CardScreen: View {
     @State private var previousBrightness: CGFloat?
     @State private var showTransferSheet = false
     @State private var showReclaimSheet = false
+    @State private var showCardSetup = false
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
 
 
@@ -28,13 +29,13 @@ struct CardScreen: View {
                         Spacer()
                     }
 
-                    if model.isCardOnWatch, !model.isDeviceSuperseded {
+                    if model.isCardOnWatch, !model.needsCardSetup {
                         cardOnWatchView
                     } else if let snapshot = model.snapshot,
-                              model.code != nil || model.isDeviceSuperseded {
+                              model.code != nil || model.needsCardSetup {
                         // Second from the top by design: the hand-off is a
                         // navigation-level act, not a detail of the code below.
-                        if !model.isDeviceSuperseded, connectivity.isWatchAppInstalled {
+                        if !model.needsCardSetup, connectivity.isWatchAppInstalled {
                             HStack {
                                 Spacer()
                                 Button {
@@ -49,7 +50,7 @@ struct CardScreen: View {
                             }
                         }
 
-                        if !model.isDeviceSuperseded {
+                        if !model.needsCardSetup {
                             PhotoVerificationBanner(snapshot: snapshot)
                         }
 
@@ -61,8 +62,8 @@ struct CardScreen: View {
                         // does not drag the card details up the screen.
                         VStack(spacing: 6) {
                             Group {
-                                if model.isDeviceSuperseded {
-                                    supersededPanel
+                                if model.needsCardSetup {
+                                    setupPanel
                                 } else if let code = model.code {
                                     CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
                                 }
@@ -70,8 +71,8 @@ struct CardScreen: View {
                             .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
 
                             Group {
-                                if model.isDeviceSuperseded {
-                                    supersededLabel
+                                if model.needsCardSetup {
+                                    setupLabel
                                 } else if let code = model.code {
                                     CountdownLabel(
                                         code: code,
@@ -84,7 +85,7 @@ struct CardScreen: View {
 
                         // Suppressed while the card has moved to another device:
                         // the face and card details must not read as valid.
-                        if !model.isDeviceSuperseded {
+                        if !model.needsCardSetup {
                             CardSummary(snapshot: snapshot, providerId: model.client.providerId)
 
                             if let usage = snapshot.usage {
@@ -111,6 +112,9 @@ struct CardScreen: View {
             .sheet(isPresented: $showReclaimSheet) {
                 CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
             }
+            .sheet(isPresented: $showCardSetup) {
+                CardSetupScreen()
+            }
             .refreshable { await model.load(forceRefresh: true) }
             .onAppear(perform: raiseBrightness)
             .onDisappear(perform: restoreBrightness)
@@ -121,25 +125,37 @@ struct CardScreen: View {
     /// the same, so switching between them moves nothing else on the screen.
     private static let codeSlotHeight: CGFloat = 260
 
-    /// Shown on the phone for the same reason the watch shows its removal
-    /// notice: the pair shares one registration, and the card now lives
-    /// somewhere else.
-    private var supersededPanel: some View {
+    /// Stands in for the code whenever the virtual card is not registered to
+    /// this device. Two ways to get here, and they read differently: the card
+    /// was activated somewhere else, or it has never been set up at all.
+    private var setupPanel: some View {
         VStack(spacing: 12) {
-            Image(systemName: "iphone.badge.exclamationmark")
+            Image(systemName: model.isRegisteredElsewhere
+                  ? "iphone.badge.exclamationmark"
+                  : "creditcard.trianglebadge.exclamationmark")
                 .font(.system(size: 44))
-                .foregroundStyle(.red)
-            Text("Card moved to another device")
+                .foregroundStyle(model.isRegisteredElsewhere ? .red : Color.accentColor)
+            Text(model.isRegisteredElsewhere
+                 ? "Card is on another device"
+                 : "Set up your virtual card")
                 .font(.headline)
                 .multilineTextAlignment(.center)
-            Text("Your card was activated somewhere else, so this iPhone and your Apple Watch have both stopped showing the code.")
+            Text(model.isRegisteredElsewhere
+                 ? "Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working."
+                 : "Confirm your phone number to activate the card on this iPhone.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Button("Check again") {
-                Task { await model.load(forceRefresh: true) }
+            HStack(spacing: 12) {
+                Button("Set up on this iPhone") {
+                    showCardSetup = true
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Check again") {
+                    Task { await model.load(forceRefresh: true) }
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.bordered)
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
@@ -148,13 +164,15 @@ struct CardScreen: View {
     }
 
     /// Sits where the countdown does, so that line does not vanish either.
-    private var supersededLabel: some View {
+    private var setupLabel: some View {
         HStack(spacing: 6) {
             Image(systemName: "exclamationmark.triangle")
-            Text("Activate the card on this iPhone again, or sign out in Settings")
+            Text(model.isRegisteredElsewhere
+                 ? "No code here until the card is activated on this iPhone"
+                 : "No code yet - the card is not active on any device")
         }
         .font(.footnote)
-        .foregroundStyle(.red)
+        .foregroundStyle(model.isRegisteredElsewhere ? .red : .secondary)
         .multilineTextAlignment(.center)
     }
 
@@ -427,7 +445,7 @@ struct CardSummary: View {
             CachedRemoteImage(url: url, contentMode: .fill) {
                 // Falls back to whatever was chosen locally while the server
                 // photo is unavailable, rather than to a grey circle.
-                if let stored = AvatarStore.load(for: providerId) {
+                if let stored = AvatarStore.load(for: providerId, account: accountId) {
                     Image(uiImage: stored)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
@@ -435,7 +453,7 @@ struct CardSummary: View {
                     avatarPlaceholder
                 }
             }
-        } else if let stored = AvatarStore.load(for: providerId) {
+        } else if let stored = AvatarStore.load(for: providerId, account: accountId) {
             Image(uiImage: stored)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
@@ -443,6 +461,10 @@ struct CardSummary: View {
             avatarPlaceholder
         }
     }
+
+    /// Who the stored face has to belong to - a different member's avatar is
+    /// discarded rather than shown.
+    private var accountId: String? { snapshot.member?.id ?? snapshot.card.id }
 
     private var avatarPlaceholder: some View {
         Image(systemName: "person.crop.circle.fill")
