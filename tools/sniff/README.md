@@ -12,6 +12,7 @@ for the tools themselves.
 | `mitm_addon.py` | the addon: host filtering, redaction, capture files |
 | `rvi-capture.sh` | macOS: raw phone traffic over a Remote Virtual Interface |
 | `analyze.py` | captures → endpoint inventory, OpenAPI, Kotlin constants |
+| `compare.py` | diffs one capture against another: ours vs the official app |
 | `replay.py` | re-issues a captured request to confirm how it behaves |
 
 ## Files a session produces
@@ -74,3 +75,28 @@ host, while Safari loads that host fine through the same proxy, means the app
 is validating the certificate itself. `docs/SNIFFING.md` §7 covers what you can
 still learn — the host list via `rvi-capture.sh`, and whether the pinning is
 partial — without trying to defeat it.
+
+## Comparing this app against the official one
+
+Two captures, one per app, taken minutes apart against the same account, and
+one question: what does theirs carry that ours does not?
+
+```bash
+# What does the official app call that we never do?
+./tools/sniff/compare.py --ours captures/session-ours.jsonl                          --theirs captures/session-theirs.jsonl
+```
+
+That listing is often the answer on its own. A server that faults on a record
+nothing created shows up here as an endpoint in one column and not the other.
+
+```bash
+# Then the request itself, field by field.
+./tools/sniff/compare.py --ours captures/session-ours.jsonl                          --theirs captures/session-theirs.jsonl                          --path ConfirmSmsVerificationCode
+```
+
+Requests are paired in chronological order, so attempt 1 lines up with attempt
+1. Redacted values compare by descriptor: two `__redacted` blobs with the same
+hash are the same value, and the same `len`/`shape` with different hashes are
+the same kind of value. You can tell "they send a token here and we send
+nothing" from "we both send a token, different ones" without either token
+being in the file.
