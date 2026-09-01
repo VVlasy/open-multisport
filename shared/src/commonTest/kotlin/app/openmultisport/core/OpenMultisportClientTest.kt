@@ -1,6 +1,7 @@
 package app.openmultisport.core
 
 import app.openmultisport.core.model.CheckInCredential
+import app.openmultisport.core.model.DeviceBindingChange
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Outcome
 import app.openmultisport.core.model.Symbology
@@ -143,6 +144,126 @@ class OpenMultisportClientTest {
         client.refreshSnapshot()
 
         assertEquals(1, provider.refreshes)
+    }
+
+    // ── device binding ─────────────────────────────────────────────────────
+    // The phone and the watch share one virtual-access registration, so a card
+    // activated elsewhere retires both of them at once.
+
+    private fun multisportProvider(installationId: String) = FakeProvider().apply {
+        credential = CheckInCredential.Multisport(
+            symbology = Symbology.QR,
+            cardServiceId = 4242,
+            installationId = installationId,
+            countryCode = "cz",
+            countryWindId = 2,
+        )
+    }
+
+    @Test
+    fun theFirstSnapshotAdoptsWhateverDeviceTheServerReports() = runTest {
+        val (client, _, _) = client(multisportProvider("11111111-1111-1111-1111-111111111111"))
+        client.signIn("me@example.test", "secret")
+        val snapshot = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertEquals(DeviceBindingChange.ADOPTED, client.reconcileDeviceBinding(snapshot))
+        assertFalse(client.isDeviceSuperseded)
+        assertEquals("11111111-1111-1111-1111-111111111111", client.readDeviceBinding().installationId)
+    }
+
+    @Test
+    fun theSameDeviceOnEveryRefreshChangesNothing() = runTest {
+        val (client, _, _) = client(multisportProvider("11111111-1111-1111-1111-111111111111"))
+        client.signIn("me@example.test", "secret")
+        val snapshot = (client.refreshSnapshot() as Outcome.Success).value
+        client.reconcileDeviceBinding(snapshot)
+
+        assertEquals(DeviceBindingChange.UNCHANGED, client.reconcileDeviceBinding(snapshot))
+        assertFalse(client.isDeviceSuperseded)
+    }
+
+    @Test
+    fun activatingOnAnotherDeviceSupersedesThisOne() = runTest {
+        val provider = multisportProvider("11111111-1111-1111-1111-111111111111")
+        val (client, _, _) = client(provider)
+        client.signIn("me@example.test", "secret")
+        client.reconcileDeviceBinding((client.refreshSnapshot() as Outcome.Success).value)
+
+        // The member activates the card on a new phone; the server starts
+        // handing out its installation id instead.
+        provider.credential = (provider.credential as CheckInCredential.Multisport)
+            .copy(installationId = "22222222-2222-2222-2222-222222222222")
+        clock.millis += 60_000
+        val moved = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertEquals(DeviceBindingChange.SUPERSEDED, client.reconcileDeviceBinding(moved))
+        assertTrue(client.isDeviceSuperseded)
+        assertEquals(
+            "22222222-2222-2222-2222-222222222222",
+            client.readDeviceBinding().supersededByInstallationId,
+        )
+    }
+
+    @Test
+    fun aSupersededDeviceStaysSupersededAcrossRefreshes() = runTest {
+        val provider = multisportProvider("11111111-1111-1111-1111-111111111111")
+        val (client, _, _) = client(provider)
+        client.signIn("me@example.test", "secret")
+        client.reconcileDeviceBinding((client.refreshSnapshot() as Outcome.Success).value)
+        provider.credential = (provider.credential as CheckInCredential.Multisport)
+            .copy(installationId = "22222222-2222-2222-2222-222222222222")
+        clock.millis += 60_000
+        client.reconcileDeviceBinding((client.refreshSnapshot() as Outcome.Success).value)
+
+        clock.millis += 60_000
+        val again = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertEquals(DeviceBindingChange.SUPERSEDED, client.reconcileDeviceBinding(again))
+    }
+
+    @Test
+    fun reactivatingHereLiftsTheSupersede() = runTest {
+        val provider = multisportProvider("11111111-1111-1111-1111-111111111111")
+        val (client, _, _) = client(provider)
+        client.signIn("me@example.test", "secret")
+        client.reconcileDeviceBinding((client.refreshSnapshot() as Outcome.Success).value)
+        provider.credential = (provider.credential as CheckInCredential.Multisport)
+            .copy(installationId = "22222222-2222-2222-2222-222222222222")
+        clock.millis += 60_000
+        client.reconcileDeviceBinding((client.refreshSnapshot() as Outcome.Success).value)
+        assertTrue(client.isDeviceSuperseded)
+
+        // The member activates this device again; the registration comes back.
+        provider.credential = (provider.credential as CheckInCredential.Multisport)
+            .copy(installationId = "11111111-1111-1111-1111-111111111111")
+        clock.millis += 60_000
+        val back = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertEquals(DeviceBindingChange.ADOPTED, client.reconcileDeviceBinding(back))
+        assertFalse(client.isDeviceSuperseded)
+    }
+
+    @Test
+    fun aCredentialWithNoDeviceBindingIsNeverSuperseded() = runTest {
+        // A static or TOTP card is not tied to a registered device at all.
+        val (client, _, _) = client()
+        client.signIn("me@example.test", "secret")
+        val snapshot = (client.refreshSnapshot() as Outcome.Success).value
+
+        assertEquals(DeviceBindingChange.UNCHANGED, client.reconcileDeviceBinding(snapshot))
+        assertFalse(client.isDeviceSuperseded)
+    }
+
+    @Test
+    fun signingOutForgetsTheBinding() = runTest {
+        val (client, _, store) = client(multisportProvider("11111111-1111-1111-1111-111111111111"))
+        client.signIn("me@example.test", "secret")
+        client.reconcileDeviceBinding((client.refreshSnapshot() as Outcome.Success).value)
+        assertNotNull(store.read(StoreKeys.DEVICE_BINDING))
+
+        client.signOut()
+
+        assertNull(store.read(StoreKeys.DEVICE_BINDING))
     }
 
     @Test

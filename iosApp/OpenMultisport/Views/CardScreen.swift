@@ -10,15 +10,35 @@ struct CardScreen: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    if model.isCardOnWatch {
+                    if model.isCardOnWatch, !model.isDeviceSuperseded {
                         cardOnWatchView
-                    } else if let code = model.code, let snapshot = model.snapshot {
+                    } else if let snapshot = model.snapshot,
+                              model.code != nil || model.isDeviceSuperseded {
                         PhotoVerificationBanner(snapshot: snapshot)
 
-                        CheckInCodeView(code: code, maxHeight: 260)
-                            .frame(maxWidth: .infinity)
+                        // The slot keeps its height whatever fills it, so
+                        // withdrawing the code does not drag the card details
+                        // up the screen.
+                        Group {
+                            if model.isDeviceSuperseded {
+                                supersededPanel
+                            } else if let code = model.code {
+                                CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
 
-                        CountdownLabel(code: code, refreshesEverySecond: model.codeRefreshesEverySecond)
+                        // Same again for the line under it.
+                        Group {
+                            if model.isDeviceSuperseded {
+                                supersededLabel
+                            } else if let code = model.code {
+                                CountdownLabel(
+                                    code: code,
+                                    refreshesEverySecond: model.isLiveCode
+                                )
+                            }
+                        }
 
                         CardSummary(snapshot: snapshot, providerId: model.client.providerId)
 
@@ -44,29 +64,81 @@ struct CardScreen: View {
         }
     }
 
+    /// How much room the check-in code takes. Whatever stands in for it uses
+    /// the same, so switching between them moves nothing else on the screen.
+    private static let codeSlotHeight: CGFloat = 260
+
+    /// Shown on the phone for the same reason the watch shows its removal
+    /// notice: the pair shares one registration, and the card now lives
+    /// somewhere else.
+    private var supersededPanel: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "iphone.badge.exclamationmark")
+                .font(.system(size: 44))
+                .foregroundStyle(.red)
+            Text("Card moved to another device")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text("Your card was activated somewhere else, so this iPhone and your Apple Watch have both stopped showing the code.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Check again") {
+                Task { await model.load(forceRefresh: true) }
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
+        .background(.quaternary.opacity(0.4))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// Sits where the countdown does, so that line does not vanish either.
+    private var supersededLabel: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle")
+            Text("Activate the card on this iPhone again, or sign out in Settings")
+        }
+        .font(.footnote)
+        .foregroundStyle(.red)
+        .multilineTextAlignment(.center)
+    }
+
     @ViewBuilder
     private var cardOnWatchView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "applewatch")
-                .font(.system(size: 48))
-                .foregroundStyle(Color.accentColor)
-            Text("Card is on your Apple Watch")
-                .font(.headline)
-            if connectivity.isWatchReachable {
-                Label("Watch connected", systemImage: "checkmark.circle")
-                    .font(.subheadline)
-                    .foregroundStyle(.green)
-
+            // Deliberately `isWatchPresent`, not `isWatchReachable`: the latter
+            // is only true while the watch app is frontmost, so it goes false
+            // seconds after you lower your wrist to look at the phone.
+            if connectivity.isWatchPresent {
+                // The code first and full size, then the custody note small
+                // underneath it - the code is what the screen is for.
                 if let code = model.code {
-                    CheckInCodeView(code: code, maxHeight: 200)
-                        .frame(maxWidth: .infinity)
-                    CountdownLabel(code: code, refreshesEverySecond: model.codeRefreshesEverySecond)
+                    CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
+                        .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
+
+                    Label(
+                        connectivity.isWatchReachable
+                            ? "On your Apple Watch · connected"
+                            : "On your Apple Watch · nearby",
+                        systemImage: "applewatch"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                    CountdownLabel(code: code, refreshesEverySecond: model.isLiveCode)
                 }
             } else {
-                Label("Watch not connected", systemImage: "wifi.slash")
+                Image(systemName: "applewatch")
+                    .font(.system(size: 48))
+                    .foregroundStyle(Color.accentColor)
+                Text("Card is on your Apple Watch")
+                    .font(.headline)
+                Label(watchAbsenceTitle, systemImage: "wifi.slash")
                     .font(.subheadline)
                     .foregroundStyle(.orange)
-                Text("The QR code is only shown here when your watch is connected. Your watch can still show the code independently.")
+                Text("The QR code is only shown here once your watch has checked in. Your watch can still show the code on its own, with or without the phone.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -77,6 +149,17 @@ struct CardScreen: View {
             }
         }
         .padding(.top, 20)
+    }
+
+    /// Says which of the three ways the watch can be absent this actually is,
+    /// rather than lumping them all into "not connected".
+    private var watchAbsenceTitle: String {
+        if !connectivity.isWatchPaired { return "No watch paired" }
+        if !connectivity.isWatchAppInstalled { return "Watch app not installed" }
+        if let seen = connectivity.lastWatchContactAt {
+            return "Watch last seen \(seen.formatted(.relative(presentation: .named)))"
+        }
+        return "Waiting for the watch to check in"
     }
 
     /// A dim screen is the most common reason a reader will not scan.
@@ -104,7 +187,7 @@ struct CountdownLabel: View {
                 label("exclamationmark.triangle", "Expired - refresh to get a new code")
                     .foregroundStyle(.orange)
             } else if refreshesEverySecond {
-                label("arrow.triangle.2.circlepath", "Refreshing every second")
+                label("arrow.triangle.2.circlepath", "Refreshing every \(Int(CardModel.liveCodeInterval)) seconds")
                     .foregroundStyle(.secondary)
             } else if let remaining = code.secondsRemaining?.intValue {
                 label("clock", "New code in \(remaining)s")
@@ -131,92 +214,101 @@ struct CardSummary: View {
     var providerId: String = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                // User photo: API photo URL > local avatar > placeholder
-                if let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) {
+        VStack(spacing: 14) {
+            // The photo is what a human at the desk actually checks, so it gets
+            // the centre of the screen and the most room.
+            avatar
+                .frame(width: 132, height: 132)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(.quaternary, lineWidth: 1))
+
+            if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
+                Text(name)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
+            }
+
+            // The artwork is decoration; the facts beside it are what matters,
+            // so it shrinks to a thumbnail and the details get the width.
+            HStack(alignment: .top, spacing: 12) {
+                if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
                     AsyncImage(url: url) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
+                        image.resizable().aspectRatio(contentMode: .fit)
                     } placeholder: {
-                        avatarPlaceholder
+                        RoundedRectangle(cornerRadius: 6).fill(.quaternary)
                     }
-                    .frame(width: 56, height: 56)
-                    .clipShape(Circle())
-                } else if let avatar = AvatarStore.load(for: providerId) {
-                    Image(uiImage: avatar)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 56, height: 56)
-                        .clipShape(Circle())
-                } else {
-                    avatarPlaceholder
+                    .frame(width: 76, height: 48)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
-                        Text(name).font(.headline)
-                    }
+                VStack(alignment: .leading, spacing: 5) {
                     if let number = snapshot.card.displayNumber {
-                        Text(number).font(.system(.subheadline, design: .monospaced))
+                        Text(number)
+                            .font(.system(.subheadline, design: .monospaced))
                     }
-                }
-            }
 
-            // Card artwork
-            if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
-                AsyncImage(url: url) { image in
-                    image.resizable().aspectRatio(contentMode: .fit)
-                } placeholder: {
-                    EmptyView()
-                }
-                .frame(maxHeight: 100)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
+                    HStack(spacing: 6) {
+                        Text(snapshot.card.status.name.capitalized)
+                            .font(.caption)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(statusColor.opacity(0.18))
+                            .foregroundStyle(statusColor)
+                            .clipShape(Capsule())
+                        if snapshot.card.isVirtualOnly?.boolValue == true {
+                            Text("Virtual")
+                                .font(.caption)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(.purple.opacity(0.18))
+                                .foregroundStyle(.purple)
+                                .clipShape(Capsule())
+                        }
+                        if snapshot.card.loyaltyEnabled?.boolValue == true {
+                            Image(systemName: "star.fill")
+                                .font(.caption)
+                                .foregroundStyle(.yellow)
+                        }
+                    }
 
-            HStack(spacing: 8) {
-                Text(snapshot.card.status.name.capitalized)
-                    .font(.caption)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(statusColor.opacity(0.18))
-                    .foregroundStyle(statusColor)
-                    .clipShape(Capsule())
-                if let plan = snapshot.card.planName {
-                    Text(plan).font(.caption).foregroundStyle(.secondary)
-                }
-                if snapshot.card.isVirtualOnly?.boolValue == true {
-                    Text("Virtual")
-                        .font(.caption)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.purple.opacity(0.18))
-                        .foregroundStyle(.purple)
-                        .clipShape(Capsule())
-                }
-                if snapshot.card.loyaltyEnabled?.boolValue == true {
-                    Image(systemName: "star.fill")
-                        .font(.caption)
-                        .foregroundStyle(.yellow)
-                }
-            }
+                    if let plan = snapshot.card.planName {
+                        Text(plan)
+                            .font(.subheadline.weight(.medium))
+                    }
 
-            // Date info
-            let dateRows = dateInfo
-            if !dateRows.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(dateRows, id: \.label) { row in
-                        LabeledContent(row.label, value: row.value)
+                    ForEach(dateInfo, id: \.label) { row in
+                        Text("\(row.label) \(row.value)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                Spacer(minLength: 0)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// API photo URL first, then the locally chosen avatar, then a placeholder.
+    @ViewBuilder
+    private var avatar: some View {
+        if let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) {
+            AsyncImage(url: url) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                avatarPlaceholder
+            }
+        } else if let stored = AvatarStore.load(for: providerId) {
+            Image(uiImage: stored)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            avatarPlaceholder
+        }
     }
 
     private var avatarPlaceholder: some View {
         Image(systemName: "person.crop.circle.fill")
             .resizable()
-            .frame(width: 56, height: 56)
+            .aspectRatio(contentMode: .fill)
             .foregroundStyle(.secondary)
     }
 

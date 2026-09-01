@@ -1,5 +1,6 @@
 import Shared
 import SwiftUI
+import UIKit
 
 @main
 struct OpenMultisportWatchApp: App {
@@ -28,22 +29,51 @@ final class WatchCardModel: ObservableObject {
     @Published private(set) var code: RenderedCode?
     @Published private(set) var isPhoneReachable = false
     @Published private(set) var isRevoked = false
+
+    /// The revoke notice is a one-time message, not a permanent state of the
+    /// screen: once the wearer has read it there is nothing to do on the watch,
+    /// so let them put it away and see the ordinary empty state.
+    @Published private(set) var isRevokeAcknowledged = false
+    @Published private(set) var isSessionReady = false
     @Published private(set) var isTransferred = false
+
+    /// The holder photo the phone sent, kept on disk so it is on screen at
+    /// launch with no phone in range.
+    @Published private(set) var avatar: UIImage?
 
     private let receiver = WatchConnectivityReceiver.shared
     private var ticker: Timer?
+
+    var holderName: String? {
+        snapshot?.card.holderName ?? snapshot?.member?.displayName
+    }
 
     var lastUpdated: Date? {
         snapshot.map { Date(timeIntervalSince1970: Double($0.generatedAtMillis) / 1000) }
     }
 
-    /// True when the code is re-derived every whole second, which makes a
-    /// seconds countdown meaningless - see `CardModel.codeRefreshesEverySecond`.
-    var codeRefreshesEverySecond: Bool {
+    /// True for a code the device re-derives from the clock alone, so there is
+    /// no countdown to show - see `CardModel.isLiveCode`.
+    var isLiveCode: Bool {
         guard let credential = snapshot?.credential else { return false }
         if credential is CheckInCredentialMultisport { return true }
         if let rotating = credential as? CheckInCredentialRotating { return rotating.periodSeconds <= 2 }
         return false
+    }
+
+    var codeRefreshInterval: TimeInterval { isLiveCode ? CardModel.liveCodeInterval : 1 }
+
+    /// Whether the code may be shown here at all.
+    ///
+    /// A transferred watch holds the card and shows it come what may - that is
+    /// what the transfer is for. Otherwise the phone is the holder and this is
+    /// only a mirror, so the code is shown while the phone is nearby and not
+    /// otherwise. Two devices showing a code from opposite sides of a building
+    /// is the thing custody exists to prevent.
+    var canShowCode: Bool {
+        if isTransferred { return true }
+        if !isSessionReady { return true } // not known yet; do not flash a warning
+        return isPhoneReachable
     }
 
     /// True when the phone must be reachable to get a usable code.
@@ -61,21 +91,49 @@ final class WatchCardModel: ObservableObject {
         if let cached = receiver.cachedSnapshot() {
             apply(cached)
         }
+        if let cachedAvatar = receiver.cachedAvatar() {
+            avatar = WatchAvatar.decode(cachedAvatar)
+        }
         isTransferred = receiver.isTransferred
         isRevoked = receiver.isRevoked
+        isRevokeAcknowledged = receiver.isRevokeAcknowledged
 
         receiver.onSnapshot = { [weak self] snapshot in
             self?.apply(snapshot)
         }
-        receiver.onRevoke = { [weak self] in
-            self?.isRevoked = true
+        receiver.onAvatar = { [weak self] data in
+            self?.avatar = WatchAvatar.decode(data)
+        }
+        receiver.onReclaim = { [weak self] in
+            // The card stays; only custody changed. Back to being a mirror.
             self?.isTransferred = false
+            self?.isRevoked = false
+        }
+        receiver.onRevoke = { [weak self] in
+            guard let self else { return }
+            self.isRevoked = true
+            self.isTransferred = false
+            // A fresh revoke is worth showing again even if an older one was
+            // already dismissed.
+            self.isRevokeAcknowledged = false
+            // Drop the card itself, not just the banner over it.
+            self.snapshot = nil
+            self.code = nil
+            self.avatar = nil
+            self.ticker?.invalidate()
+            self.ticker = nil
         }
         receiver.activate()
+        receiver.sendCheckIn()
         if !isTransferred {
             receiver.requestRefresh()
         }
         startTicking()
+    }
+
+    func acknowledgeRevoke() {
+        isRevokeAcknowledged = true
+        receiver.acknowledgeRevoke()
     }
 
     func refresh() {
@@ -120,6 +178,7 @@ final class WatchCardModel: ObservableObject {
     private func apply(_ snapshot: CardSnapshot) {
         self.snapshot = snapshot
         recompute()
+        startTicking() // the interval depends on which credential arrived
     }
 
     private func recompute() {
@@ -130,6 +189,7 @@ final class WatchCardModel: ObservableObject {
             serverTime: false
         )
         isPhoneReachable = receiver.isPhoneReachable
+        isSessionReady = receiver.isSessionReady
     }
 
     /// Once a second, in `.common` mode so a scroll of the card screen does not
@@ -137,7 +197,7 @@ final class WatchCardModel: ObservableObject {
     /// code from its own clock, and nothing else has to happen for it to work.
     private func startTicking() {
         ticker?.invalidate()
-        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: codeRefreshInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.recompute() }
         }
         RunLoop.main.add(timer, forMode: .common)

@@ -5,6 +5,9 @@ import app.openmultisport.core.model.ActionResult
 import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CardTransferState
+import app.openmultisport.core.model.CheckInCredential
+import app.openmultisport.core.model.DeviceBinding
+import app.openmultisport.core.model.DeviceBindingChange
 import app.openmultisport.core.model.DeviceInstallationInfo
 import app.openmultisport.core.model.DeviceRegistrationInfo
 import app.openmultisport.core.model.FailureReason
@@ -93,6 +96,7 @@ class OpenMultisportClient(
         secureStore.delete(StoreKeys.SESSION)
         secureStore.delete(StoreKeys.SNAPSHOT)
         secureStore.delete(StoreKeys.CREDENTIALS)
+        secureStore.delete(StoreKeys.DEVICE_BINDING)
     }
 
     // -------------------------------------------------------------- snapshot
@@ -309,6 +313,80 @@ class OpenMultisportClient(
                 transferredAtMillis = clock.nowMillis(),
                 lastWatchContactMillis = clock.nowMillis(),
             ),
+        )
+    }
+
+    // -------------------------------------------------------- device binding
+    /**
+     * The device a credential is bound to on the server, when it has one.
+     * Credentials without a device binding - static or TOTP ones - return null,
+     * and nothing below applies to them.
+     */
+    fun credentialDeviceId(credential: CheckInCredential): String? =
+        (credential as? CheckInCredential.Multisport)?.installationId
+
+    fun readDeviceBinding(): DeviceBinding =
+        secureStore.read(StoreKeys.DEVICE_BINDING)?.let {
+            runCatching { transferJson.decodeFromString(DeviceBinding.serializer(), it) }.getOrNull()
+        } ?: DeviceBinding()
+
+    fun writeDeviceBinding(binding: DeviceBinding) {
+        secureStore.write(
+            StoreKeys.DEVICE_BINDING,
+            transferJson.encodeToString(DeviceBinding.serializer(), binding),
+        )
+    }
+
+    /** True once the card has been activated on some other device. */
+    val isDeviceSuperseded: Boolean get() = readDeviceBinding().isSuperseded
+
+    /**
+     * Checks the card's device registration against the one this install claims,
+     * and records the answer.
+     *
+     * First sight adopts whatever the server reports. After that a different id
+     * means the member activated the card somewhere else, and this phone *and*
+     * its watch are both the old device - so the result sticks until the
+     * registration comes back to us, which it does if the member re-activates
+     * here. Nothing else clears it, deliberately: a supersede that a refresh
+     * could shrug off would not be worth having.
+     */
+    fun reconcileDeviceBinding(snapshot: CardSnapshot): DeviceBindingChange {
+        val current = credentialDeviceId(snapshot.credential) ?: return DeviceBindingChange.UNCHANGED
+        val binding = readDeviceBinding()
+        val claimed = binding.installationId
+
+        if (binding.isSuperseded) {
+            if (claimed != null && claimed == current) {
+                adopt(current)
+                return DeviceBindingChange.ADOPTED
+            }
+            return DeviceBindingChange.SUPERSEDED
+        }
+
+        if (claimed == null) {
+            adopt(current)
+            return DeviceBindingChange.ADOPTED
+        }
+        if (claimed == current) return DeviceBindingChange.UNCHANGED
+
+        writeDeviceBinding(
+            binding.copy(
+                supersededAtMillis = clock.nowMillis(),
+                supersededByInstallationId = current,
+            ),
+        )
+        return DeviceBindingChange.SUPERSEDED
+    }
+
+    /** Forgets the binding, so the next snapshot adopts whatever is current. */
+    fun clearDeviceBinding() {
+        secureStore.delete(StoreKeys.DEVICE_BINDING)
+    }
+
+    private fun adopt(installationId: String) {
+        writeDeviceBinding(
+            DeviceBinding(installationId = installationId, boundAtMillis = clock.nowMillis()),
         )
     }
 

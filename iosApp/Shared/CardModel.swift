@@ -53,6 +53,15 @@ final class CardModel: ObservableObject {
         objectWillChange.send()
     }
 
+    /// True once the card has been activated on some other device, which
+    /// retires this phone and its watch together.
+    var isDeviceSuperseded: Bool { client.isDeviceSuperseded }
+
+    /// The device that took over, for telling the user what happened.
+    var supersededByDeviceId: String? {
+        client.readDeviceBinding().supersededByInstallationId
+    }
+
     func reclaimToPhone() {
         client.reclaimToPhone()
         objectWillChange.send()
@@ -71,10 +80,16 @@ final class CardModel: ObservableObject {
         startTicking()
     }
 
-    /// True when the code is re-derived every whole second, so a "new code in
-    /// Ns" countdown would only ever read 1. MultiSport's visit code is like
-    /// this; the UI says so rather than pretending to count down.
-    var codeRefreshesEverySecond: Bool {
+    /// How often a clock-derived code is redrawn.
+    ///
+    /// MultiSport's visit code can be regenerated every whole second, but the
+    /// reader accepts a window and redrawing a QR once a second costs battery
+    /// on both devices for no gain a human can perceive.
+    static let liveCodeInterval: TimeInterval = 5
+
+    /// True when the code is derived from the clock alone rather than counting
+    /// down to an expiry, so a "new code in Ns" label would be meaningless.
+    var isLiveCode: Bool {
         guard let credential = snapshot?.credential else { return false }
         if credential is CheckInCredentialMultisport { return true }
         if let rotating = credential as? CheckInCredentialRotating { return rotating.periodSeconds <= 2 }
@@ -155,7 +170,9 @@ final class CardModel: ObservableObject {
         }
     }
 
-    /// Ticks once a second only while a code actually counts down.
+    var codeRefreshInterval: TimeInterval { isLiveCode ? Self.liveCodeInterval : 1 }
+
+    /// Ticks only while a code actually moves.
     ///
     /// Scheduled in `.common` mode on purpose: the default run loop mode stops
     /// firing while the card screen is being scrolled, which would freeze both
@@ -164,7 +181,7 @@ final class CardModel: ObservableObject {
     private func startTicking() {
         ticker?.invalidate()
         guard let code, code.secondsRemaining != nil else { return }
-        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: codeRefreshInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)

@@ -1,5 +1,6 @@
 import Foundation
 import Shared
+import UIKit
 import WatchConnectivity
 
 /// Phone side of the phone-to-watch link.
@@ -24,9 +25,33 @@ final class PhoneConnectivity: NSObject, ObservableObject {
 
     static let shared = PhoneConnectivity()
 
+    @Published private(set) var isWatchPaired = false
     @Published private(set) var isWatchAppInstalled = false
+
+    /// A live link *right now*. On iOS this is true only while the watch app is
+    /// frontmost, so it goes false a few seconds after the wrist drops. Use it
+    /// for `sendMessage` and nothing else - it is not "is the watch there".
     @Published private(set) var isWatchReachable = false
+
+    /// When the watch last actually spoke to us, from the stored custody state.
+    @Published private(set) var lastWatchContactAt: Date?
+
     @Published private(set) var lastSyncedAt: Date?
+
+    /// Whether the watch can be counted on to be holding the card: paired, app
+    /// installed, and either live now or heard from recently. This is what the
+    /// UI should ask, because `isWatchReachable` answers a different and much
+    /// narrower question.
+    var isWatchPresent: Bool {
+        guard isWatchPaired, isWatchAppInstalled else { return false }
+        if isWatchReachable { return true }
+        guard let lastWatchContactAt else { return false }
+        return Date().timeIntervalSince(lastWatchContactAt) < Self.contactFreshness
+    }
+
+    /// How long a check-in counts for. Comfortably longer than the gap between
+    /// two glances at the watch, far shorter than the 48-hour revoke window.
+    private static let contactFreshness: TimeInterval = 30 * 60
 
     /// Guards the state below: WatchConnectivity delivers on a background queue
     /// while the UI sets these from the main one.
@@ -39,6 +64,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// the one that comes back from cache almost immediately, before the
     /// session is ready - was silently dropped and never retried.
     private var pendingSnapshot: CardSnapshot?
+    private var isFetchingPhoto = false
 
     /// Set by the UI so that a refresh the watch asks for also updates what the
     /// user is looking at. Absent in a background launch, where
@@ -91,6 +117,13 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         markSynced()
     }
 
+    /// Tells the watch the card has come back to the phone. The watch keeps it
+    /// and goes back to being a mirror; see `WatchSync.encodeReclaim`.
+    func sendReclaim() {
+        guard let session, session.activationState == .activated, session.isPaired else { return }
+        session.transferUserInfo(WatchSync.shared.encodeReclaim() as [String: Any])
+    }
+
     /// Tells the watch the card has been revoked.
     func sendRevoke() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
@@ -122,15 +155,36 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     func serveSnapshotRequest() {
         Task { [weak self] in
             guard let self, let snapshot = await self.loadSnapshot(forceRefresh: true) else { return }
-            self.send(snapshot)
+            self.reconcile(snapshot)
         }
     }
 
+    /// What every fresh snapshot goes through, from whichever path produced it.
+    ///
+    /// The device-binding check comes first, and it is not a refresh problem.
+    /// The phone and the watch share one virtual-access registration, so when
+    /// the card is activated on another device they are both the old device -
+    /// and the right answer for both is to stop, not to sync harder.
+    func reconcile(_ snapshot: CardSnapshot) {
+        let client = CoreEnvironment.client
+        if client.reconcileDeviceBinding(snapshot: snapshot) == .superseded {
+            print("[watch-sync] card activated on another device; retiring this phone and watch")
+            client.revokeFromWatch()
+            sendRevoke()
+            return
+        }
+        guard client.cardLocation == .phone else { return }
+        send(snapshot)
+    }
+
     private func push(_ snapshot: CardSnapshot, on session: WCSession) {
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             WatchSync.shared.VERSION_KEY: WatchSync.shared.PROTOCOL_VERSION,
             WatchSync.shared.SNAPSHOT_KEY: SnapshotCodec.shared.encode(snapshot: snapshot),
         ]
+        if let avatar = avatarData(for: snapshot) {
+            payload[WatchAvatar.key] = avatar
+        }
         do {
             try session.updateApplicationContext(payload)
             markSynced()
@@ -143,13 +197,65 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         }
     }
 
+    /// The photo to put on the wrist: the locally chosen avatar if there is one,
+    /// otherwise a cached copy of the card's own photo.
+    ///
+    /// The download happens once and off the sync path - this call never blocks
+    /// on the network - and the push that follows it carries the result.
+    private func avatarData(for snapshot: CardSnapshot) -> Data? {
+        let providerId = CoreEnvironment.client.providerId
+        if let local = AvatarStore.load(for: providerId), let encoded = WatchAvatar.encode(local) {
+            return encoded
+        }
+        if let cached = WatchAvatar.Cache.load(for: providerId) {
+            return cached
+        }
+        if let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) {
+            fetchPhoto(from: url, providerId: providerId, then: snapshot)
+        }
+        return nil
+    }
+
+    private func fetchPhoto(from url: URL, providerId: String, then snapshot: CardSnapshot) {
+        let shouldStart = lock.withLock { () -> Bool in
+            guard !isFetchingPhoto else { return false }
+            isFetchingPhoto = true
+            return true
+        }
+        guard shouldStart else { return }
+
+        Task { [weak self] in
+            defer { self?.lock.withLock { self?.isFetchingPhoto = false } }
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let image = UIImage(data: data),
+                  let encoded = WatchAvatar.encode(image) else { return }
+            WatchAvatar.Cache.save(encoded, for: providerId)
+            // Now that there is a photo to send, send it.
+            self?.send(snapshot)
+        }
+    }
+
     private func markSynced() {
         DispatchQueue.main.async { self.lastSyncedAt = Date() }
     }
 
+    /// Records that the watch spoke to us.
+    ///
+    /// It goes straight to the shared client rather than through the UI
+    /// callback, because a background launch has no UI to install one - and
+    /// that is exactly the launch a queued check-in arrives in.
     private func noteContact() {
+        CoreEnvironment.client.recordWatchContact()
         let callback = onWatchContact
-        DispatchQueue.main.async { callback?() }
+        DispatchQueue.main.async {
+            callback?()
+            self.refreshContactState()
+        }
+    }
+
+    private func refreshContactState() {
+        let millis = CoreEnvironment.client.readTransferState().lastWatchContactMillis?.int64Value
+        lastWatchContactAt = millis.map { Date(timeIntervalSince1970: Double($0) / 1000) }
     }
 }
 
@@ -160,8 +266,10 @@ extension PhoneConnectivity: WCSessionDelegate {
             print("[watch-sync] activation failed: \(error)")
         }
         DispatchQueue.main.async {
+            self.isWatchPaired = session.isPaired
             self.isWatchAppInstalled = session.isWatchAppInstalled
             self.isWatchReachable = session.isReachable
+            self.refreshContactState()
         }
         let pending = lock.withLock { () -> CardSnapshot? in
             defer { pendingSnapshot = nil }
@@ -181,6 +289,7 @@ extension PhoneConnectivity: WCSessionDelegate {
 
     func sessionWatchStateDidChange(_ session: WCSession) {
         DispatchQueue.main.async {
+            self.isWatchPaired = session.isPaired
             self.isWatchAppInstalled = session.isWatchAppInstalled
         }
     }
@@ -216,7 +325,7 @@ extension PhoneConnectivity: WCSessionDelegate {
             ])
             // Also leave it in the application context, so a watch that cold
             // starts later finds it without having to ask again.
-            self.send(snapshot)
+            self.reconcile(snapshot)
         }
     }
 

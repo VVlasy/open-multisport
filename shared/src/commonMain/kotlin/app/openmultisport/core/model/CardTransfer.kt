@@ -11,3 +11,40 @@ data class CardTransferState(
     val transferredAtMillis: Long? = null,
     val lastWatchContactMillis: Long? = null,
 )
+
+/**
+ * Which virtual-access device this install believes it is.
+ *
+ * The phone and the watch are one device as far as the provider is concerned:
+ * they share a single `currentVAPhoneInstallationId`, and every code either of
+ * them draws is derived from it. So the binding belongs to the pair, not to
+ * either one - and when the card is activated somewhere else, the server starts
+ * reporting a different id and *both* of them are the old device.
+ *
+ * The provider itself would not stop us: it hands out whatever id is current,
+ * and codes built from it are accepted, so an app that blindly followed the
+ * server would keep working on a phone the member has already replaced. This
+ * record is what lets the app decline to do that.
+ */
+@Serializable
+data class DeviceBinding(
+    val installationId: String? = null,
+    val boundAtMillis: Long? = null,
+    /** Set when the server first reported a different device, and which one. */
+    val supersededAtMillis: Long? = null,
+    val supersededByInstallationId: String? = null,
+) {
+    val isSuperseded: Boolean get() = supersededAtMillis != null
+}
+
+/** What [app.openmultisport.core.OpenMultisportClient.reconcileDeviceBinding] found. */
+enum class DeviceBindingChange {
+    /** Still the device we were bound to, or the card has no device binding. */
+    UNCHANGED,
+
+    /** First sight of a device id, or the registration came back to us. */
+    ADOPTED,
+
+    /** The card is now registered to a different device. This pair is retired. */
+    SUPERSEDED,
+}

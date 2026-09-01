@@ -44,6 +44,21 @@ object WatchSync {
         CREDENTIALS_KEY to credentialsJson,
     )
 
+    /**
+     * The card is coming back to the phone.
+     *
+     * Deliberately not a revoke. Revoking says "this watch must not show this
+     * card again"; reclaiming says "the phone holds it now, so you are a mirror
+     * again" - the watch keeps the card and keeps showing it while the phone is
+     * nearby. Sending a revoke for a reclaim leaves the watch permanently
+     * marked as revoked while the phone carries on syncing to it, which is a
+     * contradiction the watch cannot show sensibly.
+     */
+    fun encodeReclaim(): Map<String, Any> = mapOf(
+        VERSION_KEY to PROTOCOL_VERSION,
+        TRANSFER_KEY to CardLocation.PHONE.name,
+    )
+
     fun encodeRevoke(): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
         REVOKE_KEY to CardLocation.REVOKED.name,
@@ -63,6 +78,9 @@ object WatchSync {
 
     fun isTransfer(payload: Map<String, Any?>): Boolean =
         payload[TRANSFER_KEY] as? String == CardLocation.WATCH.name
+
+    fun isReclaim(payload: Map<String, Any?>): Boolean =
+        payload[TRANSFER_KEY] as? String == CardLocation.PHONE.name
 
     fun isRevoke(payload: Map<String, Any?>): Boolean =
         payload[REVOKE_KEY] as? String == CardLocation.REVOKED.name

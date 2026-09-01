@@ -99,6 +99,51 @@ to anything: on iOS `isReachable` is true *only* while the watch app is
 frontmost, so anything that depends on it is a feature that stops working the
 moment the user lowers their wrist.
 
+That last point is worth spelling out, because it is easy to build a whole
+screen on top of the wrong flag. "Is the watch there?" and "can I send it a
+live message right now?" are different questions:
+
+| question | what answers it |
+|---|---|
+| is a watch paired, with the app on it | `isPaired`, `isWatchAppInstalled` |
+| is the watch app frontmost this second | `isReachable` |
+| **is the watch holding my card and around** | `isWatchPresent` - paired, installed, and reachable *or* checked in within 30 minutes |
+
+## One registration, one pair
+
+The provider treats the phone and the watch as a single device. A MultiSport
+card has exactly one `currentVAPhoneInstallationId`, every visit code either
+device draws is derived from it, and the id is public card data that rides
+along inside the synced snapshot - which is precisely why the watch can produce
+a valid code with nothing but its own clock.
+
+Two consequences fall out of that, and they pull in opposite directions:
+
+- **Nothing stops both devices showing a code at once.** There is no shared
+  secret and no per-device key; the signature is the id XORed with the
+  timestamp. Custody - transfer, reclaim, revoke - is a rule this app imposes on
+  itself so one membership is not used at two turnstiles. It is policy, not a
+  constraint the server enforces.
+- **When the card is activated elsewhere, both devices are the old device.**
+  The server starts reporting a different installation id, and an app that
+  simply followed it would keep minting codes on a phone the member has already
+  replaced. `DeviceBinding` is what stops that: the first snapshot adopts
+  whichever id the server reports, and a later change marks the pair superseded
+  - the phone stops showing its code and sends the watch a revoke, together.
+  Re-activating on this phone brings the registration back and lifts it; nothing
+  else does, because a supersede a refresh could shrug off would not be worth
+  having. Signing out forgets the binding entirely, so the next sign-in adopts
+  cleanly.
+
+The check-in is what makes the third row possible. Once the card is transferred
+the watch stops asking for snapshots, so left alone it would never speak to the
+phone again: the phone would call it disconnected the moment the display slept,
+and `canRevokeAfterDisconnect()` would offer to revoke a watch in daily use
+after 48 hours. So the watch sends a `checkin` on every activation, queued
+rather than live, and the phone records it against the custody state - in a
+background launch too, which is why `recordWatchContact()` is called on the
+shared client rather than through a callback the UI installs.
+
 The phone also schedules a `BGAppRefreshTask` so the watch's copy does not go
 stale while the phone app sits unopened for days. It is best-effort by
 definition - the system decides if it ever runs - so nothing depends on it. For

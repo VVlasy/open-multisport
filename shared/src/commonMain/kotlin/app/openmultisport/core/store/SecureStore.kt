@@ -42,4 +42,7 @@ object StoreKeys {
      */
     const val CREDENTIALS = "credentials.v1"
     const val TRANSFER_STATE = "transfer.v1"
+
+    /** The virtual-access device this install claims. See `DeviceBinding`. */
+    const val DEVICE_BINDING = "device_binding.v1"
 }

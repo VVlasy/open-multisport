@@ -15,8 +15,6 @@ struct RootView: View {
                     NotificationsScreen()
                         .tabItem { Label("Alerts", systemImage: "bell") }
                         .badge(unseenCount)
-                    VisitsScreen()
-                        .tabItem { Label("History", systemImage: "list.bullet") }
                     SettingsScreen()
                         .tabItem { Label("Settings", systemImage: "gearshape") }
                 }

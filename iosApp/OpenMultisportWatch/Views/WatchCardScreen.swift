@@ -7,36 +7,27 @@ struct WatchCardScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
-                if model.isRevoked {
+            VStack(spacing: 10) {
+                if model.isRevoked, !model.isRevokeAcknowledged {
                     revokedView
+                } else if model.code != nil, !model.canShowCode {
+                    mirrorView
                 } else if let code = model.code {
                     CheckInCodeView(code: code, maxHeight: 130)
 
-                    if code.isStale {
-                        Label("Expired", systemImage: "exclamationmark.triangle")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    } else if model.codeRefreshesEverySecond {
-                        // A countdown that reads 1 every second is just noise.
-                        Label("live", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else if let remaining = code.secondsRemaining?.intValue {
-                        Text("\(remaining)s")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
+                    // One quiet line, not a stack of badges. At a turnstile the
+                    // code is the only thing that matters; everything else is
+                    // there to be glanced at, not read.
+                    statusLine(for: code)
+
+                    // Who the card belongs to, for the person checking it.
+                    profile
 
                     if let usage = model.snapshot?.usage {
                         UsageCaption(usage: usage)
                     }
 
-                    if model.isTransferred {
-                        Label("Independent", systemImage: "checkmark.circle")
-                            .font(.caption2)
-                            .foregroundStyle(.green)
-                    } else if model.needsPhone {
+                    if !model.isTransferred, model.needsPhone {
                         Button("Refresh from iPhone", action: model.refresh)
                             .font(.caption2)
                     }
@@ -49,17 +40,91 @@ struct WatchCardScreen: View {
         .navigationTitle("Card")
     }
 
+    @ViewBuilder
+    private func statusLine(for code: RenderedCode) -> some View {
+        if code.isStale {
+            Label("Expired", systemImage: "exclamationmark.triangle")
+                .font(.caption2)
+                .foregroundStyle(.orange)
+        } else if model.isLiveCode {
+            // A countdown that reads 1 every second is just noise.
+            Text("live")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+        } else if let remaining = code.secondsRemaining?.intValue {
+            Text("\(remaining)s")
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    private var profile: some View {
+        VStack(spacing: 5) {
+            Group {
+                if let avatar = model.avatar {
+                    Image(uiImage: avatar)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    Image(systemName: "person.crop.circle.fill")
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .frame(width: 62, height: 62)
+            .clipShape(Circle())
+
+            if let name = model.holderName {
+                Text(name)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            if let number = model.snapshot?.card.displayNumber {
+                Text(number)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    /// The card is on the phone and the phone is not here.
+    ///
+    /// Yellow, not red: nothing is wrong and nothing has been taken away - the
+    /// watch is a mirror in this mode, and a mirror needs the thing it reflects.
+    private var mirrorView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "iphone.gen3")
+                .font(.title2)
+                .foregroundStyle(.yellow)
+            Text("Card transferred to iPhone")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text("Only available when your phone is nearby. Transfer the card to this watch to use it on its own.")
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("Try again", action: model.refresh)
+                .font(.caption2)
+        }
+        .padding(.top, 12)
+    }
+
     private var revokedView: some View {
         VStack(spacing: 8) {
             Image(systemName: "xmark.circle")
                 .font(.title2)
                 .foregroundStyle(.red)
-            Text("Card revoked")
+            Text("Card removed")
                 .font(.headline)
-            Text("This card was revoked from your phone. Open the app on your iPhone to restore access.")
+            Text("This card is no longer active on this watch — it was returned to your phone, or activated on another device. Open the app on your iPhone to restore access.")
                 .font(.caption2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
+            Button("OK", action: model.acknowledgeRevoke)
+                .font(.caption2)
         }
         .padding(.top, 12)
     }

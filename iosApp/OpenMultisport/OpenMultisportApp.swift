@@ -29,9 +29,10 @@ struct OpenMultisportApp: App {
                     await model.load()
                 }
                 .onReceive(model.$snapshot.compactMap { $0 }) { snapshot in
-                    // Only auto-sync when card is still on phone (not transferred).
-                    guard model.client.cardLocation == .phone else { return }
-                    connectivity.send(snapshot)
+                    // Handles both halves: sync while the card is on the phone,
+                    // and cut the watch off if the server changed the device id
+                    // the card is bound to.
+                    connectivity.reconcile(snapshot)
                 }
         }
     }

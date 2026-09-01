@@ -17,13 +17,32 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     static let shared = WatchConnectivityReceiver()
 
     @Published private(set) var isPhoneReachable = false
+
+    /// False until the session has activated and reachability actually means
+    /// something. Without it the watch flashes "phone not nearby" every launch.
+    @Published private(set) var isSessionReady = false
     @Published private(set) var isTransferred = false
     @Published private(set) var isRevoked = false
+    @Published private(set) var isRevokeAcknowledged = false
 
     /// Called on the main actor whenever a newer snapshot arrives.
     var onSnapshot: ((CardSnapshot) -> Void)?
     /// Called when revocation is received.
     var onRevoke: (() -> Void)?
+    /// Called when the phone takes the card back. The card stays; only custody
+    /// changes, so the watch is a mirror again rather than an independent holder.
+    var onReclaim: (() -> Void)?
+    /// Called when a newer holder photo arrives.
+    var onAvatar: ((Data) -> Void)?
+
+    /// The watch holds one card at a time, so it does not need to key the photo
+    /// by provider the way the phone does.
+    private let avatarProviderId = "watch"
+
+    /// The last photo the phone sent, from disk. Works with no phone nearby.
+    func cachedAvatar() -> Data? {
+        WatchAvatar.Cache.load(for: avatarProviderId)
+    }
 
     private var session: WCSession?
     private var didRequestActivation = false
@@ -31,6 +50,7 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     /// Set when a refresh is wanted before the session can carry it, and
     /// retried the moment activation or reachability says it can.
     private var pendingRefresh = false
+    private var pendingCheckIn = false
 
     /// Background wakes we have been handed but must not finish yet.
     private var heldTasks: [WKWatchConnectivityRefreshBackgroundTask] = []
@@ -131,7 +151,7 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             queueRefresh(on: session)
             return
         }
-        session.sendMessage(WatchRequest.payload, replyHandler: { [weak self] reply in
+        session.sendMessage(WatchRequest.snapshotPayload, replyHandler: { [weak self] reply in
             self?.handle(payload: reply)
         }, errorHandler: { [weak self] error in
             print("[watch-sync] live refresh failed: \(error); queueing instead")
@@ -140,21 +160,48 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         })
     }
 
-    /// Queues at most one outstanding request, so a watch that is out of range
-    /// for a while does not hand the phone a backlog to answer.
+    /// Tells the phone the watch is alive and still holding the card.
+    ///
+    /// Nothing else does this once the card has been transferred: the watch
+    /// stops asking for snapshots, so without a check-in the phone would never
+    /// record contact - it would show the watch as disconnected the moment the
+    /// display slept, and would offer to revoke a watch in daily use after 48
+    /// hours. Queued rather than live, so it works with the phone app closed.
+    func sendCheckIn() {
+        guard let session, session.activationState == .activated else {
+            pendingCheckIn = true
+            return
+        }
+        pendingCheckIn = false
+        queue(WatchRequest.checkInPayload, on: session)
+    }
+
     private func queueRefresh(on session: WCSession) {
+        queue(WatchRequest.snapshotPayload, on: session)
+    }
+
+    /// Queues at most one outstanding request of each kind, so a watch that is
+    /// out of range for a while does not hand the phone a backlog to answer.
+    private func queue(_ request: [String: Any], on session: WCSession) {
+        let kind = request[WatchRequest.key] as? String
         let alreadyQueued = session.outstandingUserInfoTransfers.contains {
-            WatchRequest.isSnapshotRequest($0.userInfo)
+            $0.userInfo[WatchRequest.key] as? String == kind
         }
         guard !alreadyQueued else { return }
-        session.transferUserInfo(WatchRequest.payload)
+        session.transferUserInfo(request)
     }
 
     private func handle(payload: [String: Any]) {
         // Check for revoke first.
         if WatchSync.shared.isRevoke(payload: payload) {
-            persistState(transferred: false, revoked: true)
+            persistState(transferred: false, revoked: true, acknowledged: false)
             clearCredentials()
+            // The cached card has to go with it. Leaving it on disk would mean
+            // a revoked watch shows the code again the moment the notice is
+            // dismissed, or at the next launch - which is the whole thing
+            // revocation exists to stop.
+            try? FileManager.default.removeItem(at: cacheURL)
+            WatchAvatar.Cache.delete(for: avatarProviderId)
             DispatchQueue.main.async {
                 self.isTransferred = false
                 self.isRevoked = true
@@ -163,16 +210,34 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             return
         }
 
+        // The phone taking the card back. Not a revoke: the card stays.
+        if WatchSync.shared.isReclaim(payload: payload) {
+            persistState(transferred: false, revoked: false, acknowledged: false)
+            clearCredentials()
+            DispatchQueue.main.async {
+                self.isTransferred = false
+                self.isRevoked = false
+                self.onReclaim?()
+            }
+        }
+
         // Check for transfer.
         if WatchSync.shared.isTransfer(payload: payload) {
             if let creds = WatchSync.shared.credentials(payload: payload), !creds.isEmpty {
                 try? creds.write(to: credentialsURL, atomically: true, encoding: .utf8)
             }
-            persistState(transferred: true, revoked: false)
+            persistState(transferred: true, revoked: false, acknowledged: false)
             DispatchQueue.main.async {
                 self.isTransferred = true
                 self.isRevoked = false
             }
+        }
+
+        // The photo rides along with the card and is kept whether or not the
+        // rest of the payload turns out to be usable.
+        if let avatar = payload[WatchAvatar.key] as? Data, !avatar.isEmpty {
+            WatchAvatar.Cache.save(avatar, for: avatarProviderId)
+            DispatchQueue.main.async { self.onAvatar?(avatar) }
         }
 
         // Process snapshot.
@@ -188,15 +253,27 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         }
     }
 
-    private func persistState(transferred: Bool, revoked: Bool) {
-        let state = "\(transferred ? "transferred" : "")|\(revoked ? "revoked" : "")"
-        try? state.write(to: stateURL, atomically: true, encoding: .utf8)
+    private func persistState(transferred: Bool, revoked: Bool, acknowledged: Bool) {
+        let flags = [
+            transferred ? "transferred" : "",
+            revoked ? "revoked" : "",
+            acknowledged ? "acknowledged" : "",
+        ]
+        try? flags.joined(separator: "|").write(to: stateURL, atomically: true, encoding: .utf8)
+    }
+
+    /// Remembers that the wearer has already read the removal notice, so it is
+    /// shown once rather than at every launch for as long as the state lasts.
+    func acknowledgeRevoke() {
+        isRevokeAcknowledged = true
+        persistState(transferred: isTransferred, revoked: isRevoked, acknowledged: true)
     }
 
     private func loadPersistedState() {
         guard let state = try? String(contentsOf: stateURL, encoding: .utf8) else { return }
         isTransferred = state.contains("transferred")
         isRevoked = state.contains("revoked")
+        isRevokeAcknowledged = state.contains("acknowledged")
     }
 
     private func clearCredentials() {
@@ -211,8 +288,11 @@ extension WatchConnectivityReceiver: WCSessionDelegate {
             print("[watch-sync] activation failed: \(error)")
         }
         DispatchQueue.main.async {
+            self.isSessionReady = (state == .activated)
             self.isPhoneReachable = session.isReachable
             if self.pendingRefresh { self.requestRefresh() }
+            // Every launch of the watch app is a contact worth recording.
+            self.sendCheckIn()
             self.drainHeldTasks()
         }
         handle(payload: session.receivedApplicationContext)
@@ -233,7 +313,9 @@ extension WatchConnectivityReceiver: WCSessionDelegate {
     func sessionReachabilityDidChange(_ session: WCSession) {
         DispatchQueue.main.async {
             self.isPhoneReachable = session.isReachable
-            if session.isReachable, self.pendingRefresh { self.requestRefresh() }
+            guard session.isReachable else { return }
+            if self.pendingRefresh { self.requestRefresh() }
+            if self.pendingCheckIn { self.sendCheckIn() }
         }
     }
 }

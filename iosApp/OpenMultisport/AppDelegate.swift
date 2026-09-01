@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
         let work = Task {
             if let snapshot = await PhoneConnectivity.shared.loadSnapshot(forceRefresh: true) {
-                PhoneConnectivity.shared.send(snapshot)
+                PhoneConnectivity.shared.reconcile(snapshot)
             }
             task.setTaskCompleted(success: !Task.isCancelled)
         }
