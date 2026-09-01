@@ -540,7 +540,7 @@ class OpenMultisportClient(
         val claimed = binding.installationId
 
         if (binding.isSuperseded) {
-            if (claimed != null && claimed == current) {
+            if (claimed != null && claimed.equals(current, ignoreCase = true)) {
                 adopt(current)
                 return DeviceBindingChange.ADOPTED
             }
@@ -551,7 +551,10 @@ class OpenMultisportClient(
             adopt(current)
             return DeviceBindingChange.ADOPTED
         }
-        if (claimed == current) return DeviceBindingChange.UNCHANGED
+        // Case-insensitive throughout: this app writes GUIDs uppercase and the
+        // server writes them lowercase, so exact equality would call every
+        // device superseded by itself.
+        if (claimed.equals(current, ignoreCase = true)) return DeviceBindingChange.UNCHANGED
 
         writeDeviceBinding(
             binding.copy(
