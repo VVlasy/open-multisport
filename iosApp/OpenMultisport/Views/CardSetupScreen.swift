@@ -52,7 +52,29 @@ struct CardSetupScreen: View {
             .navigationTitle("Set up card")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                // Not offered once the card is here: at that point the button
+                // would undo the thing that just succeeded.
+                if stage != .done {
+                    ToolbarItem(placement: .cancellationAction) {
+                        // Not "Cancel". Backing out of setup in generate mode
+                        // leaves an account signed in on a device that holds no
+                        // card, whose only screen is "the card is on another
+                        // device" - a dead end that reads as a fault. Saying
+                        // what it does, and doing it.
+                        Button("Cancel setup", role: .destructive) {
+                            Task { await cancelSetup() }
+                        }
+                        .tint(.red)
+                        .disabled(stage == .working)
+                    }
+                }
+
+                if stage == .photo {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Finish") { Task { await finish(submitPhoto: true) } }
+                            .disabled(photo == nil)
+                    }
+                }
             }
         }
     }
@@ -119,12 +141,11 @@ struct CardSetupScreen: View {
         PhotoCaptureSections(image: $photo, faceDetected: $faceDetected) { message = $0 }
 
         Section {
-            Button("Use this photo and finish") { Task { await finish(submitPhoto: true) } }
-                .disabled(photo == nil)
+            // Finishing *with* the photo is Finish, top right. This is the
+            // other route, and it is not the same act, so it is not the same
+            // button.
             Button("Finish without a photo") { Task { await finish(submitPhoto: false) } }
             if let message { Text(message).foregroundStyle(.red).font(.callout) }
-        } header: {
-            Text("Finish")
         } footer: {
             Text("A new photo spends one of your limited photo-change slots and puts the card back in review until it is approved. Finishing without one keeps the photo the card already has — the official app always takes a picture here, so this path is this app's own.")
         }
@@ -152,7 +173,6 @@ struct CardSetupScreen: View {
             Label(message ?? "Setup failed", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.red)
             Button("Try again") { message = nil; stage = .phone }
-            Button("Cancel", role: .cancel) { dismiss() }
         }
     }
 
@@ -229,6 +249,19 @@ struct CardSetupScreen: View {
         photoOutcome = outcome.photoStatus
         await model.load(forceRefresh: true)
         stage = .done
+    }
+
+    /// Leaves the app somewhere a person can act.
+    ///
+    /// In generate mode this device has minted an installation id the account
+    /// does not hold, so abandoning setup halfway lands on "the card is on
+    /// another device" with no way forward but to come back here. Signing out
+    /// drops the id and the session together, so the next sign-in starts clean.
+    /// The official app's Skip abandons setup too - it just has a map to fall
+    /// back to, and this app does not.
+    private func cancelSetup() async {
+        await model.signOut()
+        dismiss()
     }
 
     private func confirmMessage(_ status: String) -> String {

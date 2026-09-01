@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -293,8 +294,21 @@ fun CardSetupFlow(viewModel: CardViewModel, onDone: () -> Unit) {
             }
         }
 
+        // Not "Cancel", and not offered once the card is here - at that point
+        // it would undo the thing that just succeeded. Backing out of setup in
+        // generate mode otherwise leaves an account signed in on a device that
+        // holds no card, whose only screen is "the card is on another device":
+        // a dead end that reads as a fault. Signing out drops the minted id and
+        // the session together, so the next sign-in starts clean.
         if (step != Step.DONE) {
-            TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+            TextButton(
+                onClick = { viewModel.signOut(); onDone() },
+                enabled = step != Step.WORKING,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Cancel setup") }
         }
     }
 }

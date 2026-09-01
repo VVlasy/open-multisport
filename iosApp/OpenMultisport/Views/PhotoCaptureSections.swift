@@ -15,18 +15,40 @@ struct PhotoCaptureSections: View {
     var onError: (String) -> Void = { _ in }
 
     @State private var item: PhotosPickerItem?
+    @State private var showCamera = false
 
     var body: some View {
         Section("Choose a photo") {
+            // The camera first: the photo this asks for is the holder's face,
+            // and the usual answer to "we need your face" is to take one now.
+            if CameraPicker.isAvailable {
+                Button {
+                    showCamera = true
+                } label: {
+                    Label(
+                        image == nil ? "Take a photo" : "Take a different photo",
+                        systemImage: "camera"
+                    )
+                }
+            }
+
             PhotosPicker(selection: $item, matching: .images) {
                 Label(
-                    image == nil ? "Choose from library" : "Choose a different photo",
+                    image == nil ? "Choose from library" : "Choose from library instead",
                     systemImage: "photo.on.rectangle"
                 )
             }
             .onChange(of: item) { _, newItem in
                 Task { await load(newItem) }
             }
+        }
+        .sheet(isPresented: $showCamera) {
+            CameraPicker { captured in
+                image = captured
+                faceDetected = nil
+                Task { await check(captured) }
+            }
+            .ignoresSafeArea()
         }
 
         if let image {

@@ -50,6 +50,12 @@ targets:
         CFBundleDisplayName: Open Multisport
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Without this the app is killed the moment the camera is presented.
+        # The photo never leaves the device: SubmitPhotoChange carries no image
+        # bytes, so the file the app writes is the only copy there is.
+        NSCameraUsageDescription: >-
+          To take the photo shown on your card. It is kept on this device and
+          on your watch, and is never uploaded.
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo
