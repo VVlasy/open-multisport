@@ -192,13 +192,14 @@ class MultisportProvider(
         }
     }
 
-    override suspend fun submitPhotoChange(session: Session): PhotoChangeResult {
+    override suspend fun submitPhotoChange(session: Session, installationId: String?): PhotoChangeResult {
         requireConfigured()
-        val installationId = cardDetails(session).currentVAPhoneInstallationId
+        val target = installationId
+            ?: cardDetails(session).currentVAPhoneInstallationId
             ?: throw ProviderProtocolException("card details carried no currentVAPhoneInstallationId")
         val dto = api.postJson<SubmitPhotoChangeRequestDto, SubmitPhotoChangeResponseDto>(
             path = endpoints.submitPhotoChangePath(),
-            body = SubmitPhotoChangeRequestDto(phoneInstallationId = installationId),
+            body = SubmitPhotoChangeRequestDto(phoneInstallationId = target),
             token = session.accessToken,
         )
         return when (val raw = dto.status?.trim()) {

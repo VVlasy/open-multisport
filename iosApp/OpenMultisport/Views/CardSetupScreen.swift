@@ -1,20 +1,21 @@
+import PhotosUI
 import Shared
 import SwiftUI
 
 /// Runs MultiSport's real virtual-card setup so THIS device becomes the
-/// registered one: SMS verification → AssignVirtualAccess.
+/// registered one: SMS verification → photo (optional) → AssignVirtualAccess.
 ///
 /// ⚠️ [MUTATES THE REAL ACCOUNT] It moves the card's virtual-access registration
 /// onto this device's generated id, which stops the official app from showing
-/// its QR until it is set up there again. It also sends a real SMS. It does not
-/// touch the photo (the official app captures one here; we leave that to the
-/// Change photo screen so no verification slot is spent). This is the "generate
-/// new device id" mode.
+/// its QR until it is set up there again, and sends a real SMS. Submitting a
+/// photo additionally spends a server-side verification slot and puts the card
+/// back in review — which is why this app lets that step be skipped, though the
+/// official one does not.
 struct CardSetupScreen: View {
     @EnvironmentObject private var model: CardModel
     @Environment(\.dismiss) private var dismiss
 
-    private enum Stage { case intro, phone, code, working, done, failed }
+    private enum Stage { case intro, phone, code, photo, working, done, failed }
     @State private var stage: Stage = .intro
     @State private var phoneNumber = ""
     @State private var code = ""
@@ -22,8 +23,18 @@ struct CardSetupScreen: View {
     @State private var marketingAccepted = false
     @State private var message: String?
 
+    @State private var photo: UIImage?
+    @State private var faceDetected: Bool?
+    /// Set once setup finishes, so the last screen can say what actually
+    /// happened to the photo rather than implying it always worked.
+    @State private var photoOutcome: String?
+
     /// The fresh install GUID this device claims the card onto.
     private var installationId: String { CoreEnvironment.deviceId }
+
+    /// The demo backend runs the same steps, so the flow is unchanged — only
+    /// the warnings, which would be false, and the code, which is fixed.
+    private var isDemo: Bool { CoreEnvironment.provider == .demo }
 
     var body: some View {
         NavigationStack {
@@ -32,6 +43,7 @@ struct CardSetupScreen: View {
                 case .intro: introSection
                 case .phone: phoneSection
                 case .code: codeSection
+                case .photo: photoSections
                 case .working: Section { HStack { Spacer(); ProgressView("Working…"); Spacer() } }
                 case .done: doneSection
                 case .failed: failedSection
@@ -54,15 +66,11 @@ struct CardSetupScreen: View {
             if isDemo {
                 Text("The demo backend stands in for MultiSport here: no SMS is sent, any phone number is accepted, and the code is \(DemoBackend.shared.SMS_CODE).")
             } else {
-                Text("This moves your MultiSport virtual card onto THIS device. Your official MultiSport app will stop showing its QR until you set it up there again. You'll get a real SMS with a code. Your photo is not touched — set it under Change photo if you need to.")
+                Text("This moves your MultiSport virtual card onto THIS device. Your official MultiSport app will stop showing its QR until you set it up there again. You'll get a real SMS with a code. The photo step is optional.")
                     .foregroundStyle(.orange)
             }
         }
     }
-
-    /// The demo backend runs the same three steps, so the flow is unchanged -
-    /// only the warnings, which would be false, and the code, which is fixed.
-    private var isDemo: Bool { CoreEnvironment.provider == .demo }
 
     @ViewBuilder
     private var phoneSection: some View {
@@ -92,16 +100,49 @@ struct CardSetupScreen: View {
             if isDemo { Text("The demo code is \(DemoBackend.shared.SMS_CODE).") }
         }
         Section {
-            Button("Confirm & activate") { Task { await confirm() } }
+            Button("Confirm code") { Task { await confirm() } }
                 .disabled(code.isEmpty)
             if let message { Text(message).foregroundStyle(.red).font(.callout) }
         }
     }
 
+    /// The photo step.
+    ///
+    /// Two ways out, and they are not the same thing. Submitting a photo is the
+    /// official app's route exactly: `SubmitPhotoChange` then, only if that was
+    /// accepted, `AssignVirtualAccess`. Finishing without one is ours - the app
+    /// always takes a picture here and has no photo-free route to the card move
+    /// at all - and it exists so moving a card between your own phones need not
+    /// spend a verification slot or put the card back in review.
+    @ViewBuilder
+    private var photoSections: some View {
+        PhotoCaptureSections(image: $photo, faceDetected: $faceDetected) { message = $0 }
+
+        Section {
+            Button("Use this photo and finish") { Task { await finish(submitPhoto: true) } }
+                .disabled(photo == nil)
+            Button("Finish without a photo") { Task { await finish(submitPhoto: false) } }
+            if let message { Text(message).foregroundStyle(.red).font(.callout) }
+        } header: {
+            Text("Finish")
+        } footer: {
+            Text("A new photo spends one of your limited photo-change slots and puts the card back in review until it is approved. Finishing without one keeps the photo the card already has — the official app always takes a picture here, so this path is this app's own.")
+        }
+    }
+
+    @ViewBuilder
     private var doneSection: some View {
         Section {
             Label("Card activated on this device", systemImage: "checkmark.seal.fill")
                 .foregroundStyle(.green)
+
+            // A photo that failed never gets here: it stops the card moving, so
+            // the run goes back to the photo step instead of finishing.
+            if photoOutcome != nil {
+                Label("Photo submitted — the card is in review", systemImage: "clock.badge.checkmark")
+                    .foregroundStyle(.orange)
+            }
+
             Button("Done") { dismiss() }
         }
     }
@@ -133,6 +174,8 @@ struct CardSetupScreen: View {
         }
     }
 
+    /// Registers this device against the account. Nothing has moved yet — the
+    /// card is claimed in `finish()`, once the photo step has had its say.
     private func confirm() async {
         message = nil
         guard let codeInt = Int32(code) else { message = "The code must be digits."; return }
@@ -147,21 +190,45 @@ struct CardSetupScreen: View {
             stage = .code
             return
         }
-        // Device registered; now claim the card's virtual access for it.
-        let assigned = (try? await model.client.setupAssignVirtualAccess(installationId: installationId)) ?? "UNKNOWN"
-        switch assigned {
-        case "OK":
-            // Forget any prior binding so the next snapshot adopts our new id.
-            model.client.clearDeviceBinding()
-            await model.load(forceRefresh: true)
-            stage = .done
-        case "INSTALLATION_NOT_ACTIVE":
-            message = "The device registration didn't take. Try the whole flow again."
+        stage = .photo
+    }
+
+    /// The photo record then the call that moves the card, in that order and in
+    /// the core, so the Android flow cannot drift from this one.
+    private func finish(submitPhoto: Bool) async {
+        message = nil
+        stage = .working
+        guard let outcome = try? await model.client.finishCardSetup(
+            installationId: installationId,
+            submitPhoto: submitPhoto
+        ) else {
+            message = "Couldn't finish setup."
             stage = .failed
-        default:
-            message = "Couldn't move the card to this device (\(assigned))."
-            stage = .failed
+            return
         }
+
+        guard outcome.isSuccess else {
+            if outcome.blockedByPhoto {
+                // The card has not moved and nothing is broken - the photo is
+                // the only thing in the way, so stay on the step that fixes it.
+                message = "The photo wasn't accepted (\(outcome.photoStatus ?? "UNKNOWN")), so the card was left where it is. Try another photo, or finish without one."
+                stage = .photo
+                return
+            }
+            message = outcome.assignStatus == "INSTALLATION_NOT_ACTIVE"
+                ? "The device registration didn't take. Try the whole flow again."
+                : "Couldn't move the card to this device (\(outcome.assignStatus))."
+            stage = .failed
+            return
+        }
+
+        // The card is ours; keep the face that was submitted with it.
+        if submitPhoto, outcome.photoStatus == "OK", let photo {
+            AvatarStore.save(photo, for: model.client.providerId, account: model.accountId)
+        }
+        photoOutcome = outcome.photoStatus
+        await model.load(forceRefresh: true)
+        stage = .done
     }
 
     private func confirmMessage(_ status: String) -> String {

@@ -46,6 +46,37 @@ enum class SmsConfirmResult {
     PHONE_ON_OTHER_ACCOUNT, DEVICE_LIMIT_EXCEEDED, TEMPORARY_PROBLEM, UNKNOWN
 }
 
+/**
+ * What the tail of card setup did - see `OpenMultisportClient.finishCardSetup`.
+ *
+ * The photo and the card move are reported separately because they can differ:
+ * the card moving is what setup is for, and a photo that did not take is a
+ * thing to retry from the Change photo screen, not a reason to have no card.
+ */
+data class CardSetupOutcome(
+    /** [AssignAccessResult] name, or [NOT_ATTEMPTED] when the photo blocked it. */
+    val assignStatus: String,
+    /** [PhotoChangeResult] name, or null when no photo was submitted. */
+    val photoStatus: String?,
+    /** True when the card now belongs to this device. */
+    val isSuccess: Boolean,
+) {
+    /** True when a photo was submitted and the server did not take it. */
+    val photoFailed: Boolean get() = photoStatus != null && photoStatus != "OK"
+
+    /** True when the card was never even asked to move, because the photo failed. */
+    val blockedByPhoto: Boolean get() = assignStatus == NOT_ATTEMPTED
+
+    companion object {
+        /**
+         * The card move was not tried. The official app never reaches
+         * `AssignVirtualAccess` except after a successful `SubmitPhotoChange`,
+         * so neither do we when a photo is part of the run.
+         */
+        const val NOT_ATTEMPTED = "NOT_ATTEMPTED"
+    }
+}
+
 /** `AssignVirtualAccess` outcome (maps AssignVirtualAccessStatus). */
 enum class AssignAccessResult { OK, INVALID_PARAMETERS, INSTALLATION_NOT_ACTIVE, TEMPORARY_PROBLEM, UNKNOWN }
 

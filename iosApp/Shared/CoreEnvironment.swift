@@ -1,5 +1,10 @@
 import Foundation
 import Shared
+#if os(watchOS)
+import WatchKit
+#else
+import UIKit
+#endif
 
 /// Chooses the provider and builds the client both apps use.
 ///
@@ -106,8 +111,46 @@ enum CoreEnvironment {
             provider: sportsProvider,
             secureStore: KeychainSecureStore(),
             clock: SystemClock.shared,
-            localInstallationId: localId
+            localInstallationId: localId,
+            deviceInfo: deviceInfo
         )
+    }
+
+    /// What the SMS registration calls tell the server about this device.
+    ///
+    /// The official app sends the real make, model and OS, and the account's
+    /// device list is what a member reads to recognise their own phones — so
+    /// sending a placeholder would put a stranger in that list.
+    static var deviceInfo: DeviceInfo {
+        #if os(watchOS)
+        let device = WKInterfaceDevice.current()
+        return DeviceInfo(
+            phoneName: device.name,
+            osVersionNumber: device.systemVersion,
+            phoneBrand: "Apple",
+            phoneModel: hardwareIdentifier
+        )
+        #else
+        let device = UIDevice.current
+        return DeviceInfo(
+            phoneName: device.name,
+            osVersionNumber: device.systemVersion,
+            phoneBrand: "Apple",
+            phoneModel: hardwareIdentifier
+        )
+        #endif
+    }
+
+    /// e.g. "iPhone15,3". `UIDevice.model` only ever says "iPhone".
+    private static var hardwareIdentifier: String {
+        var info = utsname()
+        uname(&info)
+        let identifier = withUnsafePointer(to: &info.machine) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: info.machine)) {
+                String(validatingUTF8: $0)
+            }
+        }
+        return identifier ?? "Apple"
     }
 
     /// How login picks this device's id. "generate" (default) mints a fresh id

@@ -1,6 +1,9 @@
 package app.openmultisport.core.provider.demo
 
+import app.openmultisport.core.OpenMultisportClient
+import app.openmultisport.core.FixedClock
 import app.openmultisport.core.model.AssignAccessResult
+import app.openmultisport.core.model.CardSetupOutcome
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.SmsCodeResult
@@ -12,6 +15,8 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import app.openmultisport.core.store.InMemorySecureStore
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -129,6 +134,82 @@ class DemoBackendTest {
 
         DemoBackend.rejectPhoto()
         assertEquals(PhotoVerificationStatus.REJECTED, provider.loadPhotoVerificationStatus(session))
+    }
+
+    // ── The photo step of setup ───────────────────────────────────────
+
+    @Test
+    fun finishingSetupWithAPhotoSubmitsItThenMovesTheCard() = runTest {
+        val client = generateModeClient()
+        client.signIn("demo@example.test", "x")
+        DemoBackend.moveCardToAnotherDevice()
+        registerThisDevice(client)
+
+        val outcome = client.finishCardSetup(thisDevice, submitPhoto = true)
+
+        assertTrue(outcome.isSuccess)
+        assertEquals("OK", outcome.photoStatus)
+        assertEquals(thisDevice, DemoBackend.virtualAccessInstallationId)
+        // A submitted photo goes back into review, as the real one does.
+        assertEquals(PhotoVerificationStatus.UNVERIFIED, DemoBackend.photoStatus)
+    }
+
+    @Test
+    fun finishingSetupWithoutAPhotoMovesTheCardAndLeavesThePhotoAlone() = runTest {
+        val client = generateModeClient()
+        client.signIn("demo@example.test", "x")
+        DemoBackend.moveCardToAnotherDevice()
+        registerThisDevice(client)
+
+        val outcome = client.finishCardSetup(thisDevice, submitPhoto = false)
+
+        assertTrue(outcome.isSuccess)
+        assertNull(outcome.photoStatus)
+        assertEquals(thisDevice, DemoBackend.virtualAccessInstallationId)
+        assertEquals(PhotoVerificationStatus.VERIFIED, DemoBackend.photoStatus)
+    }
+
+    @Test
+    fun aPhotoTheServerRefusesStopsTheCardMoving() = runTest {
+        // The official app reaches AssignVirtualAccess only after a successful
+        // SubmitPhotoChange, so a refused photo must leave the card where it is.
+        val client = generateModeClient()
+        client.signIn("demo@example.test", "x")
+        DemoBackend.moveCardToAnotherDevice()
+        registerThisDevice(client)
+        DemoBackend.refusePhotoChange = true
+
+        val outcome = client.finishCardSetup(thisDevice, submitPhoto = true)
+
+        assertFalse(outcome.isSuccess)
+        assertTrue(outcome.blockedByPhoto)
+        assertEquals(CardSetupOutcome.NOT_ATTEMPTED, outcome.assignStatus)
+        assertEquals("LIMIT_EXCEEDED", outcome.photoStatus)
+        assertEquals(DemoBackend.OTHER_DEVICE_ID, DemoBackend.virtualAccessInstallationId)
+    }
+
+    @Test
+    fun aRefusedPhotoStillLeavesTheCardClaimableWithoutOne() = runTest {
+        val client = generateModeClient()
+        client.signIn("demo@example.test", "x")
+        DemoBackend.moveCardToAnotherDevice()
+        registerThisDevice(client)
+        DemoBackend.refusePhotoChange = true
+        assertFalse(client.finishCardSetup(thisDevice, submitPhoto = true).isSuccess)
+
+        val retry = client.finishCardSetup(thisDevice, submitPhoto = false)
+
+        assertTrue(retry.isSuccess)
+        assertEquals(thisDevice, DemoBackend.virtualAccessInstallationId)
+    }
+
+    private fun generateModeClient() =
+        OpenMultisportClient(provider(), InMemorySecureStore(), FixedClock(1), thisDevice)
+
+    /** Walks the SMS half of setup so the card is claimable by this device. */
+    private suspend fun registerThisDevice(client: OpenMultisportClient) {
+        client.setupRequestSms("+420123456789", true, false)
+        client.setupConfirmSms("+420123456789", DemoBackend.SMS_CODE, thisDevice)
     }
 
     @Test

@@ -3,6 +3,7 @@ package app.openmultisport.core
 import app.openmultisport.core.code.CheckInCodeEngine
 import app.openmultisport.core.model.ActionResult
 import app.openmultisport.core.model.CardLocation
+import app.openmultisport.core.model.CardSetupOutcome
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CardTransferState
 import app.openmultisport.core.model.CheckInCredential
@@ -55,6 +56,12 @@ class OpenMultisportClient(
      * ("copy" mode) the client impersonates whatever device is registered.
      */
     private val localInstallationId: String? = null,
+    /**
+     * What the SMS registration calls tell the server about this phone. Each
+     * platform supplies its own; the default is only a placeholder, and an
+     * Android build that used it would announce itself as an iPhone.
+     */
+    private val deviceInfo: DeviceInfo = DeviceInfo(),
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val mutex = Mutex()
@@ -211,9 +218,14 @@ class OpenMultisportClient(
         Outcome.Success(provider.checkPhotoChangeLimit(session))
     }
 
-    suspend fun submitPhotoChange(): Outcome<PhotoChangeResult> = guard {
+    /**
+     * @param installationId the install the photo belongs to. Defaults to this
+     * device's own id when it has one, which is what the official app sends;
+     * in copy mode there is none and the provider falls back to the server's.
+     */
+    suspend fun submitPhotoChange(installationId: String? = localInstallationId): Outcome<PhotoChangeResult> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
-        Outcome.Success(provider.submitPhotoChange(session))
+        Outcome.Success(provider.submitPhotoChange(session, installationId))
     }
 
     suspend fun fetchPhotoChangeLimit(): String {
@@ -265,7 +277,7 @@ class OpenMultisportClient(
     suspend fun setupRequestSms(phoneNumber: String, privacyAccepted: Boolean, marketingAccepted: Boolean): String {
         val outcome = guard {
             val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
-            Outcome.Success(provider.requestSmsCode(session, phoneNumber, privacyAccepted, marketingAccepted, DeviceInfo()))
+            Outcome.Success(provider.requestSmsCode(session, phoneNumber, privacyAccepted, marketingAccepted, deviceInfo))
         }
         return when (outcome) {
             is Outcome.Success -> outcome.value.name
@@ -276,12 +288,59 @@ class OpenMultisportClient(
     suspend fun setupConfirmSms(phoneNumber: String, code: Int, installationId: String): String {
         val outcome = guard {
             val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
-            Outcome.Success(provider.confirmSmsCode(session, phoneNumber, code, installationId, DeviceInfo()))
+            Outcome.Success(provider.confirmSmsCode(session, phoneNumber, code, installationId, deviceInfo))
         }
         return when (outcome) {
             is Outcome.Success -> outcome.value.name
             is Outcome.Failure -> "UNKNOWN"
         }
+    }
+
+    /**
+     * The tail of card setup: the photo record, then the call that moves the
+     * card. That order, because that is the order the official app uses.
+     *
+     * With [submitPhoto] the run is the app's exactly - and, like the app's, a
+     * photo the server will not take stops the card moving. `AssignVirtualAccess`
+     * has a single call site in the official assembly and it sits after the
+     * early return on a failed `SubmitPhotoChange`, so a photo failure there
+     * means no card move; reporting that is honest, and the caller can retry or
+     * finish without a photo instead.
+     *
+     * Without [submitPhoto] the card moves on its own. That is ours, not the
+     * app's - the app has no photo-free route to `AssignVirtualAccess` at all,
+     * because it always captures a picture during setup. It exists so moving a
+     * card between your own phones need not spend a verification slot.
+     *
+     * On success it forgets the old device binding, so the next snapshot adopts
+     * this device, and flags a submitted photo as awaiting verification without
+     * waiting for a refresh.
+     */
+    suspend fun finishCardSetup(installationId: String, submitPhoto: Boolean): CardSetupOutcome {
+        var photoStatus: String? = null
+        if (submitPhoto) {
+            photoStatus = when (val outcome = submitPhotoChange(installationId)) {
+                is Outcome.Success -> outcome.value.name
+                is Outcome.Failure -> "UNKNOWN"
+            }
+            if (photoStatus != PhotoChangeResult.OK.name) {
+                return CardSetupOutcome(
+                    assignStatus = CardSetupOutcome.NOT_ATTEMPTED,
+                    photoStatus = photoStatus,
+                    isSuccess = false,
+                )
+            }
+        }
+
+        val assignStatus = setupAssignVirtualAccess(installationId)
+        val success = assignStatus == AssignAccessResult.OK.name
+        if (success) {
+            clearDeviceBinding()
+            if (photoStatus == PhotoChangeResult.OK.name) {
+                cachedSnapshot()?.let { markPhotoPending(it) }
+            }
+        }
+        return CardSetupOutcome(assignStatus, photoStatus, success)
     }
 
     suspend fun setupAssignVirtualAccess(installationId: String): String {

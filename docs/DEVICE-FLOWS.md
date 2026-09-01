@@ -191,27 +191,74 @@ the plan is the older document and this section is the truth.
 
 | Plan item | State | Notes |
 |---|---|---|
-| 1. Block QR **and** avatar when not matching | **Done (iOS)** | `CardScreen` gates the code, `PhotoVerificationBanner`, `CardSummary` (avatar) and `UsageRow` on one predicate. **Android still does not reconcile** — unchanged, still open. |
+| 1. Block QR **and** avatar when not matching | **Done (both)** | iOS `CardScreen` gates the code, `PhotoVerificationBanner`, `CardSummary` (avatar) and `UsageRow` on one predicate. Android `CardViewModel.apply()` reconciles before publishing state and exposes `SetupState`; its `CardScreen` swaps the code and card details for `SetupPanel`. |
 | 2. Logout nulls device id + avatar | **Done** | `CardModel.signOut()` calls `CoreEnvironment.clearDeviceId()`, `AvatarStore.delete`, `WatchAvatar.Cache.delete`. |
-| 3. Two login modes | **Done, default flipped** | The picker defaults to **generate**, not copy — a deliberate change from the plan: the point is to behave like the real app, one device at a time. Copy stays available behind the developer toggle. |
+| 3. Two login modes | **Done, default flipped, both platforms** | The picker defaults to **generate**, not copy — a deliberate change from the plan: the point is to behave like the real app, one device at a time. iOS has it in developer settings, Android in its new Settings screen. |
 | 4. Skip / null tolerance | **Done** | `CheckInCredential.None`; `loadCredential` returns it instead of throwing; the card screen prompts for setup; `doSubmit` refuses without a chosen photo or without a card on this device. |
 | 5. Photo pending + account keying | **Done, differently** | Optimistic `UNVERIFIED` lives in the core (`OpenMultisportClient.markPhotoPending`, so it is cached and survives a relaunch offline). The avatar file is still keyed on the provider but **stamped** with the account id, and a load for a different account wipes it — same guard as `GetUserPhoto`, less churn than re-keying the watch wire format. |
 
+### Correction to Part 1c — the photo is not optional in the official app
+
+An earlier revision of this document claimed `AssignVirtualAccess` was gated on
+`OnboardingState` rather than on the photo call, and that the card therefore
+moved without `SubmitPhotoChange`. **That was wrong.** A second decompile of
+`Bsi.App.Mobile.dll` (2026072703) settles it:
+
+```
+PhotoPreviewViewModel.SubmitPhotoChangeAsync():
+    Guid installationId = await AppInstallationInfo.GetInstallationId();
+    if (!IsResponseOkAndHandleErrors(await ApiClient.Instance.SubmitPhotoChange(
+            new SubmitPhotoChangeRequest { PhoneInstallationId = installationId }))) { return; }   // ← early return
+    bool wasFinalPhotoPreviouslySetUp = await UserPhotoStorage.PhotoIsSetUp();
+    if (!(await UserPhotoStorage.MakeTempUserPhotoFinalAndMarkAsUnverified())) { return; }
+    if (OnboardingState != null) {                                   // ← the gate, but it is INSIDE, after the return
+        var r = await ApiClient.Instance.AssignVirtualAccess(new AssignVirtualAccessRequest { PhoneInstallationId = installationId });
+        if (r.Status == AssignVirtualAccessStatus.InstallationNotActive) { VirtualCardConfiguredOnDifferentInstallation = true; return; }
+        ...
+    }
+```
+
+`Card/AssignVirtualAccess` has **exactly one call site in the whole assembly**,
+and it sits after that early return. So in the official app a successful
+`Register/SubmitPhotoChange` is a hard prerequisite for the card moving.
+
+Two further corrections to Part 1c and 1d while we are here:
+
+- `OnboardingStatusV1.CurrentPageCompleted()` has **no `case "ChoosePhoto"`** —
+  calling `GoToNextPage()` there throws. Leaving ChoosePhoto is done by two
+  explicit transitions chosen by photo *source*: camera goes straight to
+  `PhotoPreview`, gallery goes via `AdjustPhoto`
+  (`ChoosePhotoViewModel.GrabMediaFile`). The linear order in Part 1c is the
+  gallery branch only.
+- The **Skip button on ChoosePhoto and PhotoPreview is not "do the photo
+  later"** — it is the abandon-setup button:
+  `private async Task Skip() { await RunIfNotBusyAsync(OnboardingState.ShowCancelModal); }`,
+  and confirming that modal calls `OnboardingState.Abort()` (sets `Aborted`,
+  logs `VCswitch_abandon`, goes to BrowseMap) with **no API call at all**. The
+  same pattern is on NewPhone and SmsAuthentication; `AdjustPhoto` has no Skip.
+  `Register/SubmitPhotoChange` is never sent with no image chosen — the Confirm
+  button's `IsVisible` is bound to `IsValid`, so it is not rendered until a
+  face-validated photo is loaded.
+- There is **no "skipped" photo status**. `UserPhotoVerificationStatus` has four
+  values (Unverified, Verified, Rejected, Reverification); abandoning setup
+  writes none of them and discards the temp photo.
+
 ### Deliberate deviations
 
-- **Setup does not call `SubmitPhotoChange`.** The official app captures a photo
-  mid-setup (Part 1c), but `AssignVirtualAccess` is gated on `OnboardingState`,
-  not on the photo call, so the card moves without it. Skipping it spends no
-  verification slot; the photo is changed from the Change photo screen instead.
+- **The photo step can be skipped, and the app's cannot.** `finishCardSetup`
+  takes `submitPhoto`. With it, the run is the app's exactly, gate included: a
+  photo the server refuses returns `blockedByPhoto` and the card does **not**
+  move. Without it, `AssignVirtualAccess` is called on its own — a route the
+  official app has no path to, added so moving a card between your own phones
+  need not spend a verification slot or put the card back in review. The setup
+  screens say which is which.
 - **`checkMatchingDevice()` still sends the remote id.** The plan suggests
   switching it to the local id once the clone owns an installation. It is
   diagnostic only — the gate is `reconcileDeviceBinding` — so it was left alone
   rather than changed without a capture to check it against.
-- **Android stays in copy mode.** It has a device id now
-  (`CoreEnvironment.deviceId(context)`) but is not given `localInstallationId`,
-  because it has no card-setup screen: a phone that can be locked out of its
-  card with no way to claim it back is worse than one that reads the registered
-  device. Both the Android reconcile wiring and its setup screen are open.
+- **No face check on Android.** iOS runs `VNDetectFaceLandmarksRequest` over the
+  chosen photo and warns when it finds none. Android has no equivalent without
+  adding ML Kit, so its photo step previews without that advisory.
 
 ### How to exercise this without a real account
 
@@ -222,6 +269,7 @@ Developer settings → **Demo backend**:
 - **Register card on another device** — the superseded state, phone and watch.
 - **Remove card from all devices** — the never-set-up state (`None` credential).
 - **Approve / review / reject photo** — the three `PhotoVerificationBanner` states.
+- **Refuse the next photo change** — the mid-setup failure that stops a card moving.
 - **Reset demo account** — back to a fresh account.
 
 Card setup against the demo takes any phone number and the fixed code the

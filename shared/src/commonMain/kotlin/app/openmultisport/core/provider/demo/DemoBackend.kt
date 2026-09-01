@@ -49,6 +49,15 @@ object DemoBackend {
     /** True once [requestSms] has been called and the code is still unused. */
     private var smsOutstanding = false
 
+    /**
+     * Makes the next photo change come back refused.
+     *
+     * Worth having because a refused photo is not a cosmetic failure: the
+     * official app reaches `AssignVirtualAccess` only after `SubmitPhotoChange`
+     * succeeds, so this is what stops a card moving mid-setup.
+     */
+    var refusePhotoChange: Boolean = false
+
     /** So the first run of the demo shows a working card rather than a prompt. */
     private var seeded = false
 
@@ -106,6 +115,7 @@ object DemoBackend {
         registeredInstallations.clear()
         photoStatus = PhotoVerificationStatus.VERIFIED
         smsOutstanding = false
+        refusePhotoChange = false
     }
 
     /** One line for the developer screen, so the state is never a guess. */
@@ -145,6 +155,7 @@ object DemoBackend {
      * Use [approvePhoto] to play the reviewer.
      */
     fun submitPhotoChange(): PhotoChangeResult {
+        if (refusePhotoChange) return PhotoChangeResult.LIMIT_EXCEEDED
         photoStatus = PhotoVerificationStatus.UNVERIFIED
         return PhotoChangeResult.OK
     }

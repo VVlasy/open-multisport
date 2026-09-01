@@ -22,4 +22,9 @@ class SnapshotStore(context: Context) {
     fun write(json: String) {
         runCatching { file.writeText(json) }
     }
+
+    /** Forgets the card. The screen falls back to "send it from your phone". */
+    fun clear() {
+        runCatching { file.delete() }
+    }
 }

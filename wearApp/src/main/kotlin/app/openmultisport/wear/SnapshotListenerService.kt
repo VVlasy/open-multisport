@@ -1,5 +1,6 @@
 package app.openmultisport.wear
 
+import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.sync.WatchSync
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
@@ -19,6 +20,13 @@ class SnapshotListenerService : WearableListenerService() {
             val version = map.getInt(WatchSync.VERSION_KEY, WatchSync.PROTOCOL_VERSION)
             // A newer phone build: keep what we have rather than half-read it.
             if (version > WatchSync.PROTOCOL_VERSION) return@forEach
+
+            // A revoke carries no snapshot: the card has moved off this pair,
+            // so drop what is on disk rather than keep showing a dead code.
+            if (map.getString(WatchSync.REVOKE_KEY) == CardLocation.REVOKED.name) {
+                store.clear()
+                return@forEach
+            }
 
             map.getString(WatchSync.SNAPSHOT_KEY)?.let(store::write)
         }

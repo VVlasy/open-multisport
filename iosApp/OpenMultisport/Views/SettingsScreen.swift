@@ -100,14 +100,20 @@ struct SettingsScreen: View {
                     LabeledContent("Device matching") {
                         Text(deviceMatching ?? "…")
                     }
-                    LabeledContent("Installation ID") {
-                        Text(currentInstallation ?? "…")
+                    LabeledContent("This install") {
+                        Text(CoreEnvironment.deviceId)
                             .font(.system(.caption2, design: .monospaced))
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: countDeveloperTap)
+                    LabeledContent("Card registered to") {
+                        Text(currentInstallation ?? "…")
+                            .font(.system(.caption2, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                     LabeledContent("SMS via email") {
                         Text(smsViaEmail ?? "…")
                     }
@@ -370,6 +376,17 @@ struct SettingsScreen: View {
                     Label("Reject photo", systemImage: "xmark.seal")
                 }
 
+                Button {
+                    runDemo { DemoBackend.shared.refusePhotoChange = !DemoBackend.shared.refusePhotoChange }
+                } label: {
+                    Label(
+                        DemoBackend.shared.refusePhotoChange
+                            ? "Accept photo changes again"
+                            : "Refuse the next photo change",
+                        systemImage: "nosign"
+                    )
+                }
+
                 Button(role: .destructive) {
                     runDemo { DemoBackend.shared.reset() }
                 } label: {
@@ -505,22 +522,23 @@ struct SettingsScreen: View {
         }
     }
 
-    /// The installation id this device already knows without asking anyone: the
-    /// binding it recorded, or failing that the one inside the card it is
-    /// holding. Both survive a restart and neither needs a network.
-    private var localInstallationId: String? {
-        if let bound = model.client.readDeviceBinding().installationId { return bound }
-        if let snapshot = model.snapshot {
-            return model.client.credentialDeviceId(credential: snapshot.credential)
+    /// Which install the card is registered to, as far as this device knows
+    /// without asking anyone: the id inside the card it last loaded, or failing
+    /// that the binding it recorded. Both survive a restart, neither needs a
+    /// network - and in generate mode this is the id to compare against
+    /// `CoreEnvironment.deviceId`, not the same thing as it.
+    private var registeredInstallationId: String? {
+        if let snapshot = model.snapshot,
+           let fromCard = model.client.credentialDeviceId(credential: snapshot.credential) {
+            return fromCard
         }
-        return nil
+        return model.client.readDeviceBinding().installationId
     }
 
     private func loadDeviceInfo() async {
-        // Always the device's own answer. This row identifies *this install*,
-        // and the device is the authority on its own identity - asking the
-        // server only added a timeout and a caption explaining the fallback.
-        currentInstallation = localInstallationId ?? "Unavailable"
+        // From what the device already holds. Asking the server for this only
+        // added a timeout and a caption explaining the fallback.
+        currentInstallation = registeredInstallationId ?? "Not registered anywhere"
 
         guard model.isSignedIn else {
             deviceMatching = "Sign in required"

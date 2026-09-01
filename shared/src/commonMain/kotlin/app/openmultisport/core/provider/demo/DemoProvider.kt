@@ -164,7 +164,8 @@ class DemoProvider(
 
     override suspend fun checkPhotoChangeLimit(session: Session) = PhotoChangeLimitStatus.OK
 
-    override suspend fun submitPhotoChange(session: Session) = DemoBackend.submitPhotoChange()
+    override suspend fun submitPhotoChange(session: Session, installationId: String?) =
+        DemoBackend.submitPhotoChange()
 
     // ── M7: Device registration (read-only) ─────────────────────────
 

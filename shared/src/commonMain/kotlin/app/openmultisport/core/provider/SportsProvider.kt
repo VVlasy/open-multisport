@@ -85,7 +85,19 @@ interface SportsProvider {
 
     // ── Photo change ─────────────────────────────────────────────────
     suspend fun checkPhotoChangeLimit(session: Session): PhotoChangeLimitStatus = PhotoChangeLimitStatus.UNKNOWN
-    suspend fun submitPhotoChange(session: Session): PhotoChangeResult = PhotoChangeResult.UNKNOWN
+
+    /**
+     * Records a photo change against an installation.
+     *
+     * [installationId] is the install the photo belongs to. During card setup
+     * that is the id being registered, which the server does not point at yet -
+     * so it has to be passed in. Null means "whichever install the server has",
+     * which is right everywhere else.
+     */
+    suspend fun submitPhotoChange(
+        session: Session,
+        installationId: String? = null,
+    ): PhotoChangeResult = PhotoChangeResult.UNKNOWN
 
     // ── Device registration (read-only) ───────────────────────────────
     suspend fun checkMatchingDevice(session: Session): DeviceRegistrationInfo? = null

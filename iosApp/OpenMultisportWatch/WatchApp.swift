@@ -389,7 +389,8 @@ final class WatchCardModel: ObservableObject {
             // The watch never mints an install id of its own: it renders the
             // credential the phone hands it, and the phone has already decided
             // whether that credential is this pair's to show.
-            localInstallationId: nil
+            localInstallationId: nil,
+            deviceInfo: CoreEnvironment.deviceInfo
         )
     }
 

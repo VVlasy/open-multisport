@@ -1,12 +1,9 @@
-import PhotosUI
 import Shared
 import SwiftUI
-import Vision
 
 struct PhotoChangeScreen: View {
     @EnvironmentObject private var model: CardModel
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedItem: PhotosPickerItem?
     @State private var selectedImage: UIImage?
     @State private var isCheckingLimit = true
     @State private var limitStatus: String = "UNKNOWN"
@@ -29,37 +26,21 @@ struct PhotoChangeScreen: View {
                 }
 
                 if limitStatus == "OK" {
-                    Section("Choose a photo") {
-                        PhotosPicker(selection: $selectedItem, matching: .images) {
-                            Label("Choose from library", systemImage: "photo.on.rectangle")
-                        }
-                        .onChange(of: selectedItem) { _, newItem in
-                            Task { await loadImage(from: newItem) }
-                        }
+                    PhotoCaptureSections(image: $selectedImage, faceDetected: $faceDetected) {
+                        errorMessage = $0
                     }
 
-                    if let selectedImage {
-                        Section("Preview") {
-                            VStack(spacing: 12) {
-                                Image(uiImage: selectedImage)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                                    .frame(maxHeight: 300)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                                faceValidationLabel
-
-                                Button(role: .destructive) {
-                                    showConfirmation = true
-                                } label: {
-                                    Label("Submit photo change", systemImage: "arrow.up.circle")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(.orange)
-                                .disabled(isSubmitting || faceDetected == false)
+                    if selectedImage != nil {
+                        Section {
+                            Button(role: .destructive) {
+                                showConfirmation = true
+                            } label: {
+                                Label("Submit photo change", systemImage: "arrow.up.circle")
+                                    .frame(maxWidth: .infinity)
                             }
-                            .padding(.vertical, 8)
+                            .buttonStyle(.borderedProminent)
+                            .tint(.orange)
+                            .disabled(isSubmitting || faceDetected == false)
                         }
                     }
                 }
@@ -126,26 +107,6 @@ struct PhotoChangeScreen: View {
     }
 
     @ViewBuilder
-    private var faceValidationLabel: some View {
-        if let faceDetected {
-            if faceDetected {
-                Label("Face detected", systemImage: "face.smiling")
-                    .font(.footnote)
-                    .foregroundStyle(.green)
-            } else {
-                Label("No face detected \u{2014} photo may be rejected", systemImage: "face.dashed")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-            }
-        } else {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("Checking for face\u{2026}").font(.footnote).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder
     private func resultView(_ result: String) -> some View {
         switch result {
         case "OK":
@@ -170,36 +131,6 @@ struct PhotoChangeScreen: View {
         isCheckingLimit = true
         limitStatus = (try? await model.client.fetchPhotoChangeLimit()) ?? "UNKNOWN"
         isCheckingLimit = false
-    }
-
-    private func loadImage(from item: PhotosPickerItem?) async {
-        guard let item else { return }
-        selectedImage = nil
-        faceDetected = nil
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let uiImage = UIImage(data: data) else {
-            errorMessage = "Could not load the selected image."
-            return
-        }
-        selectedImage = uiImage
-        errorMessage = nil
-        await validateFace(in: uiImage)
-    }
-
-    private func validateFace(in image: UIImage) async {
-        guard let cgImage = image.cgImage else {
-            faceDetected = false
-            return
-        }
-        let request = VNDetectFaceLandmarksRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-        do {
-            try handler.perform([request])
-            let faces = request.results ?? []
-            faceDetected = !faces.isEmpty
-        } catch {
-            faceDetected = false
-        }
     }
 
     private func doSubmit() async {
@@ -230,56 +161,5 @@ struct PhotoChangeScreen: View {
             model.markPhotoPendingVerification()
             await model.load(forceRefresh: true)
         }
-    }
-}
-
-/// The face shown on the card. Local-only: `SubmitPhotoChange` carries no image
-/// bytes, so this file is the only copy there is.
-///
-/// The file is keyed on the provider but *stamped* with the account it belongs
-/// to, and a load for a different account wipes it rather than handing one
-/// member another member's face - the same guard the official app applies in
-/// `GetUserPhoto`.
-enum AvatarStore {
-    private static func url(for providerId: String) -> URL? {
-        FileManager.default
-            .urls(for: .documentDirectory, in: .userDomainMask)
-            .first?
-            .appendingPathComponent("avatar_\(providerId).jpg")
-    }
-
-    private static func ownerURL(for providerId: String) -> URL? {
-        url(for: providerId)?.deletingPathExtension().appendingPathExtension("owner")
-    }
-
-    static func save(_ image: UIImage, for providerId: String, account: String? = nil) {
-        guard let url = url(for: providerId),
-              let data = image.jpegData(compressionQuality: 0.85) else { return }
-        try? data.write(to: url, options: .atomic)
-        guard let ownerURL = ownerURL(for: providerId) else { return }
-        if let account, let stamp = account.data(using: .utf8) {
-            try? stamp.write(to: ownerURL, options: .atomic)
-        } else {
-            try? FileManager.default.removeItem(at: ownerURL)
-        }
-    }
-
-    /// Pass the current account id to have a face belonging to someone else
-    /// discarded. A nil account means "not known yet" and never wipes.
-    static func load(for providerId: String, account: String? = nil) -> UIImage? {
-        guard let url = url(for: providerId) else { return nil }
-        if let account, let ownerURL = ownerURL(for: providerId),
-           let stamped = try? String(contentsOf: ownerURL, encoding: .utf8),
-           stamped != account {
-            delete(for: providerId)
-            return nil
-        }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return UIImage(data: data)
-    }
-
-    static func delete(for providerId: String) {
-        if let url = url(for: providerId) { try? FileManager.default.removeItem(at: url) }
-        if let ownerURL = ownerURL(for: providerId) { try? FileManager.default.removeItem(at: ownerURL) }
     }
 }
