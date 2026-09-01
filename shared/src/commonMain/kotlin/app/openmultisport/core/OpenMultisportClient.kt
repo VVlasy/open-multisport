@@ -461,7 +461,8 @@ class OpenMultisportClient(
         if (state.location != CardLocation.WATCH) return false
         val holder = state.watchDeviceId ?: return false
         if (deviceId == null) return false
-        return deviceId != holder
+        // GUIDs are case-insensitive; only their spelling varies by platform.
+        return !deviceId.equals(holder, ignoreCase = true)
     }
 
     /** Records which watch is holding the card, once it has said so. */

@@ -104,18 +104,24 @@ What is known:
 - Therefore: look at what the server does **after** validating the code, i.e.
   the installation registration - not at the request DTO.
 
-Leading suspect, untested: `PhoneInstallationId`. This app sends
-`CoreEnvironment.deviceId`, a UUID persisted in UserDefaults and **reused
-across setup attempts**. The official flow's `AppInstallationInfo.
-GetInstallationId()` may mint a fresh GUID per setup, in which case
-re-registering an id the account already holds could be what faults. Worth
-checking in the decompiled app: whether `GetInstallationId()` generates or
-returns a stored value, and whether the confirm call is preceded by anything
-this app skips.
+`PhoneInstallationId` has been checked and is **not** null or empty - it is
+`CoreEnvironment.deviceId`, generated on first access and persisted. Per
+`docs/DEVICE-FLOWS.md` the official app does the same (`AppInstallationInfo.
+GetInstallationId()`, Preferences key `AppInstallationId`), so reusing one id
+across attempts matches it; a fresh-id-per-setup theory was wrong. The id is
+now shown on the code-entry step so it can be read off the screen rather than
+assumed.
 
-Note also that ours is an uppercase `UUID().uuidString`; .NET writes GUIDs
-lowercase. Almost certainly irrelevant (Guid.Parse is case-insensitive), but
-it is a free thing to match while testing.
+One difference was found and fixed: `UUID().uuidString` is uppercase, .NET
+writes GUIDs lowercase. Irrelevant to `Guid.Parse`, but this app compared the
+id to the server's `currentVAPhoneInstallationId` with string equality, so an
+id registered here could never equal the one echoed back - reading as "card
+is on another device" when it was on this one. Ids are now generated
+lowercase and every comparison is case-insensitive. Unlikely to be the 500,
+but it removes a variable.
+
+Still to check in the decompiled app: what the confirm call is preceded by
+that this app skips, and what the server does after validating the code.
 
 Each attempt spends an SMS code and the endpoint is rate-limited, so blind
 retries are expensive - capture with `tools/sniff` and diff against the

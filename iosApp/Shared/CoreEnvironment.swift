@@ -168,8 +168,16 @@ enum CoreEnvironment {
 
     /// A stable per-install identifier, for APIs that bind a token to a device.
     static var deviceId: String {
-        if let existing = UserDefaults.standard.string(forKey: "deviceId") { return existing }
-        let generated = UUID().uuidString
+        // Lowercased to match .NET's canonical GUID form. `Guid.Parse` does not
+        // care, but our own comparisons against the server's
+        // `currentVAPhoneInstallationId` are string equality - and Swift's
+        // `UUID().uuidString` is uppercase, so an id registered by this app
+        // could never equal the lowercase one the server echoed back. That
+        // reads as "the card is on another device" when it is on this one.
+        if let existing = UserDefaults.standard.string(forKey: "deviceId") {
+            return existing.lowercased()
+        }
+        let generated = UUID().uuidString.lowercased()
         UserDefaults.standard.set(generated, forKey: "deviceId")
         return generated
     }

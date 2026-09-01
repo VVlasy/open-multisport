@@ -510,7 +510,10 @@ final class WatchCardModel: ObservableObject {
             isCardElsewhere = false
             return
         }
-        isCardElsewhere = held != current
+        // Case-insensitive: a GUID's spelling is not part of its identity,
+        // and the two sides of this comparison are written by different
+        // platforms.
+        isCardElsewhere = held.caseInsensitiveCompare(current) != .orderedSame
     }
 
     private func recompute() {
