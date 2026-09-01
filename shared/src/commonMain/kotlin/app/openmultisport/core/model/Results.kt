@@ -30,6 +30,20 @@ class SnapshotResult internal constructor(
     }
 }
 
+class NotificationsResult internal constructor(
+    val notifications: List<Notification>,
+    val failureMessage: String?,
+) {
+    val isSuccess: Boolean get() = failureMessage == null
+
+    companion object {
+        internal fun from(outcome: Outcome<List<Notification>>): NotificationsResult = when (outcome) {
+            is Outcome.Success -> NotificationsResult(outcome.value, null)
+            is Outcome.Failure -> NotificationsResult(emptyList(), outcome.message)
+        }
+    }
+}
+
 class ActionResult internal constructor(
     val isSuccess: Boolean,
     val failureReason: FailureReason?,

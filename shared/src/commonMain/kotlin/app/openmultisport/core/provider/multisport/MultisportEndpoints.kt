@@ -33,6 +33,25 @@ data class MultisportEndpoints(
 
     fun cardDetailsPath(): String = "/api/v1/$country/$lang/Card/GetUserCardDetails"
 
+    fun photoVerificationStatusPath(installationId: String): String =
+        "/api/v1/$country/$lang/Card/GetUserPhotoVerificationStatus?PhoneInstallationId=$installationId"
+
+    // ── Notifications (v2) ────────────────────────────────────────────
+    fun pushNotificationListPath(): String = "/api/v2/$country/$lang/Notification/GetPushNotificationList"
+    fun unseenCountPath(lookbackDays: Int = 30): String =
+        "/api/v2/$country/$lang/Notification/GetUnseenNotificationCount?lookbackDays=$lookbackDays"
+    fun updateNotificationStatusPath(): String = "/api/v2/$country/$lang/Notification/UpdatePushNotificationStatus"
+    fun upsertConsentsPath(): String = "/api/v2/$country/$lang/Notification/UpsertUserNotificationConsents"
+
+    // ── Photo change (v1, Register) ──────────────────────────────────
+    fun checkPhotoChangeLimitPath(): String = "/api/v1/$country/$lang/Register/CheckIfPhotoChangeLimitHasBeenExceeded"
+    fun submitPhotoChangePath(): String = "/api/v1/$country/$lang/Register/SubmitPhotoChange"
+
+    // ── Device registration (v1, read-only) ──────────────────────────
+    fun checkMatchingDevicePath(): String = "/api/v1/$country/$lang/Register/CheckMatchingLastDeviceRegistration"
+    fun currentInstallationPath(): String = "/api/v1/$country/$lang/Register/GetCurrentPhoneInstallationForUser"
+    fun smsViaEmailAllowedPath(): String = "/api/v1/$country/$lang/Register/IsSmsCodeViaEmailAllowed"
+
     val isConfigured: Boolean get() = !baseUrl.contains(".invalid")
 
     companion object {

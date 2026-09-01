@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var model: CardModel
+    @State private var unseenCount: Int = 0
 
     var body: some View {
         Group {
@@ -10,15 +11,24 @@ struct RootView: View {
                 TabView {
                     CardScreen()
                         .tabItem { Label("Card", systemImage: "qrcode") }
+                    NotificationsScreen()
+                        .tabItem { Label("Alerts", systemImage: "bell") }
+                        .badge(unseenCount)
                     VisitsScreen()
                         .tabItem { Label("History", systemImage: "list.bullet") }
                     SettingsScreen()
                         .tabItem { Label("Settings", systemImage: "gearshape") }
                 }
+                .task { await refreshUnseenCount() }
             } else {
                 SignInScreen()
             }
         }
+    }
+
+    private func refreshUnseenCount() async {
+        let count = (try? await model.client.fetchUnseenCount()) ?? 0
+        unseenCount = Int(count)
     }
 }
 
@@ -58,7 +68,7 @@ struct SignInScreen: View {
                 }
                 .disabled(identifier.isEmpty || isWorking)
             }
-            .navigationTitle("MultiSport")
+            .navigationTitle("OpenMultisport")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showSettings = true } label: {

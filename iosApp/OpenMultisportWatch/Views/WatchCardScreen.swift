@@ -8,7 +8,9 @@ struct WatchCardScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                if let code = model.code {
+                if model.isRevoked {
+                    revokedView
+                } else if let code = model.code {
                     CheckInCodeView(code: code, maxHeight: 130)
 
                     if code.isStale {
@@ -25,26 +27,49 @@ struct WatchCardScreen: View {
                         UsageCaption(usage: usage)
                     }
 
-                    if model.needsPhone {
+                    if model.isTransferred {
+                        Label("Independent", systemImage: "checkmark.circle")
+                            .font(.caption2)
+                            .foregroundStyle(.green)
+                    } else if model.needsPhone {
                         Button("Refresh from iPhone", action: model.refresh)
                             .font(.caption2)
                     }
                 } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "iphone.radiowaves.left.and.right")
-                            .font(.title2)
-                        Text("Open the app on your iPhone to send your card here.")
-                            .font(.caption2)
-                            .multilineTextAlignment(.center)
-                        Button("Try again", action: model.refresh)
-                            .font(.caption2)
-                    }
-                    .padding(.top, 12)
+                    noCardView
                 }
             }
             .padding(.horizontal, 4)
         }
         .navigationTitle("Card")
+    }
+
+    private var revokedView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "xmark.circle")
+                .font(.title2)
+                .foregroundStyle(.red)
+            Text("Card revoked")
+                .font(.headline)
+            Text("This card was revoked from your phone. Open the app on your iPhone to restore access.")
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.top, 12)
+    }
+
+    private var noCardView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "iphone.radiowaves.left.and.right")
+                .font(.title2)
+            Text("Open the app on your iPhone to send your card here.")
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+            Button("Try again", action: model.refresh)
+                .font(.caption2)
+        }
+        .padding(.top, 12)
     }
 }
 

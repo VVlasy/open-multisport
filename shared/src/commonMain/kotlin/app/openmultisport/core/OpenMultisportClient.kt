@@ -2,8 +2,17 @@ package app.openmultisport.core
 
 import app.openmultisport.core.code.CheckInCodeEngine
 import app.openmultisport.core.model.ActionResult
+import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSnapshot
+import app.openmultisport.core.model.CardTransferState
+import app.openmultisport.core.model.DeviceInstallationInfo
+import app.openmultisport.core.model.DeviceRegistrationInfo
 import app.openmultisport.core.model.FailureReason
+import app.openmultisport.core.model.Notification
+import app.openmultisport.core.model.PhotoChangeLimitStatus
+import app.openmultisport.core.model.PhotoChangeResult
+import app.openmultisport.core.model.NotificationConsents
+import app.openmultisport.core.model.NotificationsResult
 import app.openmultisport.core.model.Outcome
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.model.Session
@@ -137,6 +146,7 @@ class OpenMultisportClient(
         val visits = if (provider.capabilities.visitHistory) {
             runCatchingCancellable { provider.loadVisits(session, 0, visitCount) }.getOrDefault(emptyList())
         } else emptyList()
+        val photoStatus = runCatchingCancellable { provider.loadPhotoVerificationStatus(session) }.getOrNull()
 
         return CardSnapshot(
             generatedAtMillis = clock.nowMillis(),
@@ -145,6 +155,7 @@ class OpenMultisportClient(
             credential = credential,
             usage = usage,
             recentVisits = visits,
+            photoVerificationStatus = photoStatus,
         )
     }
 
@@ -178,6 +189,82 @@ class OpenMultisportClient(
     suspend fun reloadSnapshot(): SnapshotResult =
         SnapshotResult.from(refreshSnapshot())
 
+    // ---------------------------------------------------------- photo change
+    suspend fun checkPhotoChangeLimit(): Outcome<PhotoChangeLimitStatus> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.checkPhotoChangeLimit(session))
+    }
+
+    suspend fun submitPhotoChange(): Outcome<PhotoChangeResult> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.submitPhotoChange(session))
+    }
+
+    suspend fun fetchPhotoChangeLimit(): String {
+        return when (val result = checkPhotoChangeLimit()) {
+            is Outcome.Success -> result.value.name
+            is Outcome.Failure -> "UNKNOWN"
+        }
+    }
+
+    suspend fun fetchSubmitPhotoChange(): String {
+        return when (val result = submitPhotoChange()) {
+            is Outcome.Success -> result.value.name
+            is Outcome.Failure -> "UNKNOWN"
+        }
+    }
+
+    // ------------------------------------------------- device registration (read-only)
+    suspend fun checkMatchingDevice(): Outcome<DeviceRegistrationInfo?> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.checkMatchingDevice(session))
+    }
+
+    suspend fun currentInstallation(): Outcome<DeviceInstallationInfo?> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.currentInstallation(session))
+    }
+
+    suspend fun isSmsViaEmailAllowed(): Outcome<Boolean?> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.isSmsViaEmailAllowed(session))
+    }
+
+    // --------------------------------------------------------- notifications
+    suspend fun loadNotifications(): Outcome<List<Notification>> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.loadNotifications(session))
+    }
+
+    suspend fun unseenNotificationCount(): Outcome<Int> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.unseenNotificationCount(session))
+    }
+
+    suspend fun markNotificationsRead(ids: List<Int>): Outcome<Unit> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        provider.markNotificationsRead(session, ids)
+        Outcome.Success(Unit)
+    }
+
+    suspend fun loadNotificationConsents(): Outcome<NotificationConsents?> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.loadNotificationConsents(session))
+    }
+
+    /** Non-generic bridge for Swift. */
+    suspend fun fetchNotifications(): NotificationsResult =
+        NotificationsResult.from(loadNotifications())
+
+    suspend fun fetchUnseenCount(): Int =
+        unseenNotificationCount().successOrNull ?: 0
+
+    suspend fun setNotificationConsents(marketing: Boolean, system: Boolean): Outcome<Unit> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        provider.setNotificationConsents(session, marketing, system)
+        Outcome.Success(Unit)
+    }
+
     // ------------------------------------------------------------------ code
     /**
      * Resolves the snapshot's credential against now, corrected to the server
@@ -197,6 +284,58 @@ class OpenMultisportClient(
 
     /** The exact bytes handed to the watch. See docs/WATCH.md. */
     fun watchPayload(snapshot: CardSnapshot): String = SnapshotCodec.encode(snapshot)
+
+    // ------------------------------------------------------ card custody
+    private val transferJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    fun readTransferState(): CardTransferState =
+        secureStore.read(StoreKeys.TRANSFER_STATE)?.let {
+            runCatching { transferJson.decodeFromString(CardTransferState.serializer(), it) }.getOrNull()
+        } ?: CardTransferState()
+
+    fun writeTransferState(state: CardTransferState) {
+        secureStore.write(
+            StoreKeys.TRANSFER_STATE,
+            transferJson.encodeToString(CardTransferState.serializer(), state),
+        )
+    }
+
+    val cardLocation: CardLocation get() = readTransferState().location
+
+    fun transferToWatch() {
+        writeTransferState(
+            CardTransferState(
+                location = CardLocation.WATCH,
+                transferredAtMillis = clock.nowMillis(),
+                lastWatchContactMillis = clock.nowMillis(),
+            ),
+        )
+    }
+
+    fun recordWatchContact() {
+        val current = readTransferState()
+        if (current.location == CardLocation.WATCH) {
+            writeTransferState(current.copy(lastWatchContactMillis = clock.nowMillis()))
+        }
+    }
+
+    fun reclaimToPhone() {
+        writeTransferState(CardTransferState(location = CardLocation.PHONE))
+    }
+
+    fun revokeFromWatch() {
+        writeTransferState(CardTransferState(location = CardLocation.REVOKED))
+    }
+
+    fun canRevokeAfterDisconnect(): Boolean {
+        val state = readTransferState()
+        if (state.location != CardLocation.WATCH) return false
+        val lastContact = state.lastWatchContactMillis ?: return false
+        val elapsed = clock.nowMillis() - lastContact
+        return elapsed >= 48L * 3_600_000
+    }
+
+    fun storedCredentialsJson(): String? = secureStore.read(StoreKeys.CREDENTIALS)
 
     // --------------------------------------------------------------- private
     private fun readSession(): Session? =

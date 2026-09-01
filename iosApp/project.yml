@@ -22,6 +22,8 @@ settings:
     # Set OM_DEVELOPMENT_TEAM in your environment, or fill it in here.
     DEVELOPMENT_TEAM: ${OM_DEVELOPMENT_TEAM}
     ENABLE_USER_SCRIPT_SANDBOXING: NO
+    "EXCLUDED_ARCHS[sdk=watchsimulator*]": x86_64
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 
 targets:
   # --------------------------------------------------------------- iPhone app
@@ -43,7 +45,7 @@ targets:
     info:
       path: OpenMultisport/Info.plist
       properties:
-        CFBundleDisplayName: MultiSport
+        CFBundleDisplayName: OpenMultisport
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -79,7 +81,7 @@ targets:
     info:
       path: OpenMultisportWatch/Info.plist
       properties:
-        CFBundleDisplayName: MultiSport
+        CFBundleDisplayName: OpenMultisport
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Single-target watch app (watchOS 7+).

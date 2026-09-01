@@ -6,6 +6,15 @@ import app.openmultisport.core.model.Card
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.Member
+import app.openmultisport.core.model.Notification
+import app.openmultisport.core.model.NotificationConsents
+import app.openmultisport.core.model.NotificationIcon
+import app.openmultisport.core.model.NotificationStatus
+import app.openmultisport.core.model.DeviceInstallationInfo
+import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.PhotoChangeLimitStatus
+import app.openmultisport.core.model.PhotoChangeResult
+import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.Session
 import app.openmultisport.core.model.Symbology
 import app.openmultisport.core.model.UsageSummary
@@ -104,13 +113,25 @@ class MultisportProvider(
             id = dto.cardServiceId?.toString() ?: "card",
             holderName = listOfNotNull(dto.firstName, dto.lastName).joinToString(" ").ifBlank { null },
             displayNumber = dto.cardNumber?.toString(),
-            status = when (dto.cardStatus?.uppercase()) {
-                "ACTIVE" -> CardStatus.ACTIVE
-                "SUSPENDED", "BLOCKED", "ONHOLD" -> CardStatus.SUSPENDED
-                "EXPIRED", "INACTIVE", "DEACTIVATED" -> CardStatus.EXPIRED
-                else -> CardStatus.UNKNOWN
+            status = when (val raw = dto.cardStatus?.trim()) {
+                null -> CardStatus.UNKNOWN
+                "1", "Active" -> CardStatus.ACTIVE
+                "2", "Inactive" -> CardStatus.EXPIRED
+                else -> when (raw.uppercase()) {
+                    "ACTIVE" -> CardStatus.ACTIVE
+                    "INACTIVE", "EXPIRED", "DEACTIVATED" -> CardStatus.EXPIRED
+                    "SUSPENDED", "BLOCKED", "ONHOLD" -> CardStatus.SUSPENDED
+                    else -> CardStatus.UNKNOWN
+                }
             },
             planName = dto.cardProductName,
+            imageUrl = dto.cardImagePath,
+            photoUrl = dto.userPhotoUrl,
+            activatedAtMillis = dto.activationDate?.let { Iso8601.parseUtcMillis(it) },
+            validUntilMillis = dto.deactivationDate?.let { Iso8601.parseUtcMillis(it) },
+            loyaltyEnabled = dto.loyaltyProgramEnabled,
+            productCode = dto.cardTypeCode,
+            isVirtualOnly = dto.isVirtualOnly,
         )
     }
 
@@ -130,6 +151,93 @@ class MultisportProvider(
         )
     }
 
+    override suspend fun loadPhotoVerificationStatus(session: Session): PhotoVerificationStatus? {
+        requireConfigured()
+        val installationId = cardDetails(session).currentVAPhoneInstallationId ?: return null
+        val dto = api.getJson<PhotoVerificationStatusDto>(
+            endpoints.photoVerificationStatusPath(installationId),
+            session.accessToken,
+        )
+        return when (val raw = dto.status?.trim()) {
+            null -> null
+            "0", "Unverified" -> PhotoVerificationStatus.UNVERIFIED
+            "1", "Verified" -> PhotoVerificationStatus.VERIFIED
+            "2", "Rejected" -> PhotoVerificationStatus.REJECTED
+            "3", "Reverification" -> PhotoVerificationStatus.REVERIFICATION
+            else -> PhotoVerificationStatus.UNKNOWN
+        }
+    }
+
+    // ── Photo change ───────────────────────────────────────────────
+
+    override suspend fun checkPhotoChangeLimit(session: Session): PhotoChangeLimitStatus {
+        requireConfigured()
+        val dto = api.getJson<CheckPhotoChangeLimitDto>(
+            endpoints.checkPhotoChangeLimitPath(),
+            session.accessToken,
+        )
+        return when (val raw = dto.status?.trim()) {
+            "1", "OK" -> PhotoChangeLimitStatus.OK
+            "2", "LimitExceeded" -> PhotoChangeLimitStatus.LIMIT_EXCEEDED
+            "999", "TemporaryProblemTryAgainLater" -> PhotoChangeLimitStatus.TEMPORARY_PROBLEM
+            else -> PhotoChangeLimitStatus.UNKNOWN
+        }
+    }
+
+    override suspend fun submitPhotoChange(session: Session): PhotoChangeResult {
+        requireConfigured()
+        val installationId = cardDetails(session).currentVAPhoneInstallationId
+            ?: throw ProviderProtocolException("card details carried no currentVAPhoneInstallationId")
+        val dto = api.postJson<SubmitPhotoChangeRequestDto, SubmitPhotoChangeResponseDto>(
+            path = endpoints.submitPhotoChangePath(),
+            body = SubmitPhotoChangeRequestDto(phoneInstallationId = installationId),
+            token = session.accessToken,
+        )
+        return when (val raw = dto.status?.trim()) {
+            "1", "OK" -> PhotoChangeResult.OK
+            "2", "LimitExceeded" -> PhotoChangeResult.LIMIT_EXCEEDED
+            "3", "InvalidRequest" -> PhotoChangeResult.INVALID_REQUEST
+            "999", "TemporaryProblemTryAgainLater" -> PhotoChangeResult.TEMPORARY_PROBLEM
+            else -> PhotoChangeResult.UNKNOWN
+        }
+    }
+
+    // ── Device registration (read-only) ────────────────────────────
+
+    override suspend fun checkMatchingDevice(session: Session): DeviceRegistrationInfo? {
+        requireConfigured()
+        val installationId = cardDetails(session).currentVAPhoneInstallationId
+        val dto = api.postJson<CheckMatchingDeviceRequestDto, CheckMatchingDeviceResponseDto>(
+            path = endpoints.checkMatchingDevicePath(),
+            body = CheckMatchingDeviceRequestDto(phoneInstallationId = installationId),
+            token = session.accessToken,
+        )
+        return DeviceRegistrationInfo(
+            hasActiveRegistrations = dto.hasActiveRegistrations ?: false,
+            isMatching = dto.isMatching ?: false,
+        )
+    }
+
+    override suspend fun currentInstallation(session: Session): DeviceInstallationInfo? {
+        requireConfigured()
+        val dto = api.postJson<Map<String, String>, CurrentPhoneInstallationResponseDto>(
+            path = endpoints.currentInstallationPath(),
+            body = emptyMap(),
+            token = session.accessToken,
+        )
+        return DeviceInstallationInfo(installationId = dto.installationId)
+    }
+
+    override suspend fun isSmsViaEmailAllowed(session: Session): Boolean? {
+        requireConfigured()
+        val dto = api.postJson<Map<String, String>, SmsViaEmailAllowedResponseDto>(
+            path = endpoints.smsViaEmailAllowedPath(),
+            body = emptyMap(),
+            token = session.accessToken,
+        )
+        return dto.allowed
+    }
+
     override suspend fun loadUsage(session: Session): UsageSummary? = null
 
     override suspend fun loadVisits(session: Session, page: Int, pageSize: Int): List<Visit> = emptyList()
@@ -147,6 +255,93 @@ class MultisportProvider(
      * code's clock; we do the same, falling back to the device clock on any
      * failure.
      */
+    // ── Notifications ────────────────────────────────────────────────
+
+    override suspend fun loadNotifications(session: Session, days: Int): List<Notification> {
+        requireConfigured()
+        val dtos = api.postJson<GetPushNotificationListRequestDto, List<NotificationDto>>(
+            path = endpoints.pushNotificationListPath(),
+            body = GetPushNotificationListRequestDto(noOfDays = days),
+            token = session.accessToken,
+        )
+        return dtos.mapNotNull { dto ->
+            val id = dto.pushNotificationId ?: return@mapNotNull null
+            Notification(
+                id = id,
+                title = dto.title ?: return@mapNotNull null,
+                content = dto.content,
+                link = dto.link,
+                campaignLabel = dto.campaignLabel,
+                scheduledDate = dto.scheduledDate,
+                icon = toNotificationIcon(dto.icon),
+                status = toNotificationStatus(dto.status),
+            )
+        }
+    }
+
+    override suspend fun unseenNotificationCount(session: Session): Int {
+        requireConfigured()
+        val dto = api.postJson<Map<String, String>, UnseenNotificationCountDto>(
+            path = endpoints.unseenCountPath(),
+            body = emptyMap(),
+            token = session.accessToken,
+        )
+        return dto.count ?: 0
+    }
+
+    override suspend fun markNotificationsRead(session: Session, ids: List<Int>) {
+        if (ids.isEmpty()) return
+        requireConfigured()
+        api.postJson<NotificationStatusUpdateRequestDto, Unit>(
+            path = endpoints.updateNotificationStatusPath(),
+            body = NotificationStatusUpdateRequestDto(pushNotificationId = ids),
+            token = session.accessToken,
+        )
+    }
+
+    override suspend fun loadNotificationConsents(session: Session): NotificationConsents? {
+        requireConfigured()
+        val dto = cardDetails(session)
+        val marketing = dto.notificationMarketingConsent ?: return null
+        val system = dto.notificationSystemConsent ?: return null
+        return NotificationConsents(marketing = marketing, system = system)
+    }
+
+    override suspend fun setNotificationConsents(session: Session, marketing: Boolean, system: Boolean) {
+        requireConfigured()
+        val accountId = cardDetails(session).euzAccountId
+            ?: throw ProviderProtocolException("card details carried no euzAccountId")
+        api.postJson<UpsertNotificationConsentsRequestDto, Map<String, String>>(
+            path = endpoints.upsertConsentsPath(),
+            body = UpsertNotificationConsentsRequestDto(
+                endUserAccountId = accountId,
+                marketingConsent = marketing,
+                systemConsent = system,
+                mobileAppLanguage = endpoints.lang,
+            ),
+            token = session.accessToken,
+        )
+        // Invalidate cached card details so the next read fetches fresh consent values.
+        cachedDetails = null
+        cachedToken = null
+    }
+
+    private fun toNotificationIcon(raw: String?): NotificationIcon = when (raw?.trim()) {
+        "1", "Benefit" -> NotificationIcon.BENEFIT
+        "2", "Discount" -> NotificationIcon.DISCOUNT
+        "3", "Pin" -> NotificationIcon.PIN
+        "4", "Card" -> NotificationIcon.CARD
+        "5", "Star" -> NotificationIcon.STAR
+        else -> NotificationIcon.UNKNOWN
+    }
+
+    private fun toNotificationStatus(raw: String?): NotificationStatus = when (raw?.trim()) {
+        "0", "Unseen" -> NotificationStatus.UNSEEN
+        "1", "Seen" -> NotificationStatus.SEEN
+        "2", "Read" -> NotificationStatus.READ
+        else -> NotificationStatus.UNKNOWN
+    }
+
     override suspend fun serverTimeMillis(): Long? {
         if (!endpoints.isConfigured) return null
         return runCatchingCancellable {

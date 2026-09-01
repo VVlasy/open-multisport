@@ -1,5 +1,6 @@
 package app.openmultisport.core.sync
 
+import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.SnapshotCodec
 
@@ -19,13 +20,33 @@ object WatchSync {
     val DATA_PATH: String = "/open-multisport/snapshot"
 
     /** Bumped when the payload shape changes so an old watch build can refuse it. */
-    val PROTOCOL_VERSION: Int = 1
+    val PROTOCOL_VERSION: Int = 2
 
     val VERSION_KEY: String = "protocol"
+
+    // ── Card custody keys (v2) ───────────────────────────────────────
+    val TRANSFER_KEY: String = "transfer"
+    val CREDENTIALS_KEY: String = "credentials"
+    val REVOKE_KEY: String = "revoke"
 
     fun encode(snapshot: CardSnapshot): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
         SNAPSHOT_KEY to SnapshotCodec.encode(snapshot),
+    )
+
+    fun encodeTransfer(
+        snapshot: CardSnapshot,
+        credentialsJson: String,
+    ): Map<String, Any> = mapOf(
+        VERSION_KEY to PROTOCOL_VERSION,
+        SNAPSHOT_KEY to SnapshotCodec.encode(snapshot),
+        TRANSFER_KEY to CardLocation.WATCH.name,
+        CREDENTIALS_KEY to credentialsJson,
+    )
+
+    fun encodeRevoke(): Map<String, Any> = mapOf(
+        VERSION_KEY to PROTOCOL_VERSION,
+        REVOKE_KEY to CardLocation.REVOKED.name,
     )
 
     /**
@@ -39,4 +60,13 @@ object WatchSync {
         val text = payload[SNAPSHOT_KEY] as? String ?: return null
         return SnapshotCodec.decode(text)
     }
+
+    fun isTransfer(payload: Map<String, Any?>): Boolean =
+        payload[TRANSFER_KEY] as? String == CardLocation.WATCH.name
+
+    fun isRevoke(payload: Map<String, Any?>): Boolean =
+        payload[REVOKE_KEY] as? String == CardLocation.REVOKED.name
+
+    fun credentials(payload: Map<String, Any?>): String? =
+        payload[CREDENTIALS_KEY] as? String
 }

@@ -41,4 +41,5 @@ object StoreKeys {
      * same place the access token lives, and it is deleted on sign-out.
      */
     const val CREDENTIALS = "credentials.v1"
+    const val TRANSFER_STATE = "transfer.v1"
 }

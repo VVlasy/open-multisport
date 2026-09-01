@@ -42,6 +42,27 @@ final class CardModel: ObservableObject {
 
     var isSignedIn: Bool { client.isSignedIn }
 
+    var cardLocation: CardLocation { client.cardLocation }
+
+    var isCardOnWatch: Bool { client.cardLocation == .watch }
+
+    var canRevokeFromWatch: Bool { client.canRevokeAfterDisconnect() }
+
+    func transferToWatch() {
+        client.transferToWatch()
+        objectWillChange.send()
+    }
+
+    func reclaimToPhone() {
+        client.reclaimToPhone()
+        objectWillChange.send()
+    }
+
+    func revokeFromWatch() {
+        client.revokeFromWatch()
+        objectWillChange.send()
+    }
+
     func apply(_ snapshot: CardSnapshot) {
         self.snapshot = snapshot
         self.lastUpdated = Date(timeIntervalSince1970: Double(snapshot.generatedAtMillis) / 1000)
@@ -128,7 +149,7 @@ final class CardModel: ObservableObject {
     private func startTicking() {
         ticker?.invalidate()
         guard let code, code.secondsRemaining != nil else { return }
-        ticker = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        ticker = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
     }

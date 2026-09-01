@@ -14,6 +14,22 @@ enum class Symbology { QR, CODE_128, PDF_417, AZTEC, EAN_13, DATA_MATRIX, TEXT }
 enum class CardStatus { ACTIVE, SUSPENDED, EXPIRED, UNKNOWN }
 
 @Serializable
+enum class PhotoVerificationStatus { UNVERIFIED, VERIFIED, REJECTED, REVERIFICATION, UNKNOWN }
+
+enum class PhotoChangeLimitStatus { OK, LIMIT_EXCEEDED, TEMPORARY_PROBLEM, UNKNOWN }
+
+enum class PhotoChangeResult { OK, LIMIT_EXCEEDED, INVALID_REQUEST, TEMPORARY_PROBLEM, UNKNOWN }
+
+data class DeviceRegistrationInfo(
+    val hasActiveRegistrations: Boolean,
+    val isMatching: Boolean,
+)
+
+data class DeviceInstallationInfo(
+    val installationId: String?,
+)
+
+@Serializable
 data class Card(
     val id: String,
     val holderName: String? = null,
@@ -22,6 +38,12 @@ data class Card(
     val status: CardStatus = CardStatus.UNKNOWN,
     val planName: String? = null,
     val validUntilMillis: Long? = null,
+    val imageUrl: String? = null,
+    val photoUrl: String? = null,
+    val activatedAtMillis: Long? = null,
+    val loyaltyEnabled: Boolean? = null,
+    val productCode: String? = null,
+    val isVirtualOnly: Boolean? = null,
 )
 
 /**

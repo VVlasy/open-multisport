@@ -4,6 +4,13 @@ import app.openmultisport.core.model.Card
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Member
+import app.openmultisport.core.model.Notification
+import app.openmultisport.core.model.NotificationConsents
+import app.openmultisport.core.model.DeviceInstallationInfo
+import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.PhotoChangeLimitStatus
+import app.openmultisport.core.model.PhotoChangeResult
+import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.Session
 import app.openmultisport.core.model.UsageSummary
 import app.openmultisport.core.model.Visit
@@ -46,6 +53,24 @@ interface SportsProvider {
      * clock, which is exactly the offline case such a code is built to survive.
      */
     suspend fun serverTimeMillis(): Long? = null
+
+    suspend fun loadPhotoVerificationStatus(session: Session): PhotoVerificationStatus? = null
+
+    // ── Photo change ─────────────────────────────────────────────────
+    suspend fun checkPhotoChangeLimit(session: Session): PhotoChangeLimitStatus = PhotoChangeLimitStatus.UNKNOWN
+    suspend fun submitPhotoChange(session: Session): PhotoChangeResult = PhotoChangeResult.UNKNOWN
+
+    // ── Device registration (read-only) ───────────────────────────────
+    suspend fun checkMatchingDevice(session: Session): DeviceRegistrationInfo? = null
+    suspend fun currentInstallation(session: Session): DeviceInstallationInfo? = null
+    suspend fun isSmsViaEmailAllowed(session: Session): Boolean? = null
+
+    // ── Notifications ───────────────────────────────────────────────
+    suspend fun loadNotifications(session: Session, days: Int = 30): List<Notification> = emptyList()
+    suspend fun unseenNotificationCount(session: Session): Int = 0
+    suspend fun markNotificationsRead(session: Session, ids: List<Int>) {}
+    suspend fun loadNotificationConsents(session: Session): NotificationConsents? = null
+    suspend fun setNotificationConsents(session: Session, marketing: Boolean, system: Boolean) {}
 }
 
 data class ProviderCapabilities(

@@ -21,6 +21,7 @@ data class CardSnapshot(
     val credential: CheckInCredential,
     val usage: UsageSummary? = null,
     val recentVisits: List<Visit> = emptyList(),
+    val photoVerificationStatus: PhotoVerificationStatus? = null,
 ) {
     fun ageMillis(nowMillis: Long): Long = (nowMillis - generatedAtMillis).coerceAtLeast(0)
 }

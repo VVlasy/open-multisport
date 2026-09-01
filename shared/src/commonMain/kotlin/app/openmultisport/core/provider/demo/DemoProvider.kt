@@ -5,8 +5,17 @@ import app.openmultisport.core.SystemClock
 import app.openmultisport.core.model.Card
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.CheckInCredential
+import app.openmultisport.core.model.DeviceInstallationInfo
+import app.openmultisport.core.model.DeviceRegistrationInfo
 import app.openmultisport.core.model.HmacAlgorithm
 import app.openmultisport.core.model.Member
+import app.openmultisport.core.model.Notification
+import app.openmultisport.core.model.NotificationConsents
+import app.openmultisport.core.model.NotificationIcon
+import app.openmultisport.core.model.NotificationStatus
+import app.openmultisport.core.model.PhotoChangeLimitStatus
+import app.openmultisport.core.model.PhotoChangeResult
+import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.Session
 import app.openmultisport.core.model.Symbology
 import app.openmultisport.core.model.UsageSummary
@@ -61,6 +70,10 @@ class DemoProvider(
         status = CardStatus.ACTIVE,
         planName = "Demo Plus",
         validUntilMillis = clock.nowMillis() + 90L * 24 * 3_600_000,
+        activatedAtMillis = clock.nowMillis() - 365L * 24 * 3_600_000,
+        loyaltyEnabled = true,
+        productCode = "DEMO_PLUS",
+        isVirtualOnly = false,
     )
 
     override suspend fun loadCredential(session: Session): CheckInCredential =
@@ -93,4 +106,51 @@ class DemoProvider(
             Visit("v5", "City Gym", "Praha", now - 12 * day, "Gym", VisitStatus.REJECTED),
         ).take(pageSize)
     }
+
+    // ── M4: Photo verification ──────────────────────────────────────
+
+    override suspend fun loadPhotoVerificationStatus(session: Session) =
+        PhotoVerificationStatus.VERIFIED
+
+    // ── M5: Notifications ───────────────────────────────────────────
+
+    private val demoNotifications = listOf(
+        Notification(1, "Welcome to OpenMultisport!", "Your demo account is ready.", icon = NotificationIcon.CARD, status = NotificationStatus.READ),
+        Notification(2, "New partner gym", "City Gym Praha is now available.", icon = NotificationIcon.PIN, status = NotificationStatus.UNSEEN),
+        Notification(3, "Loyalty reward", "You earned 50 bonus points.", icon = NotificationIcon.STAR, status = NotificationStatus.UNSEEN),
+        Notification(4, "Special offer", "20% off swimming this weekend.", link = "https://example.com/offer", icon = NotificationIcon.DISCOUNT, status = NotificationStatus.SEEN),
+    )
+    private var demoMarketingConsent = true
+    private var demoSystemConsent = true
+
+    override suspend fun loadNotifications(session: Session, days: Int): List<Notification> = demoNotifications
+
+    override suspend fun unseenNotificationCount(session: Session): Int =
+        demoNotifications.count { it.status == NotificationStatus.UNSEEN }
+
+    override suspend fun markNotificationsRead(session: Session, ids: List<Int>) {}
+
+    override suspend fun loadNotificationConsents(session: Session) =
+        NotificationConsents(marketing = demoMarketingConsent, system = demoSystemConsent)
+
+    override suspend fun setNotificationConsents(session: Session, marketing: Boolean, system: Boolean) {
+        demoMarketingConsent = marketing
+        demoSystemConsent = system
+    }
+
+    // ── M6: Photo change ────────────────────────────────────────────
+
+    override suspend fun checkPhotoChangeLimit(session: Session) = PhotoChangeLimitStatus.OK
+
+    override suspend fun submitPhotoChange(session: Session) = PhotoChangeResult.OK
+
+    // ── M7: Device registration (read-only) ─────────────────────────
+
+    override suspend fun checkMatchingDevice(session: Session) =
+        DeviceRegistrationInfo(hasActiveRegistrations = true, isMatching = true)
+
+    override suspend fun currentInstallation(session: Session) =
+        DeviceInstallationInfo(installationId = "demo-00000000-0000-0000-0000-000000000000")
+
+    override suspend fun isSmsViaEmailAllowed(session: Session) = true
 }

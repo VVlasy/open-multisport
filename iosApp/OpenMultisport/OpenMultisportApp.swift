@@ -17,11 +17,15 @@ struct OpenMultisportApp: App {
                         await model?.load(forceRefresh: true)
                         return await model?.snapshot
                     }
+                    connectivity.onWatchContact = { [weak model] in
+                        model?.client.recordWatchContact()
+                    }
                     connectivity.activate()
                     await model.load()
                 }
-                // Every fresh snapshot goes straight to the watch.
                 .onReceive(model.$snapshot.compactMap { $0 }) { snapshot in
+                    // Only auto-sync when card is still on phone (not transferred).
+                    guard model.client.cardLocation == .phone else { return }
                     connectivity.send(snapshot)
                 }
         }
