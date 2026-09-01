@@ -81,3 +81,42 @@ Sketch, in order of preference:
 
 Decide after measuring the CloudKit latency; if it is seconds, APNs-only is
 the better shape and mirror-across-networks stays out of scope.
+
+## Open: `ConfirmSmsVerificationCode` returns 500
+
+Card setup fails at the SMS-confirm step against the real backend. Not yet
+diagnosed - handing over with the evidence rather than a guess.
+
+What is known:
+
+- The request matches the captured spec in `docs/UI-PLAN.md`:
+  `{ PhoneNumber, VerificationCode:int(4), PhoneInstallationId:Guid,
+  ProceedWhenPhoneNumberAssignedToDifferentAccount:bool, PhoneName,
+  OsVersionNumber, PhoneBrand, PhoneModel }`.
+- The server returns a bare **500** with no usable body (`ApiClient` already
+  captures up to 500 characters of it and there was nothing to show).
+- **The decisive observation:** first attempt 500, second attempt with the
+  *same code* returned a clean `InvalidVerificationCode`. Identical payload,
+  different outcomes - so the request shape is acceptable. The code was
+  *valid* on the first attempt, the server began registering the device, and
+  that crashed; the second attempt took the early "code already spent" branch
+  and never reached the crashing path.
+- Therefore: look at what the server does **after** validating the code, i.e.
+  the installation registration - not at the request DTO.
+
+Leading suspect, untested: `PhoneInstallationId`. This app sends
+`CoreEnvironment.deviceId`, a UUID persisted in UserDefaults and **reused
+across setup attempts**. The official flow's `AppInstallationInfo.
+GetInstallationId()` may mint a fresh GUID per setup, in which case
+re-registering an id the account already holds could be what faults. Worth
+checking in the decompiled app: whether `GetInstallationId()` generates or
+returns a stored value, and whether the confirm call is preceded by anything
+this app skips.
+
+Note also that ours is an uppercase `UUID().uuidString`; .NET writes GUIDs
+lowercase. Almost certainly irrelevant (Guid.Parse is case-insensitive), but
+it is a free thing to match while testing.
+
+Each attempt spends an SMS code and the endpoint is rate-limited, so blind
+retries are expensive - capture with `tools/sniff` and diff against the
+official app rather than iterating live.
