@@ -69,6 +69,23 @@ object CoreEnvironment {
         return generated
     }
 
+    /**
+     * Whether the developer controls are shown.
+     *
+     * Behind a door because what is in there is not cosmetic: switching the
+     * backend, flipping the login device id to copy - which makes two devices
+     * show the same code, something the real app never does - and re-running
+     * card setup, which sends a real SMS and moves the real card. Sticky once
+     * found, because making someone tap ten times twice is a joke that stops
+     * being funny immediately.
+     */
+    fun developerMode(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DEVELOPER, false)
+
+    fun setDeveloperMode(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DEVELOPER, enabled).apply()
+    }
+
     /** Forgets this install's id, so the next login mints a fresh one. */
     fun clearDeviceId(context: Context) {
         prefs(context).edit().remove(KEY_DEVICE_ID).apply()
@@ -119,4 +136,5 @@ object CoreEnvironment {
     private const val KEY_PROVIDER = "provider"
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_DEVICE_MODE = "login_device_mode"
+    private const val KEY_DEVELOPER = "developer_mode"
 }

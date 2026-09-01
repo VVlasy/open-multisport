@@ -215,9 +215,11 @@ and Wear apps are behind the Apple ones, and the device-identity work has just
 widened the gap: Android now runs the same generate-mode contract, so the
 places it *cannot* follow the phone matter more than they did.
 
-Everything below was checked against the tree, not remembered. Where an item
-says Android has nothing, that means a grep for the call site returned nothing —
-the shared core usually already exposes what is needed.
+Everything below was checked against the tree, not remembered: 38 gaps were
+claimed by a survey of the three surfaces, 3 were refuted on inspection, and
+what is left is here. Where an item says Android has nothing, that means a grep
+for the call site returned nothing — the shared core usually already exposes
+what is needed.
 
 ### 0. Blocking everything else
 
@@ -253,6 +255,21 @@ contract; the Wear side reads three of its keys.
 - [ ] **Reclaim, and the 48-hour revoke-after-disconnect rule.**
       `OpenMultisportClient` already has `reclaimToPhone`, `revokeFromWatch`
       and `canRevokeAfterDisconnect`; no Android UI calls any of them.
+- [ ] **Pin the card to one watch.** `isForeignWatch` and `recordWatchDeviceId`
+      have no Android call sites, and `WearMainActivity` sends `ByteArray(0)` as
+      its request body, so the watch never names itself. The Data Layer
+      broadcasts to every connected node — a phone paired to two Wear watches
+      would hand the card to both. Worse than the Apple side, where
+      WatchConnectivity talks to one at a time.
+- [ ] **Say "card removed" rather than going blank.** A revoke deletes
+      `snapshot.json` and nothing else, so the watch falls through to the
+      cold-start empty state — which tells the wearer to open the phone app and
+      send the card, exactly the wrong advice after a sign-out revoke.
+- [ ] **Get the face onto the wrist.** Wear renders a bare barcode: no photo,
+      no holder name, no card status. Not a straight port — the Data Layer needs
+      an `Asset` where WatchConnectivity took raw `Data`.
+- [ ] **Show the photo-verification warning.** The status is already inside the
+      snapshot on disk; this is display work with no protocol change.
 - [ ] **A tile or complication.** `OpenMultisportWatchWidget/CardComplication`
       has no Wear counterpart, and glanceability is most of why a watch app
       earns its place at a turnstile.
@@ -280,9 +297,34 @@ contract; the Wear side reads three of its keys.
       `VNDetectFaceLandmarksRequest` and warns when it finds none. Android has
       no equivalent without adding ML Kit, so a photo that will be bounced can
       be submitted — and a submission is not free.
+- [ ] **Fix the countdown, which is a permanent lie.** `CheckInCodeEngine`
+      returns `secondsRemaining = 1` for the MultiSport credential, and the
+      Android label is driven by that alone — so it reads "New code in 1s"
+      forever. iOS has `isLiveCode` and says "‹n›s • Card on this iPhone"
+      instead. The render loop wants looking at too: it re-derives an HMAC and
+      re-encodes a barcode every second whether or not the code moved, and it
+      lives in `viewModelScope` rather than the screen's lifecycle, so it keeps
+      running off-screen.
+- [ ] **Show the rest of the card.** "Valid until" is the one fact a member
+      checks before turning up somewhere and Android does not show it;
+      `validUntilMillis`, `activatedAtMillis`, `isVirtualOnly` and
+      `loyaltyEnabled` all have zero Android call sites. `status.name` is
+      printed raw and uncoloured, so SUSPENDED reads like ACTIVE.
+- [ ] **Warn before signing out.** One unstyled tap revokes the Wear card,
+      discards this install's device id and deletes the stored face — after
+      which the full SMS setup has to be run again to get the card back.
 - [ ] **Card screen polish.** No masthead/`AppMark`, no full-brightness while
       the code is on screen (the single most common reason a reader fails to
-      scan), no pull-to-refresh.
+      scan), no pull-to-refresh, and no "last updated" line — so on a screen
+      whose whole job is to be trusted offline, there is no way to tell whether
+      the snapshot behind the code is a minute or a week old.
+- [ ] **The device-registration diagnostics.** Android shows one line, the
+      installation id. `checkMatchingDevice`, `isSmsViaEmailAllowed`,
+      `readDeviceBinding` and `credentialDeviceId` have no Android call sites —
+      the exact facts needed to work out why a card will not show a code.
+- [ ] **Default to MultiSport, not Demo.** iOS defaults to `.multisport`;
+      Android defaults to `ProviderChoice.DEMO`, so a first-time user lands on a
+      sign-in form wired to the fake backend with no way to tell.
 
 ### 3. Smaller things
 
@@ -293,6 +335,8 @@ contract; the Wear side reads three of its keys.
 - [ ] The Wear app has no "card is on the phone" state because it has no
       custody; when it grows one, it needs the yellow notice its Apple
       counterpart has.
+- [ ] The Android `SetupPanel` has no icon, no status line under it and no
+      fixed height, so the screen reflows when the panel swaps for the code.
 
 ---
 

@@ -43,17 +43,14 @@ class WearSync(context: Context) {
         val request = PutDataMapRequest.create(WatchSync.DATA_PATH).apply {
             dataMap.putInt(WatchSync.VERSION_KEY, WatchSync.PROTOCOL_VERSION)
             dataMap.putString(WatchSync.REVOKE_KEY, CardLocation.REVOKED.name)
-            dataMap.putLong("syncedAt", revocationCounter++)
+            // The Data Layer drops a byte-identical item, and a revoke carries
+            // no timestamp of its own. A process-lifetime counter is not enough
+            // here: it restarts at zero, so the first revoke after a relaunch
+            // could match an earlier one exactly and be coalesced away - losing
+            // the one instruction that must always land.
+            dataMap.putLong("syncedAt", System.currentTimeMillis())
         }.asPutDataRequest().setUrgent()
 
         dataClient.putDataItem(request)
-    }
-
-    private companion object {
-        /**
-         * The Data Layer drops a byte-identical item, and a revoke carries no
-         * timestamp of its own - so give consecutive ones something to differ by.
-         */
-        var revocationCounter: Long = 0
     }
 }

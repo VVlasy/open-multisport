@@ -17,16 +17,21 @@ class SnapshotListenerService : WearableListenerService() {
             if (event.dataItem.uri.path != WatchSync.DATA_PATH) return@forEach
 
             val map = DataMapItem.fromDataItem(event.dataItem).dataMap
-            val version = map.getInt(WatchSync.VERSION_KEY, WatchSync.PROTOCOL_VERSION)
-            // A newer phone build: keep what we have rather than half-read it.
-            if (version > WatchSync.PROTOCOL_VERSION) return@forEach
 
-            // A revoke carries no snapshot: the card has moved off this pair,
-            // so drop what is on disk rather than keep showing a dead code.
+            // Before the version guard, deliberately. A revoke carries no
+            // snapshot - the card has moved off this pair - and it is the one
+            // instruction that must never be dropped, because dropping it
+            // leaves a live code on a wrist that is no longer entitled to one.
+            // The version rule exists to stop a payload being half-read; a
+            // revoke has nothing to read.
             if (map.getString(WatchSync.REVOKE_KEY) == CardLocation.REVOKED.name) {
                 store.clear()
                 return@forEach
             }
+
+            val version = map.getInt(WatchSync.VERSION_KEY, WatchSync.PROTOCOL_VERSION)
+            // A newer phone build: keep what we have rather than half-read it.
+            if (version > WatchSync.PROTOCOL_VERSION) return@forEach
 
             map.getString(WatchSync.SNAPSHOT_KEY)?.let(store::write)
         }

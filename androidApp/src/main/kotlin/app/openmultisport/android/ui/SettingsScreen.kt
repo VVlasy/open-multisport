@@ -1,5 +1,6 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,8 @@ fun SettingsScreen(viewModel: CardViewModel, onBack: () -> Unit, onSetUpCard: ()
     var deviceMode by remember { mutableStateOf(CoreEnvironment.loginDeviceMode(context)) }
     // The demo backend is a plain object, so nothing recomposes on its own.
     var demoRevision by remember { mutableIntStateOf(0) }
+    var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
+    var developerTaps by remember { mutableIntStateOf(0) }
 
     Column(
         modifier = Modifier
@@ -54,47 +57,49 @@ fun SettingsScreen(viewModel: CardViewModel, onBack: () -> Unit, onSetUpCard: ()
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall)
 
-        SectionTitle("Backend")
-        Column(Modifier.selectableGroup()) {
-            ProviderChoice.entries.forEach { choice ->
-                ChoiceRow(choice.displayName, provider == choice) {
-                    provider = choice
-                    CoreEnvironment.setProviderChoice(context, choice)
-                    viewModel.rebuildClient()
+        if (developerMode) {
+            SectionTitle("Backend")
+            Column(Modifier.selectableGroup()) {
+                ProviderChoice.entries.forEach { choice ->
+                    ChoiceRow(choice.displayName, provider == choice) {
+                        provider = choice
+                        CoreEnvironment.setProviderChoice(context, choice)
+                        viewModel.rebuildClient()
+                    }
                 }
+            }
+
+            SectionTitle("Login device id")
+            Column(Modifier.selectableGroup()) {
+                LoginDeviceMode.entries.forEach { mode ->
+                    ChoiceRow(mode.displayName, deviceMode == mode) {
+                        deviceMode = mode
+                        viewModel.setLoginDeviceMode(mode)
+                    }
+                }
+            }
+            Text(
+                when (deviceMode) {
+                    LoginDeviceMode.GENERATE ->
+                        "Generate new: this phone mints its own installation id and shows a code " +
+                            "only once the card has been claimed for it, the way the official app " +
+                            "behaves — one device at a time. Setting up moves the card here and " +
+                            "stops the official app showing its QR until you set it up there again."
+                    LoginDeviceMode.COPY ->
+                        "Copy from server: this phone reuses whichever installation id the card is " +
+                            "already registered to, so a code appears at once and nothing on the " +
+                            "server changes. Two devices then show the same code, which the real " +
+                            "app never does."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+
+            OutlinedButton(onClick = onSetUpCard, modifier = Modifier.fillMaxWidth()) {
+                Text("Run card setup again")
             }
         }
 
-        SectionTitle("Login device id")
-        Column(Modifier.selectableGroup()) {
-            LoginDeviceMode.entries.forEach { mode ->
-                ChoiceRow(mode.displayName, deviceMode == mode) {
-                    deviceMode = mode
-                    viewModel.setLoginDeviceMode(mode)
-                }
-            }
-        }
-        Text(
-            when (deviceMode) {
-                LoginDeviceMode.GENERATE ->
-                    "Generate new: this phone mints its own installation id and shows a code " +
-                        "only once the card has been claimed for it, the way the official app " +
-                        "behaves — one device at a time. Setting up moves the card here and " +
-                        "stops the official app showing its QR until you set it up there again."
-                LoginDeviceMode.COPY ->
-                    "Copy from server: this phone reuses whichever installation id the card is " +
-                        "already registered to, so a code appears at once and nothing on the " +
-                        "server changes. Two devices then show the same code, which the real " +
-                        "app never does."
-            },
-            style = MaterialTheme.typography.bodySmall,
-        )
-
-        OutlinedButton(onClick = onSetUpCard, modifier = Modifier.fillMaxWidth()) {
-            Text("Run card setup again")
-        }
-
-        if (provider == ProviderChoice.DEMO) {
+        if (developerMode && provider == ProviderChoice.DEMO) {
             HorizontalDivider()
             SectionTitle("Demo backend")
             // Keyed on the revision so the lines are re-read after a control
@@ -156,7 +161,26 @@ fun SettingsScreen(viewModel: CardViewModel, onBack: () -> Unit, onSetUpCard: ()
         Text(
             "Installation id: ${viewModel.installationId}",
             style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.clickable {
+                if (developerMode) return@clickable
+                developerTaps++
+                if (developerTaps >= 10) {
+                    developerTaps = 0
+                    developerMode = true
+                    CoreEnvironment.setDeveloperMode(context, true)
+                }
+            },
         )
+
+        if (developerMode) {
+            TextButton(
+                onClick = {
+                    developerMode = false
+                    CoreEnvironment.setDeveloperMode(context, false)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Hide developer settings") }
+        }
 
         if (viewModel.isSignedIn) {
             Button(onClick = { viewModel.signOut(); onBack() }, modifier = Modifier.fillMaxWidth()) {
