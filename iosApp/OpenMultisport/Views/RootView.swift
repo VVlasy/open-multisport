@@ -4,19 +4,23 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var model: CardModel
     @State private var unseenCount: Int = 0
+    @State private var selectedTab = 0
     @State private var needsRegion = !CoreEnvironment.hasSelectedRegion
 
     var body: some View {
         Group {
             if model.isSignedIn {
-                TabView {
+                TabView(selection: tabSelection) {
                     CardScreen()
                         .tabItem { Label("Card", systemImage: "qrcode") }
+                        .tag(0)
                     NotificationsScreen(unseenCount: $unseenCount)
                         .tabItem { Label("Alerts", systemImage: "bell") }
                         .badge(unseenCount)
+                        .tag(1)
                     SettingsScreen()
                         .tabItem { Label("Settings", systemImage: "gearshape") }
+                        .tag(2)
                 }
                 .task { await refreshUnseenCount() }
             } else {
@@ -35,6 +39,27 @@ struct RootView: View {
             })
             .interactiveDismissDisabled()
         }
+    }
+
+    /// Refuses tab changes while the card belongs to another phone.
+    ///
+    /// The bar stays on screen - hiding it moved the layout and told the user
+    /// nothing - but it does not navigate: that state has an undismissable
+    /// sheet over it, and letting the tabs work would just offer a way around
+    /// a question the app means you to answer. Setting the card up here, or
+    /// signing out, are the two ways forward.
+    ///
+    /// Done as a binding rather than `.disabled(_:)` on the TabView, which
+    /// propagates through the environment into the presented sheet and would
+    /// have deadened the very buttons that are the way out.
+    private var tabSelection: Binding<Int> {
+        Binding(
+            get: { selectedTab },
+            set: { newValue in
+                guard !model.isRegisteredElsewhere else { return }
+                selectedTab = newValue
+            }
+        )
     }
 
     private func refreshUnseenCount() async {

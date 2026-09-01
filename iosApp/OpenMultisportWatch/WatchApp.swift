@@ -98,8 +98,31 @@ final class WatchCardModel: ObservableObject {
     /// otherwise. Two devices showing a code from opposite sides of a building
     /// is the thing custody exists to prevent.
     var canShowCode: Bool {
+        // Checked before the transfer shortcut: a card registered to some other
+        // device is refused at the reader no matter who holds it, and holding
+        // it is exactly the case where nobody else is around to say so.
+        if isCardElsewhere { return false }
         if isTransferred { return true }
         return phonePresence != .away
+    }
+
+    /// True when this watch's own refresh found the card registered to a
+    /// different device than the one it holds.
+    ///
+    /// A transferred watch is independent by design, which cuts both ways: no
+    /// phone means nothing to send it a revoke, so without this it would go on
+    /// drawing codes from a retired identity indefinitely - codes the reader
+    /// rejects, with nothing on screen admitting it.
+    @Published private(set) var isCardElsewhere = false
+
+    var unavailableTitle: String {
+        isCardElsewhere ? "Card is on another device" : "Card is available on iPhone"
+    }
+
+    var unavailableDetail: String {
+        isCardElsewhere
+            ? "The card was activated on a different device, so a code from this watch would be refused. Set it up again from your iPhone."
+            : "Only available when your iPhone is nearby. Transfer the card to this watch to use it on its own."
     }
 
     /// Whether the phone is around, with a deliberate hesitation in the middle.
@@ -251,10 +274,13 @@ final class WatchCardModel: ObservableObject {
             setPresence(.present)
             return
         }
-        guard isSessionReady else {
-            setPresence(.checking)
-            return
-        }
+        // No early return for an unactivated session. It used to sit in
+        // `checking` indefinitely when the session never came up - and
+        // `checking` shows the code, so a watch whose session failed would
+        // display one forever with a spinner over it and never admit the phone
+        // was unreachable. Not knowing has to resolve to "not available" like
+        // any other failure to confirm; if the session does activate and the
+        // phone is there, reachability flips it straight back.
         guard phonePresence != .away else { return }
         // Already counting down: let it finish. Restarting the clock on every
         // poll would mean the grace never expires and the notice never appears.
@@ -396,8 +422,28 @@ final class WatchCardModel: ObservableObject {
 
     private func apply(_ snapshot: CardSnapshot) {
         self.snapshot = snapshot
+        reconcileDeviceBinding(snapshot)
         recompute()
         startTicking() // the interval depends on which credential arrived
+    }
+
+    /// The device a MultiSport credential is bound to, if it has one.
+    private func deviceId(of snapshot: CardSnapshot) -> String? {
+        (snapshot.credential as? CheckInCredentialMultisport)?.installationId
+    }
+
+    /// Compares only while transferred. In mirror mode the phone is the
+    /// authority - if it re-registers the card, the id it sends *is* the right
+    /// one and adopting it is correct. Independent, there is nobody to defer
+    /// to, so a changed id means the card has moved on without this watch.
+    private func reconcileDeviceBinding(_ snapshot: CardSnapshot) {
+        guard let current = deviceId(of: snapshot) else { return }
+        guard isTransferred, let held = receiver.storedCardDeviceId() else {
+            receiver.setCardDeviceId(current)
+            isCardElsewhere = false
+            return
+        }
+        isCardElsewhere = held != current
     }
 
     private func recompute() {

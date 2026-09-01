@@ -9,6 +9,13 @@ struct WatchCardScreen: View {
     /// Anchors for the two things worth jumping between.
     private enum Anchor: Hashable { case code, profile }
 
+    @State private var showUnavailableSheet = false
+    /// Deliberately never reset while the app runs. On the phone the equivalent
+    /// state is rare and sticky, so announcing on every arrival is fine. Here
+    /// "the phone is not nearby" comes and goes all day - re-announcing each
+    /// time would be a nag, so it is said once and then left to the banner.
+    @State private var hasAnnouncedUnavailable = false
+
     /// The link's type size, and the row height derived from it. Both offsets
     /// below are expressed in these rather than in pixels picked by eye, so
     /// they stay proportionate if the label ever changes size.
@@ -48,6 +55,11 @@ struct WatchCardScreen: View {
             }
         }
         .ignoresSafeArea(edges: .top)
+        .sheet(isPresented: $showUnavailableSheet) { unavailableSheet }
+        .onAppear { announceUnavailableIfNeeded() }
+        .onChange(of: model.canShowCode) { _, canShow in
+            if !canShow { announceUnavailableIfNeeded() }
+        }
     }
 
     private var content: some View {
@@ -80,29 +92,37 @@ struct WatchCardScreen: View {
             VStack(spacing: 10) {
                 if model.isRevoked, !model.isRevokeAcknowledged {
                     revokedView
-                } else if model.code != nil, !model.canShowCode {
-                    mirrorView
                 } else if let code = model.code {
-                    // Only the code is in doubt, so only the code is replaced -
-                    // the name and photo below are still true while the watch
-                    // works out whether the phone is there, and swapping the
-                    // whole screen for a spinner threw them away for no reason.
+                    // The card is here either way - what changes is whether
+                    // this watch may use it. Unavailable states blur the code
+                    // and say why above it, rather than replacing the screen:
+                    // the name and photo below stay true regardless.
+                    if !model.canShowCode {
+                        unavailableBanner
+                    }
+
                     Group {
                         if model.isConfirmingPhone {
                             checkingView
-                        } else {
+                        } else if model.canShowCode {
                             // As large as the screen will take. The code is the
                             // reason the app exists, and module size is what
                             // decides whether a reader locks on at arm's length.
                             CheckInCodeView(code: code, maxHeight: 150)
+                        } else {
+                            blurredCode(code)
                         }
                     }
                     .id(Anchor.code)
 
                     // One quiet line, not a stack of badges. At a turnstile the
                     // code is the only thing that matters; everything else is
-                    // there to be glanced at, not read.
-                    statusLine(for: code)
+                    // there to be glanced at, not read. Withheld when the code
+                    // is blurred - a countdown for a code nobody can scan is
+                    // noise, and the banner above already said why.
+                    if model.canShowCode {
+                        statusLine(for: code)
+                    }
 
                     // Who the card belongs to, for the person checking it.
                     profile
@@ -273,22 +293,64 @@ struct WatchCardScreen: View {
     ///
     /// Yellow, not red: nothing is wrong and nothing has been taken away - the
     /// watch is a mirror in this mode, and a mirror needs the thing it reflects.
-    private var mirrorView: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "iphone.gen3")
-                .font(.title2)
-                .foregroundStyle(.yellow)
-            Text("Card is available on iPhone")
-                .font(.headline)
-                .multilineTextAlignment(.center)
-            Text("Only available when your iPhone is nearby. Transfer the card to this watch to use it on its own.")
+    /// Sits above the code so the reason is read before the blur is puzzled at.
+    private var unavailableBanner: some View {
+        Label(model.unavailableTitle,
+              systemImage: model.isCardElsewhere ? "exclamationmark.triangle.fill" : "iphone")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.yellow)
+            .multilineTextAlignment(.center)
+            .padding(.top, 2)
+    }
+
+    /// The card, present but not this watch's to use.
+    ///
+    /// Blurred past anything a reader could lock onto: in mirror mode the
+    /// phone is the holder, and offering a scannable code here is exactly the
+    /// duplicate that custody exists to prevent.
+    private func blurredCode(_ code: RenderedCode) -> some View {
+        CheckInCodeView(code: code, maxHeight: 150)
+            .blur(radius: 10)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                Image(systemName: model.isCardElsewhere ? "exclamationmark.triangle.fill" : "iphone.gen3")
+                    .font(.system(size: 20))
+                    .foregroundStyle(model.isCardElsewhere ? .red : .yellow)
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { showUnavailableSheet = true }
+    }
+
+    /// The same words the screen used to be replaced by, now a sheet.
+    private var unavailableSheet: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Image(systemName: model.isCardElsewhere ? "exclamationmark.triangle.fill" : "iphone.gen3")
+                    .font(.title2)
+                    .foregroundStyle(model.isCardElsewhere ? .red : .yellow)
+                Text(model.unavailableTitle)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                Text(model.unavailableDetail)
+                    .font(.caption2)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                Button("Try again") {
+                    model.refresh()
+                    showUnavailableSheet = false
+                }
                 .font(.caption2)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-            Button("Try again", action: model.refresh)
-                .font(.caption2)
+            }
+            .padding(.horizontal, 4)
         }
-        .padding(.top, 12)
+    }
+
+    private func announceUnavailableIfNeeded() {
+        guard model.code != nil, !model.canShowCode, !hasAnnouncedUnavailable else { return }
+        hasAnnouncedUnavailable = true
+        showUnavailableSheet = true
     }
 
     private var revokedView: some View {

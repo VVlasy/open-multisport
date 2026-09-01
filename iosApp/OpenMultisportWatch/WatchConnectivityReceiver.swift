@@ -74,6 +74,17 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         WatchAvatar.Cache.load(for: avatarProviderId)
     }
 
+    /// The virtual-access device the card this watch holds is registered to.
+    /// Kept so an independent watch can notice the registration moving without
+    /// waiting for the phone to tell it.
+    func storedCardDeviceId() -> String? {
+        try? String(contentsOf: cardDeviceURL, encoding: .utf8)
+    }
+
+    func setCardDeviceId(_ deviceId: String) {
+        try? deviceId.write(to: cardDeviceURL, atomically: true, encoding: .utf8)
+    }
+
     func cachedCardArt() -> Data? {
         WatchAvatar.Cache.load(for: WatchCardArt.cacheKey)
     }
@@ -109,6 +120,11 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     private var regionURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("region.txt")
+    }
+
+    private var cardDeviceURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("card_device.txt")
     }
 
     private var custodyStampURL: URL {
@@ -321,6 +337,7 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             clearCredentials()
             try? FileManager.default.removeItem(at: cacheURL)
             try? FileManager.default.removeItem(at: regionURL)
+            try? FileManager.default.removeItem(at: cardDeviceURL)
             WatchAvatar.Cache.delete(for: avatarProviderId)
             WatchAvatar.Cache.delete(for: WatchCardArt.cacheKey)
             isTransferred = false

@@ -7,6 +7,10 @@ struct CardScreen: View {
     @State private var previousBrightness: CGFloat?
     @State private var showTransferSheet = false
     @State private var showReclaimSheet = false
+    @State private var showElsewhereSheet = false
+    /// So the sheet announces itself once per arrival at the state, not on
+    /// every return to this tab.
+    @State private var hasAnnouncedElsewhere = false
     @State private var showCardSetup = false
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
 
@@ -35,7 +39,7 @@ struct CardScreen: View {
                               model.code != nil || model.needsCardSetup {
                         // Second from the top by design: the hand-off is a
                         // navigation-level act, not a detail of the code below.
-                        if !model.needsCardSetup, connectivity.isWatchAppInstalled {
+                        if showsCardDetails, connectivity.isWatchAppInstalled {
                             HStack {
                                 Spacer()
                                 Button {
@@ -47,10 +51,14 @@ struct CardScreen: View {
                                     }
                                     .font(.footnote)
                                 }
+                                // Present but dead while the card belongs to
+                                // another phone: handing it on would only put a
+                                // second unusable code on a wrist.
+                                .disabled(model.isRegisteredElsewhere)
                             }
                         }
 
-                        if !model.needsCardSetup {
+                        if showsCardDetails {
                             PhotoVerificationBanner(snapshot: snapshot)
                         }
 
@@ -62,7 +70,14 @@ struct CardScreen: View {
                         // does not drag the card details up the screen.
                         VStack(spacing: 6) {
                             Group {
-                                if model.needsCardSetup {
+                                // Registered elsewhere is checked first: there
+                                // *is* a code, it just is not this device's to
+                                // use, so it is shown blurred rather than
+                                // replaced. Everything else that needs setting
+                                // up has no code at all and keeps the panel.
+                                if model.isRegisteredElsewhere, let code = model.code {
+                                    blurredCode(code)
+                                } else if model.needsCardSetup {
                                     setupPanel
                                 } else if let code = model.code {
                                     CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
@@ -83,9 +98,7 @@ struct CardScreen: View {
                             }
                         }
 
-                        // Suppressed while the card has moved to another device:
-                        // the face and card details must not read as valid.
-                        if !model.needsCardSetup {
+                        if showsCardDetails {
                             CardSummary(snapshot: snapshot, providerId: model.client.providerId)
 
                             if let usage = snapshot.usage {
@@ -106,17 +119,50 @@ struct CardScreen: View {
                 .pullRevealedUpdated(model.lastUpdated)
             }
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showElsewhereSheet) {
+                CardElsewhereSheet(onSetUp: {
+                        // A beat after the dismissal: two sheets presented from
+                        // the same view in one runloop turn and the second is
+                        // swallowed.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            showCardSetup = true
+                        }
+                }, onSignOut: {
+                    Task { await model.signOut() }
+                })
+            }
+            .onChange(of: model.isRegisteredElsewhere) { _, elsewhere in
+                if !elsewhere { hasAnnouncedElsewhere = false }
+                announceElsewhereIfNeeded()
+            }
             .sheet(isPresented: $showTransferSheet) {
                 CustodyProgressSheet(handoff: .toWatch, onConfirm: performTransfer)
             }
             .sheet(isPresented: $showReclaimSheet) {
                 CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
             }
-            .sheet(isPresented: $showCardSetup) {
+            .sheet(isPresented: $showCardSetup, onDismiss: {
+                // Cancelling setup must put the explanation back. The blurred
+                // code has no badge and no tap target, so without this the
+                // screen is left saying nothing at all - and re-announcing is
+                // gated on a flag that has already been spent.
+                //
+                // Re-checked after the dismissal rather than during it: the
+                // state may still be settling if the setup actually succeeded,
+                // and two sheets in one runloop turn swallows the second.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    if model.isRegisteredElsewhere {
+                        showElsewhereSheet = true
+                    }
+                }
+            }) {
                 CardSetupScreen()
             }
             .refreshable { await model.load(forceRefresh: true) }
-            .onAppear(perform: raiseBrightness)
+            .onAppear {
+                raiseBrightness()
+                announceElsewhereIfNeeded()
+            }
             .onDisappear(perform: restoreBrightness)
         }
     }
@@ -168,7 +214,7 @@ struct CardScreen: View {
         HStack(spacing: 6) {
             Image(systemName: "exclamationmark.triangle")
             Text(model.isRegisteredElsewhere
-                 ? "No code here until the card is activated on this iPhone"
+                 ? "Registered to another device"
                  : "No code yet - the card is not active on any device")
         }
         .font(.footnote)
@@ -246,6 +292,41 @@ struct CardScreen: View {
     private func performReclaim() {
         model.reclaimToPhone()
         connectivity.sendReclaim()
+    }
+
+    /// Whether the photo, number and usage belong on screen.
+    ///
+    /// They do whenever a card actually exists - including when it is
+    /// registered to another phone. It is still the member's card and the
+    /// details are still true; the only thing this device may not offer is a
+    /// usable code, and the blur says so. They are withheld only when there is
+    /// no card registered anywhere yet, where there would be nothing to show.
+    private var showsCardDetails: Bool {
+        !model.needsCardSetup || model.isRegisteredElsewhere
+    }
+
+    /// The card, present but not this device's to use.
+    ///
+    /// Blurred hard enough that no reader could lock onto it - the point is to
+    /// show that a card exists here without offering a code that would be
+    /// refused at the turnstile.
+    private func blurredCode(_ code: RenderedCode) -> some View {
+        CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
+            .blur(radius: 14)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            // Nothing over the blur, and no tap target. The sheet cannot be
+            // dismissed, so this code is never on screen without the
+            // explanation already in front of it - a badge here would only
+            // repeat what the sheet is saying, and the blur alone is plain
+            // enough. The watch keeps both: there the sheet is dismissable.
+    }
+
+    /// Shown on arrival at the state, and on returning to a screen that is
+    /// still in it - but only once, so switching tabs is not a nag.
+    private func announceElsewhereIfNeeded() {
+        guard model.isRegisteredElsewhere, !hasAnnouncedElsewhere else { return }
+        hasAnnouncedElsewhere = true
+        showElsewhereSheet = true
     }
 
     /// A dim screen is the most common reason a reader will not scan - but it
