@@ -40,31 +40,40 @@ struct CardComplicationView: View {
     var body: some View {
         switch family {
         case .accessoryInline:
-            Label("Check in", systemImage: "qrcode")
+            // Inline is a single line of text; the mark would be shrunk to
+            // nothing, so this is the one family that stays typographic.
+            Text("OpenMultisport")
 
         case .accessoryRectangular:
             HStack(spacing: 8) {
-                Image(systemName: "qrcode")
-                    .font(.title2)
+                mark.frame(width: 24, height: 24)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Check in").font(.headline)
+                    Text("OpenMultisport").font(.headline)
                     Text("Open your card").font(.caption2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
         case .accessoryCorner:
-            Image(systemName: "qrcode")
-                .font(.title)
-                .widgetLabel("Check in")
+            mark
+                .frame(width: 22, height: 22)
+                .widgetLabel("OpenMultisport")
 
         default: // .accessoryCircular, and anything added later
             ZStack {
                 AccessoryWidgetBackground()
-                Image(systemName: "qrcode")
-                    .font(.title2)
+                mark.padding(5)
             }
         }
+    }
+
+    /// The app's own mark. It is a white shape on transparency, exported as a
+    /// template so the watch face tints it like every other complication -
+    /// the full app icon would arrive as a filled square once desaturated.
+    private var mark: some View {
+        Image("ComplicationIcon")
+            .resizable()
+            .scaledToFit()
     }
 }
 
@@ -76,7 +85,7 @@ struct CardComplication: Widget {
                 // face, so the container itself stays out of the way.
                 .containerBackground(.clear, for: .widget)
         }
-        .configurationDisplayName("Check in")
+        .configurationDisplayName("OpenMultisport")
         .description("Opens your card, one tap from the watch face.")
         .supportedFamilies([
             .accessoryCircular,

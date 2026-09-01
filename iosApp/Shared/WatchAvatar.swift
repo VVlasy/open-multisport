@@ -72,3 +72,12 @@ enum WatchAvatar {
         }
     }
 }
+
+/// The card artwork rides the same payload the same way, downscaled with the
+/// same encoder and kept in the same file cache under its own key. It is a
+/// separate name rather than a second avatar because the two are cleared at
+/// different moments - a photo change keeps the card art, a revoke drops both.
+enum WatchCardArt {
+    static let key = "cardArt"
+    static let cacheKey = "cardart"
+}

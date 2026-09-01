@@ -27,13 +27,17 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
 
     /// Called on the main actor whenever a newer snapshot arrives.
     var onSnapshot: ((CardSnapshot) -> Void)?
-    /// Called when revocation is received.
-    var onRevoke: (() -> Void)?
-    /// Called when the phone takes the card back. The card stays; only custody
-    /// changes, so the watch is a mirror again rather than an independent holder.
-    var onReclaim: (() -> Void)?
+    /// Called on the main thread after any custody change - transfer, reclaim
+    /// or revoke. One callback rather than one per direction, because the pair
+    /// this replaced was missing the transfer case entirely: the receiver
+    /// flipped and the model, which copies these flags exactly once at start,
+    /// never heard. Readers pull the flags they need; nothing is inferred from
+    /// which callback fired.
+    var onCustodyChange: (() -> Void)?
     /// Called when a newer holder photo arrives.
     var onAvatar: ((Data) -> Void)?
+    /// Called when newer card artwork arrives.
+    var onCardArt: ((Data) -> Void)?
     /// Called with (isPhoneReachable, isSessionReady) whenever either changes.
     var onReachabilityChange: ((Bool, Bool) -> Void)?
 
@@ -70,8 +74,17 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         WatchAvatar.Cache.load(for: avatarProviderId)
     }
 
+    func cachedCardArt() -> Data? {
+        WatchAvatar.Cache.load(for: WatchCardArt.cacheKey)
+    }
+
     private var session: WCSession?
     private var didRequestActivation = false
+
+    /// The stamp of the newest custody instruction applied. Anything older is
+    /// ignored, which is what makes this immune to delivery order - and the
+    /// retained application context is nothing if not out of order.
+    private var lastCustodyAtMillis: Int64 = 0
 
     /// Set when a refresh is wanted before the session can carry it, and
     /// retried the moment activation or reachability says it can.
@@ -96,6 +109,11 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     private var regionURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("region.txt")
+    }
+
+    private var custodyStampURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("custody_stamp.txt")
     }
 
     private var stateURL: URL {
@@ -228,72 +246,32 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         session.transferUserInfo(request)
     }
 
+    /// Live and retained payloads go through the same door: the custody stamp
+    /// already distinguishes current from stale, and does it correctly even
+    /// when a retained context is *delivered* after a newer instruction.
+    ///
+    /// Always hops to the main queue first. Delegate callbacks arrive on a
+    /// background queue while `activate()` calls this from the main thread -
+    /// and `activationDidCompleteWith` re-handles the very context `activate()`
+    /// just handled, concurrently. The stamp's check-then-set is only a
+    /// defence if it runs on one queue; raced, two payloads can both pass the
+    /// guard and land in either order.
     private func handle(payload: [String: Any]) {
-        // Check for revoke first.
-        if WatchSync.shared.isRevoke(payload: payload) {
-            persistState(transferred: false, revoked: true, acknowledged: false)
-            clearCredentials()
-            // The cached card has to go with it. Leaving it on disk would mean
-            // a revoked watch shows the code again the moment the notice is
-            // dismissed, or at the next launch - which is the whole thing
-            // revocation exists to stop.
-            try? FileManager.default.removeItem(at: cacheURL)
-            try? FileManager.default.removeItem(at: regionURL)
-            WatchAvatar.Cache.delete(for: avatarProviderId)
-            DispatchQueue.main.async {
-                self.isTransferred = false
-                self.isRevoked = true
-                self.onRevoke?()
-            }
-            return
-        }
+        DispatchQueue.main.async { self.processOnMain(payload) }
+    }
 
-        // The phone taking the card back. Not a revoke: the card stays.
-        if WatchSync.shared.isReclaim(payload: payload) {
-            persistState(transferred: false, revoked: false, acknowledged: false)
-            clearCredentials()
-            DispatchQueue.main.async {
-                self.isTransferred = false
-                self.isRevoked = false
-                self.onReclaim?()
-            }
-        }
-
-        // A plain snapshot - one with no transfer key - can only have come
-        // from a phone that still holds the card: `reconcile` refuses to sync
-        // otherwise. So receiving one is proof this watch is a mirror, and the
-        // custody flag is corrected from it rather than being trusted to have
-        // stayed right across app versions and failed reclaims.
-        if !WatchSync.shared.isTransfer(payload: payload),
-           payload[WatchSync.shared.SNAPSHOT_KEY] is String,
-           isTransferred {
-            persistState(transferred: false, revoked: isRevoked, acknowledged: isRevokeAcknowledged)
-            DispatchQueue.main.async {
-                self.isTransferred = false
-                self.onReclaim?()
-            }
-        }
-
-        // Check for transfer.
-        if WatchSync.shared.isTransfer(payload: payload) {
-            if let creds = WatchSync.shared.credentials(payload: payload), !creds.isEmpty {
-                try? creds.write(to: credentialsURL, atomically: true, encoding: .utf8)
-            }
-            if let region = WatchSync.shared.region(payload: payload), !region.isEmpty {
-                try? region.write(to: regionURL, atomically: true, encoding: .utf8)
-            }
-            persistState(transferred: true, revoked: false, acknowledged: false)
-            DispatchQueue.main.async {
-                self.isTransferred = true
-                self.isRevoked = false
-            }
-        }
+    private func processOnMain(_ payload: [String: Any]) {
+        applyCustody(from: payload)
 
         // The photo rides along with the card and is kept whether or not the
         // rest of the payload turns out to be usable.
         if let avatar = payload[WatchAvatar.key] as? Data, !avatar.isEmpty {
             WatchAvatar.Cache.save(avatar, for: avatarProviderId)
-            DispatchQueue.main.async { self.onAvatar?(avatar) }
+            onAvatar?(avatar)
+        }
+        if let art = payload[WatchCardArt.key] as? Data, !art.isEmpty {
+            WatchAvatar.Cache.save(art, for: WatchCardArt.cacheKey)
+            onCardArt?(art)
         }
 
         // Process snapshot.
@@ -303,10 +281,62 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         guard let snapshot = SnapshotCodec.shared.decode(text: text) else { return }
 
         try? text.write(to: cacheURL, atomically: true, encoding: .utf8)
-        DispatchQueue.main.async {
-            self.onSnapshot?(snapshot)
-            self.drainHeldTasks()
+        onSnapshot?(snapshot)
+        drainHeldTasks()
+    }
+
+    /// Applies the custody instruction a payload carries, if it is newer than
+    /// the last one applied.
+    ///
+    /// Custody used to be worked out from what a message contained - a plain
+    /// snapshot meant the phone held the card, a transfer key meant the watch
+    /// did. That cannot survive reordering, and reordering is normal here: the
+    /// application context is a single retained slot the system hands over
+    /// whenever the watch next wakes, so a context written *before* a transfer
+    /// is routinely delivered *after* it. The phone now states custody outright
+    /// and stamps it, and anything stale is dropped on the floor.
+    private func applyCustody(from payload: [String: Any]) {
+        guard let custody = WatchSync.shared.custody(payload: payload),
+              let stamp = WatchSync.shared.custodyAt(payload: payload)?.int64Value,
+              stamp > lastCustodyAtMillis else { return }
+
+        lastCustodyAtMillis = stamp
+        try? String(stamp).write(to: custodyStampURL, atomically: true, encoding: .utf8)
+
+        switch custody {
+        case "WATCH":
+            if let creds = WatchSync.shared.credentials(payload: payload), !creds.isEmpty {
+                try? creds.write(to: credentialsURL, atomically: true, encoding: .utf8)
+            }
+            if let region = WatchSync.shared.region(payload: payload), !region.isEmpty {
+                try? region.write(to: regionURL, atomically: true, encoding: .utf8)
+            }
+            persistState(transferred: true, revoked: false, acknowledged: false)
+            isTransferred = true
+            isRevoked = false
+            isRevokeAcknowledged = false
+
+        case "REVOKED":
+            persistState(transferred: false, revoked: true, acknowledged: false)
+            clearCredentials()
+            try? FileManager.default.removeItem(at: cacheURL)
+            try? FileManager.default.removeItem(at: regionURL)
+            WatchAvatar.Cache.delete(for: avatarProviderId)
+            WatchAvatar.Cache.delete(for: WatchCardArt.cacheKey)
+            isTransferred = false
+            isRevoked = true
+            isRevokeAcknowledged = false
+
+        default: // PHONE - the card is a mirror again, and stays on disk.
+            guard isTransferred || isRevoked else { return }
+            clearCredentials()
+            persistState(transferred: false, revoked: false, acknowledged: false)
+            isTransferred = false
+            isRevoked = false
+            isRevokeAcknowledged = false
         }
+
+        onCustodyChange?()
     }
 
     private func persistState(transferred: Bool, revoked: Bool, acknowledged: Bool) {
@@ -326,6 +356,11 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     }
 
     private func loadPersistedState() {
+        // The stamp loads unconditionally. It is written before the state file,
+        // so a crash between the two writes must not come back with stamp zero
+        // and let an old queued instruction reapply.
+        lastCustodyAtMillis = (try? String(contentsOf: custodyStampURL, encoding: .utf8))
+            .flatMap { Int64($0) } ?? 0
         guard let state = try? String(contentsOf: stateURL, encoding: .utf8) else { return }
         isTransferred = state.contains("transferred")
         isRevoked = state.contains("revoked")

@@ -19,6 +19,16 @@ data class CardTransferState(
      * leave two watches believing they hold it.
      */
     val watchDeviceId: String? = null,
+    /**
+     * When custody last changed, as decided by the phone.
+     *
+     * The watch cannot trust arrival order: an application context set before a
+     * transfer can still be *delivered* after it, because the context is a
+     * single retained slot handed over whenever the watch next wakes. So every
+     * custody instruction is stamped, and the watch ignores any stamp older
+     * than the one it has already applied.
+     */
+    val custodyChangedAtMillis: Long? = null,
 )
 
 /**

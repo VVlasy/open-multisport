@@ -319,9 +319,13 @@ class OpenMultisportClient(
                 transferredAtMillis = clock.nowMillis(),
                 lastWatchContactMillis = clock.nowMillis(),
                 watchDeviceId = watchDeviceId,
+                custodyChangedAtMillis = clock.nowMillis(),
             ),
         )
     }
+
+    /** The stamp to send with a custody instruction. See [CardTransferState]. */
+    val custodyChangedAtMillis: Long get() = readTransferState().custodyChangedAtMillis ?: 0L
 
     /**
      * True when [deviceId] is a watch other than the one holding the card.
@@ -430,11 +434,21 @@ class OpenMultisportClient(
     }
 
     fun reclaimToPhone() {
-        writeTransferState(CardTransferState(location = CardLocation.PHONE))
+        writeTransferState(
+            CardTransferState(
+                location = CardLocation.PHONE,
+                custodyChangedAtMillis = clock.nowMillis(),
+            ),
+        )
     }
 
     fun revokeFromWatch() {
-        writeTransferState(CardTransferState(location = CardLocation.REVOKED))
+        writeTransferState(
+            CardTransferState(
+                location = CardLocation.REVOKED,
+                custodyChangedAtMillis = clock.nowMillis(),
+            ),
+        )
     }
 
     fun canRevokeAfterDisconnect(): Boolean {

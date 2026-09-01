@@ -126,7 +126,7 @@ targets:
     info:
       path: OpenMultisportWatchWidget/Info.plist
       properties:
-        CFBundleDisplayName: Check in
+        CFBundleDisplayName: OpenMultisport
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

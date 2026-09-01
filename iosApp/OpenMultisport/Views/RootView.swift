@@ -92,13 +92,35 @@ struct SignInScreen: View {
                 Button {
                     Task { await submit() }
                 } label: {
-                    if isWorking { ProgressView() } else { Text("Sign in") }
+                    Group {
+                        if isWorking {
+                            ProgressView()
+                        } else {
+                            Label("Sign in", systemImage: "arrow.right.circle.fill")
+                                .font(.headline)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
                 }
+                .buttonStyle(.borderedProminent)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
                 .disabled(identifier.isEmpty || isWorking)
             }
-            .navigationTitle("OpenMultisport")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 6) {
+                        Image("AppMark")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 22, height: 22)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                        Text("OpenMultisport")
+                            .font(.headline)
+                    }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showSettings = true } label: {
                         Image(systemName: "gearshape")

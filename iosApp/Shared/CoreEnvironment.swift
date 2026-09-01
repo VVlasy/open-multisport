@@ -23,8 +23,10 @@ enum CoreEnvironment {
     /// Change this (or the stored preference) once the API is mapped.
     static var provider: ProviderChoice {
         get {
+            // The real backend by default: demo was the right default while
+            // the API was unmapped, and is a developer tool now that it is.
             guard let raw = UserDefaults.standard.string(forKey: "provider"),
-                  let choice = ProviderChoice(rawValue: raw) else { return .demo }
+                  let choice = ProviderChoice(rawValue: raw) else { return .multisport }
             return choice
         }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "provider") }

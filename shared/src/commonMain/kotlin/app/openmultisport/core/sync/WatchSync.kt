@@ -25,6 +25,16 @@ object WatchSync {
     val VERSION_KEY: String = "protocol"
 
     // ── Card custody keys (v2) ───────────────────────────────────────
+    /**
+     * Where the card is, as a [CardLocation] name, and when the phone decided
+     * that. Every payload carries both, so the watch never has to infer custody
+     * from what a message happens to contain - and never applies an instruction
+     * that is older than one it has already seen. Delivery order is not
+     * something either transport guarantees.
+     */
+    val CUSTODY_KEY: String = "custody"
+    val CUSTODY_AT_KEY: String = "custodyAt"
+
     val TRANSFER_KEY: String = "transfer"
     val CREDENTIALS_KEY: String = "credentials"
     val REVOKE_KEY: String = "revoke"
@@ -43,14 +53,22 @@ object WatchSync {
         SNAPSHOT_KEY to SnapshotCodec.encode(snapshot),
     )
 
+    fun custody(payload: Map<String, Any?>): String? = payload[CUSTODY_KEY] as? String
+
+    fun custodyAt(payload: Map<String, Any?>): Long? =
+        (payload[CUSTODY_AT_KEY] as? Number)?.toLong()
+
     fun encodeTransfer(
         snapshot: CardSnapshot,
         credentialsJson: String,
         region: String,
+        custodyAtMillis: Long,
     ): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
         SNAPSHOT_KEY to SnapshotCodec.encode(snapshot),
         TRANSFER_KEY to CardLocation.WATCH.name,
+        CUSTODY_KEY to CardLocation.WATCH.name,
+        CUSTODY_AT_KEY to custodyAtMillis,
         CREDENTIALS_KEY to credentialsJson,
         REGION_KEY to region,
     )
@@ -65,14 +83,18 @@ object WatchSync {
      * marked as revoked while the phone carries on syncing to it, which is a
      * contradiction the watch cannot show sensibly.
      */
-    fun encodeReclaim(): Map<String, Any> = mapOf(
+    fun encodeReclaim(custodyAtMillis: Long): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
         TRANSFER_KEY to CardLocation.PHONE.name,
+        CUSTODY_KEY to CardLocation.PHONE.name,
+        CUSTODY_AT_KEY to custodyAtMillis,
     )
 
-    fun encodeRevoke(): Map<String, Any> = mapOf(
+    fun encodeRevoke(custodyAtMillis: Long): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
         REVOKE_KEY to CardLocation.REVOKED.name,
+        CUSTODY_KEY to CardLocation.REVOKED.name,
+        CUSTODY_AT_KEY to custodyAtMillis,
     )
 
     /**

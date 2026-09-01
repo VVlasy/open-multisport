@@ -5,38 +5,78 @@ struct CardScreen: View {
     @EnvironmentObject private var model: CardModel
     @EnvironmentObject private var connectivity: PhoneConnectivity
     @State private var previousBrightness: CGFloat?
+    @State private var showTransferSheet = false
+    @State private var showReclaimSheet = false
+    @AppStorage("cardFullBrightness") private var cardFullBrightness = true
+
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
+                    // In the content rather than the navigation bar: the bar
+                    // can only render a title small and centred, and this is a
+                    // masthead - large, left, and happy to scroll away.
+                    HStack(spacing: 10) {
+                        Image("AppMark")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 34, height: 34)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        Text("OpenMultisport")
+                            .font(.largeTitle.bold())
+                        Spacer()
+                    }
+
                     if model.isCardOnWatch, !model.isDeviceSuperseded {
                         cardOnWatchView
                     } else if let snapshot = model.snapshot,
                               model.code != nil || model.isDeviceSuperseded {
-                        PhotoVerificationBanner(snapshot: snapshot)
-
-                        // The slot keeps its height whatever fills it, so
-                        // withdrawing the code does not drag the card details
-                        // up the screen.
-                        Group {
-                            if model.isDeviceSuperseded {
-                                supersededPanel
-                            } else if let code = model.code {
-                                CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
+                        // Second from the top by design: the hand-off is a
+                        // navigation-level act, not a detail of the code below.
+                        if !model.isDeviceSuperseded, connectivity.isWatchAppInstalled {
+                            HStack {
+                                Spacer()
+                                Button {
+                                    showTransferSheet = true
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text("Transfer to Apple Watch")
+                                        TransferToWatchGlyph(size: 14)
+                                    }
+                                    .font(.footnote)
+                                }
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
 
-                        // Same again for the line under it.
-                        Group {
-                            if model.isDeviceSuperseded {
-                                supersededLabel
-                            } else if let code = model.code {
-                                CountdownLabel(
-                                    code: code,
-                                    refreshesEverySecond: model.isLiveCode
-                                )
+                        PhotoVerificationBanner(snapshot: snapshot)
+
+                        // The code and its status line are one unit, closer to
+                        // each other than to anything else - the outer stack's
+                        // spacing is for separating sections, not a caption
+                        // from the thing it captions. The slot still keeps its
+                        // height whatever fills it, so withdrawing the code
+                        // does not drag the card details up the screen.
+                        VStack(spacing: 6) {
+                            Group {
+                                if model.isDeviceSuperseded {
+                                    supersededPanel
+                                } else if let code = model.code {
+                                    CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
+
+                            Group {
+                                if model.isDeviceSuperseded {
+                                    supersededLabel
+                                } else if let code = model.code {
+                                    CountdownLabel(
+                                        code: code,
+                                        refreshesEverySecond: model.isLiveCode,
+                                        nextRefreshAt: model.nextCodeRefreshAt
+                                    )
+                                }
                             }
                         }
 
@@ -53,11 +93,18 @@ struct CardScreen: View {
                         )
                     }
 
-                    StatusFooter(status: model.status, lastUpdated: model.lastUpdated)
+                    StatusFooter(status: model.status)
                 }
                 .padding()
+                .pullRevealedUpdated(model.lastUpdated)
             }
-            .navigationTitle("Check in")
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showTransferSheet) {
+                CustodyProgressSheet(handoff: .toWatch, onConfirm: performTransfer)
+            }
+            .sheet(isPresented: $showReclaimSheet) {
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+            }
             .refreshable { await model.load(forceRefresh: true) }
             .onAppear(perform: raiseBrightness)
             .onDisappear(perform: restoreBrightness)
@@ -122,10 +169,20 @@ struct CardScreen: View {
                 Text("Card is on your Apple Watch")
                     .font(.headline)
                     .multilineTextAlignment(.center)
-                Text("Check in from your watch — it works on its own, with or without this phone. Return the card in Settings to use it here again.")
+                Text("Check in from your watch — it works on its own, with or without this phone.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                // The action lives where the state is described. "You can do
+                // this in Settings" was a sentence doing a button's job.
+                Button {
+                    showReclaimSheet = true
+                } label: {
+                    Label("Return to iPhone", systemImage: "iphone")
+                        .font(.footnote)
+                }
+                .buttonStyle(.bordered)
+                .padding(.top, 4)
             }
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
@@ -151,8 +208,26 @@ struct CardScreen: View {
         }
     }
 
-    /// A dim screen is the most common reason a reader will not scan.
+    /// Identical to the Settings flow on purpose - custody moves only when the
+    /// watch confirms, wherever the hand-off started from.
+    private func performTransfer() {
+        guard let snapshot = model.snapshot else { return }
+        let creds = model.client.storedCredentialsJson() ?? ""
+        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+    }
+
+    /// Identical to the Settings flow: custody flips locally at once (the
+    /// phone is the authority and must not be stranded waiting on a watch in a
+    /// drawer), and the sheet reports when the watch confirms it let go.
+    private func performReclaim() {
+        model.reclaimToPhone()
+        connectivity.sendReclaim()
+    }
+
+    /// A dim screen is the most common reason a reader will not scan - but it
+    /// is the user's screen, so it is their call. Default on.
     private func raiseBrightness() {
+        guard cardFullBrightness else { return }
         previousBrightness = UIScreen.main.brightness
         UIScreen.main.brightness = 1.0
     }
@@ -169,6 +244,8 @@ struct CountdownLabel: View {
     /// True for a code the device re-derives every second. Counting down from
     /// one over and over says nothing, so the label says what is happening.
     var refreshesEverySecond = false
+    /// When the next redraw lands; drives the countdown for live codes.
+    var nextRefreshAt: Date?
 
     var body: some View {
         Group {
@@ -176,8 +253,23 @@ struct CountdownLabel: View {
                 label("exclamationmark.triangle", "Expired - refresh to get a new code")
                     .foregroundStyle(.orange)
             } else if refreshesEverySecond {
-                label("arrow.triangle.2.circlepath", "Refreshing every \(Int(CardModel.liveCodeInterval)) seconds")
-                    .foregroundStyle(.secondary)
+                // The same line the watch shows: when the code redraws, and
+                // where the card lives. A TimelineView so only this row ticks
+                // each second - the code itself stays on its 5-second cadence.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.clockwise")
+                        Text("\(refreshCountdown(at: context.date))s")
+                            .monospacedDigit()
+
+                        Circle()
+                            .frame(width: 5, height: 5)
+
+                        Image(systemName: "iphone")
+                        Text("Card on this iPhone")
+                    }
+                }
+                .foregroundStyle(.secondary)
             } else if let remaining = code.secondsRemaining?.intValue {
                 label("clock", "New code in \(remaining)s")
                     .foregroundStyle(.secondary)
@@ -188,6 +280,12 @@ struct CountdownLabel: View {
             }
         }
         .font(.footnote)
+    }
+
+    /// Whole seconds until the next redraw, pinned at zero between fires.
+    private func refreshCountdown(at date: Date) -> Int {
+        guard let nextRefreshAt else { return 0 }
+        return max(0, Int(nextRefreshAt.timeIntervalSince(date).rounded(.up)))
     }
 
     private func label(_ symbol: String, _ text: String) -> some View {
@@ -228,62 +326,83 @@ struct CardSummary: View {
 
             // The artwork is decoration; the facts beside it are what matters,
             // so it shrinks to a thumbnail and the details get the width.
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
                     CachedRemoteImage(url: url) {
                         // Reads as "a card we have not drawn yet" rather than
                         // as a broken rectangle.
                         ZStack {
-                            RoundedRectangle(cornerRadius: 6).fill(.quaternary)
+                            RoundedRectangle(cornerRadius: 8).fill(.quaternary)
                             Image(systemName: "creditcard")
+                                .font(.title2)
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .frame(width: 76, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    // Tall enough to stand shoulder to shoulder with the four
+                    // text rows beside it, not a thumbnail. Width follows from
+                    // the card's own aspect ratio, capped so the text keeps room.
+                    .frame(height: 92)
+                    .frame(maxWidth: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
 
-                VStack(alignment: .leading, spacing: 5) {
-                    if let number = snapshot.card.displayNumber {
-                        Text(number)
-                            .font(.system(.subheadline, design: .monospaced))
-                    }
-
-                    HStack(spacing: 6) {
-                        Text(snapshot.card.status.name.capitalized)
-                            .font(.caption)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(statusColor.opacity(0.18))
-                            .foregroundStyle(statusColor)
-                            .clipShape(Capsule())
-                        if snapshot.card.isVirtualOnly?.boolValue == true {
-                            Text("Virtual")
+                // Two full-width rows instead of a stack of narrow ones: each
+                // pairs a left-aligned fact with a right-aligned one, so the
+                // space between them is spanned rather than left blank.
+                VStack(spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        if let number = snapshot.card.displayNumber {
+                            Text(number)
+                                .font(.system(.subheadline, design: .monospaced))
+                        }
+                        Spacer()
+                        HStack(spacing: 6) {
+                            Text(snapshot.card.status.name.capitalized)
                                 .font(.caption)
                                 .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(.purple.opacity(0.18))
-                                .foregroundStyle(.purple)
+                                .background(statusColor.opacity(0.18))
+                                .foregroundStyle(statusColor)
                                 .clipShape(Capsule())
+                            if snapshot.card.isVirtualOnly?.boolValue == true {
+                                Text("Virtual")
+                                    .font(.caption)
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(.purple.opacity(0.18))
+                                    .foregroundStyle(.purple)
+                                    .clipShape(Capsule())
+                            }
+                            if snapshot.card.loyaltyEnabled?.boolValue == true {
+                                Image(systemName: "star.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.yellow)
+                            }
                         }
-                        if snapshot.card.loyaltyEnabled?.boolValue == true {
-                            Image(systemName: "star.fill")
+                    }
+
+                    HStack(alignment: .firstTextBaseline) {
+                        if let plan = snapshot.card.planName {
+                            Text(plan)
+                                .font(.subheadline.weight(.medium))
+                        }
+                        Spacer()
+                        if let validUntil {
+                            Text(validUntil)
                                 .font(.caption)
-                                .foregroundStyle(.yellow)
+                                .foregroundStyle(.secondary)
                         }
-                    }
-
-                    if let plan = snapshot.card.planName {
-                        Text(plan)
-                            .font(.subheadline.weight(.medium))
-                    }
-
-                    ForEach(dateInfo, id: \.label) { row in
-                        Text("\(row.label) \(row.value)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                 }
+                .frame(maxWidth: .infinity)
+            }
 
-                Spacer(minLength: 0)
+            // Under the block and centred: tenure is about the person, not the
+            // plastic, so it reads better as a caption to the whole card than
+            // as a cell in its grid.
+            if let memberSince {
+                Text(memberSince)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
             }
         }
         .frame(maxWidth: .infinity)
@@ -335,17 +454,16 @@ struct CardSummary: View {
         }
     }
 
-    private var dateInfo: [(label: String, value: String)] {
-        var rows: [(String, String)] = []
-        if let millis = snapshot.card.activatedAtMillis?.int64Value {
-            let date = Date(timeIntervalSince1970: Double(millis) / 1000)
-            rows.append(("Member since", date.formatted(date: .abbreviated, time: .omitted)))
-        }
-        if let millis = snapshot.card.validUntilMillis?.int64Value {
-            let date = Date(timeIntervalSince1970: Double(millis) / 1000)
-            rows.append(("Valid until", date.formatted(date: .abbreviated, time: .omitted)))
-        }
-        return rows
+    private var memberSince: String? {
+        guard let millis = snapshot.card.activatedAtMillis?.int64Value else { return nil }
+        let date = Date(timeIntervalSince1970: Double(millis) / 1000)
+        return "Member since \(date.formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    private var validUntil: String? {
+        guard let millis = snapshot.card.validUntilMillis?.int64Value else { return nil }
+        let date = Date(timeIntervalSince1970: Double(millis) / 1000)
+        return "Valid until \(date.formatted(date: .abbreviated, time: .omitted))"
     }
 }
 
@@ -420,10 +538,9 @@ struct PhotoVerificationBanner: View {
 
 struct StatusFooter: View {
     let status: CardModel.Status
-    let lastUpdated: Date?
 
     var body: some View {
-        VStack(spacing: 4) {
+        Group {
             switch status {
             case .offline(let message):
                 Label(message, systemImage: "wifi.slash").foregroundStyle(.orange)
@@ -434,11 +551,8 @@ struct StatusFooter: View {
             default:
                 EmptyView()
             }
-            if let lastUpdated {
-                Text("Updated \(lastUpdated.formatted(date: .omitted, time: .shortened))")
-                    .foregroundStyle(.secondary)
-            }
         }
         .font(.caption)
     }
 }
+

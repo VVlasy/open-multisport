@@ -39,6 +39,21 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// The last watch to identify itself, so a transfer can be pinned to it.
     @Published private(set) var lastWatchDeviceId: String?
 
+    /// True while a reclaim is queued but not yet delivered to the watch.
+    /// `transferUserInfo` is guaranteed but not immediate - it lands when the
+    /// watch next wakes - so this is what lets the UI wait for it honestly
+    /// rather than claiming the card is back the instant the button is pressed.
+    @Published private(set) var isReclaimPending = false
+    private var pendingReclaim: WCSessionUserInfoTransfer?
+
+    /// The same, for the hand-off in the other direction. Custody only moves to
+    /// the watch once this clears: flipping on send would stop the phone
+    /// showing the code while the watch might never have received it, leaving
+    /// the card on neither device.
+    @Published private(set) var isTransferPending = false
+    private var pendingTransfer: WCSessionUserInfoTransfer?
+    private var pendingTransferDeviceId: String?
+
     @Published private(set) var lastSyncedAt: Date?
 
     // There is deliberately no "is the watch nearby" here any more. The phone
@@ -105,11 +120,20 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         let payload = WatchSync.shared.encodeTransfer(
             snapshot: snapshot,
             credentialsJson: credentialsJson,
-            region: CoreEnvironment.region ?? "cz"
+            region: CoreEnvironment.region ?? "cz",
+            custodyAtMillis: Self.freshCustodyStamp
         )
         // Guaranteed delivery: a transfer command must survive the watch being
         // out of range, and must not be replaced by a later plain sync.
-        session.transferUserInfo(payload as [String: Any])
+        let transfer = session.transferUserInfo(payload as [String: Any])
+        lock.withLock {
+            pendingTransfer = transfer
+            pendingTransferDeviceId = lastWatchDeviceId
+        }
+        // Set synchronously: this is only called from the UI, and the sheet
+        // reads it on the very next render - an async hop would show one frame
+        // of "done" before the wait had visibly begun.
+        isTransferPending = true
         markSynced()
     }
 
@@ -128,17 +152,35 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         session.transferUserInfo(WatchRequest.payload(WatchRequest.ping))
     }
 
+    /// The stamp to put on a custody *instruction*.
+    ///
+    /// Deliberately `now` rather than the stored custody time. Two of these
+    /// commands are sent before the local write (a transfer waits for the watch
+    /// to confirm; a revoke to a foreign watch never writes at all), so the
+    /// stored value still describes the previous change - the one the watch has
+    /// already applied - and the instruction would fail its `newer than what I
+    /// have` test and vanish.
+    ///
+    /// Plain snapshot syncs do the opposite and send the *stored* stamp, which
+    /// is what lets a retained application context lose to a hand-off that
+    /// happened after it was written. Instructions are news; syncs are state.
+    private static var freshCustodyStamp: Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000)
+    }
+
     /// Tells the watch the card has come back to the phone. The watch keeps it
     /// and goes back to being a mirror; see `WatchSync.encodeReclaim`.
     func sendReclaim() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
-        session.transferUserInfo(WatchSync.shared.encodeReclaim() as [String: Any])
+        let transfer = session.transferUserInfo(WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any])
+        lock.withLock { pendingReclaim = transfer }
+        isReclaimPending = true // synchronous for the same reason as the transfer
     }
 
     /// Tells the watch the card has been revoked.
     func sendRevoke() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
-        session.transferUserInfo(WatchSync.shared.encodeRevoke() as [String: Any])
+        session.transferUserInfo(WatchSync.shared.encodeRevoke(custodyAtMillis: Self.freshCustodyStamp) as [String: Any])
     }
 
     /// Loads a snapshot with no UI involved.
@@ -189,12 +231,21 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     }
 
     private func push(_ snapshot: CardSnapshot, on session: WCSession) {
+        let client = CoreEnvironment.client
         var payload: [String: Any] = [
             WatchSync.shared.VERSION_KEY: WatchSync.shared.PROTOCOL_VERSION,
             WatchSync.shared.SNAPSHOT_KEY: SnapshotCodec.shared.encode(snapshot: snapshot),
+            // Says outright where the card is, rather than leaving the watch to
+            // infer it from what this payload happens to contain. Stamped, so a
+            // context set before a hand-off cannot undo it by arriving late.
+            WatchSync.shared.CUSTODY_KEY: client.cardLocation.name,
+            WatchSync.shared.CUSTODY_AT_KEY: client.custodyChangedAtMillis,
         ]
         if let avatar = avatarData(for: snapshot) {
             payload[WatchAvatar.key] = avatar
+        }
+        if let art = cardArtData(for: snapshot) {
+            payload[WatchCardArt.key] = art
         }
         do {
             try session.updateApplicationContext(payload)
@@ -226,6 +277,19 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // expiring URL, a token the plain session does not carry - and leave the
         // watch with no photo while the phone was happily showing one. If the
         // phone can draw it, the watch gets exactly those bytes.
+        if let shown = RemoteImageCache.load(for: url) {
+            return WatchAvatar.encode(shown)
+        }
+        fetchPhoto(from: url, then: snapshot)
+        return nil
+    }
+
+    /// Same sourcing rule as the photo: whatever the card screen has already
+    /// fetched and cached is what the watch gets.
+    private func cardArtData(for snapshot: CardSnapshot) -> Data? {
+        guard let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) else {
+            return nil
+        }
         if let shown = RemoteImageCache.load(for: url) {
             return WatchAvatar.encode(shown)
         }
@@ -405,5 +469,27 @@ extension PhoneConnectivity: WCSessionDelegate {
     ) {
         guard error == nil else { return }
         noteContact()
+
+        let wasReclaim = lock.withLock { () -> Bool in
+            guard pendingReclaim === userInfoTransfer else { return false }
+            pendingReclaim = nil
+            return true
+        }
+        if wasReclaim {
+            DispatchQueue.main.async { self.isReclaimPending = false }
+        }
+
+        let deviceId = lock.withLock { () -> String?? in
+            guard pendingTransfer === userInfoTransfer else { return .none }
+            pendingTransfer = nil
+            let id = pendingTransferDeviceId
+            pendingTransferDeviceId = nil
+            return .some(id)
+        }
+        if case .some(let watchDeviceId) = deviceId {
+            // The watch has it. Only now does the phone let go.
+            CoreEnvironment.client.transferToWatch(watchDeviceId: watchDeviceId)
+            DispatchQueue.main.async { self.isTransferPending = false }
+        }
     }
 }

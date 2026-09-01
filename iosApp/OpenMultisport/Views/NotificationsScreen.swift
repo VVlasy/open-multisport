@@ -16,37 +16,54 @@ struct NotificationsScreen: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var readQueue: Set<Int32> = []
+    @State private var lastLoadedAt: Date?
 
     var body: some View {
         NavigationStack {
-            Group {
-                if isLoading && notifications.isEmpty {
-                    ProgressView()
-                } else if let errorMessage, notifications.isEmpty {
-                    // Distinct from "you have none". Saying you are all caught
-                    // up when the request failed is the app inventing an answer.
-                    ContentUnavailableView {
-                        Label("Could not load notifications", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(errorMessage)
-                    } actions: {
-                        Button("Try again") { Task { await loadNotifications() } }
+            // Deliberately the card screen's exact structure - one ScrollView,
+            // one content stack, the same pull-label modifier - so the two
+            // pages cannot drift apart in feel. The earlier List brought its
+            // own top inset (the mystery gap) and its own refresh quirks.
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if notifications.isEmpty {
+                        Group {
+                            if isLoading {
+                                ProgressView()
+                            } else if let errorMessage {
+                                // Distinct from "you have none". Saying you are
+                                // all caught up when the request failed is the
+                                // app inventing an answer.
+                                ContentUnavailableView {
+                                    Label("Could not load notifications", systemImage: "exclamationmark.triangle")
+                                } description: {
+                                    Text(errorMessage)
+                                } actions: {
+                                    Button("Try again") { Task { await loadNotifications() } }
+                                }
+                            } else {
+                                ContentUnavailableView(
+                                    "No notifications",
+                                    systemImage: "bell.slash",
+                                    description: Text("You're all caught up.")
+                                )
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 24)
+                    } else {
+                        ForEach(notifications, id: \.id) { item in
+                            NotificationRow(item: item)
+                                .onAppear { markSeenIfNeeded(item) }
+                            Divider()
+                        }
                     }
-                } else if notifications.isEmpty {
-                    ContentUnavailableView(
-                        "No notifications",
-                        systemImage: "bell.slash",
-                        description: Text("You're all caught up.")
-                    )
-                } else {
-                    List(notifications, id: \.id) { item in
-                        NotificationRow(item: item)
-                            .onAppear { markSeenIfNeeded(item) }
-                    }
-                    .listStyle(.plain)
                 }
+                .padding()
+                .pullRevealedUpdated(lastLoadedAt)
             }
             .navigationTitle("Notifications")
+            .navigationBarTitleDisplayMode(.inline)
             .refreshable { await loadNotifications() }
             .task { await loadNotifications() }
         }
@@ -65,6 +82,7 @@ struct NotificationsScreen: View {
         }
         notifications = result.notifications
         errorMessage = nil
+        lastLoadedAt = Date()
         unseenCount = notifications.filter { $0.status == .unseen }.count
     }
 

@@ -17,6 +17,10 @@ final class CardModel: ObservableObject {
     @Published private(set) var status: Status = .idle
     @Published private(set) var lastUpdated: Date?
 
+    /// When the code on screen will next be re-derived. Display-only, for the
+    /// status line's countdown - same contract as the watch model's.
+    @Published private(set) var nextCodeRefreshAt: Date?
+
     enum Status: Equatable {
         case idle
         case loading
@@ -76,6 +80,7 @@ final class CardModel: ObservableObject {
         self.snapshot = snapshot
         self.lastUpdated = Date(timeIntervalSince1970: Double(snapshot.generatedAtMillis) / 1000)
         self.code = client.renderCode(snapshot: snapshot)
+        self.nextCodeRefreshAt = Date().addingTimeInterval(codeRefreshInterval)
         self.status = .ready
         startTicking()
     }
@@ -116,6 +121,7 @@ final class CardModel: ObservableObject {
     func tick() {
         guard let snapshot else { return }
         code = client.renderCode(snapshot: snapshot)
+        nextCodeRefreshAt = Date().addingTimeInterval(codeRefreshInterval)
     }
 
     func load(forceRefresh: Bool = false) async {

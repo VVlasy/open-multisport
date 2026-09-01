@@ -47,6 +47,12 @@ final class WatchCardModel: ObservableObject {
     /// The holder photo the phone sent, kept on disk so it is on screen at
     /// launch with no phone in range.
     @Published private(set) var avatar: UIImage?
+    @Published private(set) var cardArt: UIImage?
+
+    /// When the code on screen will next be re-derived. Display-only: the
+    /// status line counts down to it, which is honest feedback that the code
+    /// is alive without ticking the whole model once a second.
+    @Published private(set) var nextCodeRefreshAt: Date?
 
     private let receiver = WatchConnectivityReceiver.shared
     private var ticker: Timer?
@@ -145,6 +151,9 @@ final class WatchCardModel: ObservableObject {
         if let cachedAvatar = receiver.cachedAvatar() {
             avatar = WatchAvatar.decode(cachedAvatar)
         }
+        if let cachedArt = receiver.cachedCardArt() {
+            cardArt = WatchAvatar.decode(cachedArt)
+        }
         isTransferred = receiver.isTransferred
         isRevoked = receiver.isRevoked
         isRevokeAcknowledged = receiver.isRevokeAcknowledged
@@ -163,24 +172,11 @@ final class WatchCardModel: ObservableObject {
         receiver.onAvatar = { [weak self] data in
             self?.avatar = WatchAvatar.decode(data)
         }
-        receiver.onReclaim = { [weak self] in
-            // The card stays; only custody changed. Back to being a mirror.
-            self?.isTransferred = false
-            self?.isRevoked = false
+        receiver.onCardArt = { [weak self] data in
+            self?.cardArt = WatchAvatar.decode(data)
         }
-        receiver.onRevoke = { [weak self] in
-            guard let self else { return }
-            self.isRevoked = true
-            self.isTransferred = false
-            // A fresh revoke is worth showing again even if an older one was
-            // already dismissed.
-            self.isRevokeAcknowledged = false
-            // Drop the card itself, not just the banner over it.
-            self.snapshot = nil
-            self.code = nil
-            self.avatar = nil
-            self.ticker?.invalidate()
-            self.ticker = nil
+        receiver.onCustodyChange = { [weak self] in
+            self?.syncCustody()
         }
         receiver.activate()
         receiver.sendCheckIn()
@@ -199,6 +195,9 @@ final class WatchCardModel: ObservableObject {
     /// rather than wait for a tick that may never arrive.
     func resume() {
         receiver.activate()
+        // A custody change can land while the app is suspended; the callbacks
+        // only cover changes made while it is awake, so a wake re-reads.
+        syncCustody()
         resumePresence()
         recompute()
         startTicking()
@@ -207,6 +206,34 @@ final class WatchCardModel: ObservableObject {
         if !isTransferred {
             receiver.requestRefresh()
         }
+    }
+
+    /// Pulls every custody flag from the receiver at once.
+    ///
+    /// This is the only place the model's custody comes from after `start()`.
+    /// It replaced a pair of per-direction callbacks whose fatal flaw was the
+    /// missing one: a transfer arriving while the app was open flipped the
+    /// receiver but never the model - and since the phone now requires the
+    /// watch app to be open for a transfer, "while the app is open" was every
+    /// single time. The watch carried on as a mirror and hid the code the
+    /// moment the phone left.
+    private func syncCustody() {
+        let becameRevoked = receiver.isRevoked && !isRevoked
+        isTransferred = receiver.isTransferred
+        isRevoked = receiver.isRevoked
+        isRevokeAcknowledged = receiver.isRevokeAcknowledged
+
+        if becameRevoked {
+            // Drop the card itself, not just the banner over it.
+            snapshot = nil
+            code = nil
+            avatar = nil
+            cardArt = nil
+            ticker?.invalidate()
+            ticker = nil
+        }
+        // `canShowCode` and the spinner both hang off custody.
+        updatePresence()
     }
 
     /// Moves the presence state, never straight from `present` to `away`.
@@ -375,6 +402,7 @@ final class WatchCardModel: ObservableObject {
             nowMillis: Int64(Date().timeIntervalSince1970 * 1000),
             serverTime: false
         )
+        nextCodeRefreshAt = Date().addingTimeInterval(codeRefreshInterval)
         // Re-checked on every refresh, not only when the delegate fires. The
         // custody rule is what decides whether this code may be on screen at
         // all, so it is worth confirming each time the code is redrawn rather

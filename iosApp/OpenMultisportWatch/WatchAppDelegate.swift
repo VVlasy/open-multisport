@@ -1,5 +1,6 @@
 import Foundation
 import WatchKit
+import WidgetKit
 
 /// Exists so WatchConnectivity is live before any UI is, and so the background
 /// wake that delivers a payload is actually finished properly.
@@ -27,6 +28,18 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
     func applicationDidFinishLaunching() {
         WatchConnectivityReceiver.shared.activate()
         Self.scheduleCheckIn()
+
+        // The complication's timeline policy is `.never` - nothing on it
+        // changes with time, so it never asks to be redrawn. That is right for
+        // runtime, but it also means a complication already sitting on a face
+        // keeps rendering the snapshot taken under whatever build placed it,
+        // through app updates included. Launching is the one moment we know
+        // something may have changed, so ask for a redraw then.
+        WidgetCenter.shared.reloadAllTimelines()
+        // The gallery keeps its own cache, separate from rendered timelines -
+        // it is what feeds the complication picker on watchOS, and reloading
+        // timelines alone leaves it showing whatever build it first met.
+        WidgetCenter.shared.invalidateConfigurationRecommendations()
     }
 
     static func scheduleCheckIn() {

@@ -11,18 +11,20 @@ struct SettingsScreen: View {
     @State private var systemConsent = false
     @State private var consentsLoaded = false
     @State private var showPhotoChange = false
-    @State private var showTransferConfirm = false
     @State private var showRevokeConfirm = false
-    @State private var showReclaimConfirm = false
+    @State private var showReclaimProgress = false
+    @State private var showTransferProgress = false
     @State private var deviceMatching: String?
     @State private var currentInstallation: String?
     @State private var smsViaEmail: String?
-    @State private var installationIsLocal = false
 
     /// Ten taps on the installation id, the usual way in. Sticky once found,
     /// because making someone tap ten times twice is a joke that stops being
     /// funny immediately.
     @AppStorage("developerMode") private var developerMode = false
+    /// Full brightness while the code is on screen. On by default - a dim
+    /// screen is the most common reason a reader will not scan.
+    @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     @State private var developerTaps = 0
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var avatarRevision = 0
@@ -31,16 +33,7 @@ struct SettingsScreen: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Backend", selection: $provider) {
-                        ForEach(ProviderChoice.allCases, id: \.self) { choice in
-                            Text(choice.displayName).tag(choice)
-                        }
-                    }
-                    .onChange(of: provider) { _, newValue in
-                        CoreEnvironment.provider = newValue
-                        model.replaceClient(CoreEnvironment.rebuildClient())
-                        Task { await model.load() }
-                    }
+                    Toggle("Full brightness on card screen", isOn: $cardFullBrightness)
 
                     if provider == .multisport {
                         Picker("Region", selection: $region) {
@@ -56,13 +49,18 @@ struct SettingsScreen: View {
                         }
                     }
                 } header: {
-                    Text("Provider")
+                    Text("General")
                 } footer: {
                     if provider == .multisport {
                         Text("The country your MultiSport account belongs to. Changing it signs you out.")
                     }
                 }
 
+                // Signed out, most of this page is dead controls - consents
+                // and photos belong to an account, the watch belongs to a card.
+                // What remains is what actually works: general preferences and
+                // this device's own identity.
+                if model.isSignedIn {
                 Section {
                     Toggle("Marketing", isOn: $marketingConsent)
                         .onChange(of: marketingConsent) { _, _ in saveConsents() }
@@ -83,23 +81,17 @@ struct SettingsScreen: View {
                 }
 
                 watchSection
+                }
 
                 Section {
                     LabeledContent("Device matching") {
                         Text(deviceMatching ?? "…")
                     }
                     LabeledContent("Installation ID") {
-                        VStack(alignment: .trailing, spacing: 1) {
-                            Text(currentInstallation ?? "…")
-                                .font(.system(.caption2, design: .monospaced))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            if installationIsLocal {
-                                Text("stored on this device")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
+                        Text(currentInstallation ?? "…")
+                            .font(.system(.caption2, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: countDeveloperTap)
@@ -127,52 +119,40 @@ struct SettingsScreen: View {
                     developerSection
                 }
 
-                Section {
-                    Button("Sign out", role: .destructive) {
-                        Task { await signOut() }
-                    }
-                } footer: {
-                    if model.cardLocation == .watch {
-                        Text("Signing out also revokes the card on your Apple Watch.")
+                if model.isSignedIn {
+                    Section {
+                        Button("Sign out", role: .destructive) {
+                            Task { await signOut() }
+                        }
+                    } footer: {
+                        if model.cardLocation == .watch {
+                            Text("Signing out also revokes the card on your Apple Watch.")
+                        }
                     }
                 }
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+            .sheet(isPresented: $showReclaimProgress) {
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+            }
+            .sheet(isPresented: $showTransferProgress) {
+                CustodyProgressSheet(handoff: .toWatch, onConfirm: performTransfer)
+            }
             .task { await loadConsents() }
             .task { await loadDeviceInfo() }
-            .alert("Transfer card to Apple Watch", isPresented: $showTransferConfirm) {
-                Button("Transfer to Watch", role: .destructive) { performTransfer() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("After transfer, the QR code will only appear on your phone once the watch has checked in. Your watch will work independently and can show the code without the phone.\n\nIf you lose connection for over 48 hours, you can revoke the card from the watch remotely.")
-            }
-            .confirmationDialog(
-                "Revoke card from Apple Watch",
-                isPresented: $showRevokeConfirm,
-                titleVisibility: .visible
-            ) {
+            .alert("Revoke card from Apple Watch", isPresented: $showRevokeConfirm) {
                 Button("Revoke from Watch", role: .destructive) { performRevoke() }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("The watch has been disconnected for over 48 hours. Revoking will block the QR code on the watch the next time it connects, and return the card to your phone.\n\nThis prevents duplicate cards on multiple devices.")
-            }
-            .confirmationDialog(
-                "Return card to phone",
-                isPresented: $showReclaimConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Return to Phone") { performReclaim() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The card will return to your phone and the watch will stop showing the QR code when it next connects.")
             }
         }
     }
 
     @ViewBuilder
     private var watchSection: some View {
-        Section("Apple Watch") {
+        Section {
             LabeledContent("Watch app") {
                 Text(connectivity.isWatchAppInstalled ? "Installed" : "Not installed")
             }
@@ -191,28 +171,22 @@ struct SettingsScreen: View {
             switch model.cardLocation {
             case .phone:
                 LabeledContent("Card location") {
-                    Label("Phone", systemImage: "iphone")
+                    Text("iPhone")
                 }
                 Button {
-                    showTransferConfirm = true
+                    showTransferProgress = true
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label("Transfer card to Watch", systemImage: "applewatch.radiowaves.left.and.right")
-                        // A greyed-out button with no explanation is a dead end.
-                        if let reason = transferBlockedReason {
-                            Text(reason)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.leading)
-                        }
+                    Label {
+                        Text("Transfer card to Watch")
+                    } icon: {
+                        TransferToWatchGlyph(size: 17)
                     }
                 }
                 .disabled(transferBlockedReason != nil)
 
             case .watch:
                 LabeledContent("Card location") {
-                    Label("Apple Watch", systemImage: "applewatch")
-                        .foregroundStyle(Color.accentColor)
+                    Text("Apple Watch").foregroundStyle(Color.accentColor)
                 }
                 LabeledContent("Last synced") {
                     if let synced = connectivity.lastSyncedAt {
@@ -223,7 +197,7 @@ struct SettingsScreen: View {
                 }
 
                 Button {
-                    showReclaimConfirm = true
+                    showReclaimProgress = true
                 } label: {
                     Label("Return card to phone", systemImage: "iphone")
                 }
@@ -238,8 +212,7 @@ struct SettingsScreen: View {
 
             case .revoked:
                 LabeledContent("Card location") {
-                    Label("Revoked from Watch", systemImage: "xmark.circle")
-                        .foregroundStyle(.red)
+                    Text("Revoked from Watch").foregroundStyle(.red)
                 }
                 Button {
                     model.reclaimToPhone()
@@ -252,12 +225,32 @@ struct SettingsScreen: View {
                     Text("Unknown")
                 }
             }
+        } header: {
+            Text("Apple Watch")
+        } footer: {
+            // A greyed-out button with no explanation is a dead end - but the
+            // explanation belongs where a Form puts explanations, not floating
+            // inside the button's own label.
+            if let reason = transferBlockedReason, model.cardLocation == .phone {
+                Text(reason)
+            }
         }
     }
 
     @ViewBuilder
     private var developerSection: some View {
         Section {
+            Picker("Backend", selection: $provider) {
+                ForEach(ProviderChoice.allCases, id: \.self) { choice in
+                    Text(choice.displayName).tag(choice)
+                }
+            }
+            .onChange(of: provider) { _, newValue in
+                CoreEnvironment.provider = newValue
+                model.replaceClient(CoreEnvironment.rebuildClient())
+                Task { await model.load() }
+            }
+
             PhotosPicker(selection: $developerAvatarItem, matching: .images) {
                 Label("Set avatar manually", systemImage: "person.crop.circle.badge.plus")
             }
@@ -314,6 +307,11 @@ struct SettingsScreen: View {
         if !connectivity.isWatchAppInstalled {
             return "Install the watch app first: open the Watch app on this iPhone and turn on OpenMultisport."
         }
+        // Deliberately no reachability requirement. The hand-off is queued and
+        // guaranteed, and custody only moves when the watch confirms - so
+        // starting it with the watch asleep is safe, and the progress sheet is
+        // where the "open the app on your watch" prompt lives. Only the two
+        // genuinely impossible cases stay disabled.
         if model.snapshot == nil {
             return "No card loaded yet. Pull to refresh on the Check in tab."
         }
@@ -324,7 +322,9 @@ struct SettingsScreen: View {
         guard let snapshot = model.snapshot else { return }
         // Pins the card to this watch. Null when it has not checked in yet;
         // the first check-in after the transfer fills it in.
-        model.transferToWatch(watchDeviceId: connectivity.lastWatchDeviceId)
+        // Custody is not flipped here. `PhoneConnectivity` moves it only when
+        // the watch confirms delivery - until then the card stays usable on
+        // this phone, so a hand-off that never lands cannot strand it.
         let creds = model.client.storedCredentialsJson() ?? ""
         connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
     }
@@ -334,7 +334,13 @@ struct SettingsScreen: View {
     /// account has been signed out on the phone is the one thing the custody
     /// rules exist to prevent.
     private func signOut() async {
+        // Write the revoke before sending it: the payload is stamped from the
+        // stored custody time, so sending first would ship the previous
+        // change's stamp and the watch would discard it as stale.
+        model.revokeFromWatch()
         connectivity.sendRevoke()
+        // Local custody then resets, so signing in again starts clean. Nothing
+        // is sent for this - the watch has already been told to revoke.
         model.reclaimToPhone()
         await model.signOut()
     }
@@ -345,6 +351,10 @@ struct SettingsScreen: View {
     }
 
     private func performReclaim() {
+        // Local custody flips at once - the phone is the authority, and making
+        // it wait on a watch that might be in a drawer is how someone ends up
+        // with a card they cannot use anywhere. The sheet then waits for the
+        // watch to confirm it has let go, which is the part worth watching.
         model.reclaimToPhone()
         connectivity.sendReclaim()
     }
@@ -380,14 +390,15 @@ struct SettingsScreen: View {
     }
 
     private func loadDeviceInfo() async {
-        guard model.isSignedIn else { return }
+        // Always the device's own answer. This row identifies *this install*,
+        // and the device is the authority on its own identity - asking the
+        // server only added a timeout and a caption explaining the fallback.
+        currentInstallation = localInstallationId ?? "Unavailable"
 
-        // Show what is known locally straight away. Offline, the three calls
-        // below each sit out a 20-second timeout before failing, and there is
-        // no reason to display "…" for a minute for a value already on disk.
-        if currentInstallation == nil, let local = localInstallationId {
-            currentInstallation = local
-            installationIsLocal = true
+        guard model.isSignedIn else {
+            deviceMatching = "Sign in required"
+            smsViaEmail = "Sign in required"
+            return
         }
 
         if let result = try? await model.client.checkMatchingDevice(),
@@ -397,20 +408,6 @@ struct SettingsScreen: View {
             deviceMatching = matching ? "Matching" : (active ? "Active, not matching" : "No registrations")
         } else {
             deviceMatching = unreachableLabel
-        }
-
-        if let result = try? await model.client.currentInstallation(),
-           let info = result.successOrNull as? DeviceInstallationInfo,
-           let installationId = info.installationId {
-            currentInstallation = installationId
-            installationIsLocal = false
-        } else if let local = localInstallationId {
-            // The server could not be asked, but the answer is not unknown.
-            currentInstallation = local
-            installationIsLocal = true
-        } else {
-            currentInstallation = unreachableLabel
-            installationIsLocal = false
         }
 
         if let result = try? await model.client.isSmsViaEmailAllowed(),
