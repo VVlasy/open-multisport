@@ -1,6 +1,19 @@
 package app.openmultisport.core.provider.multisport
 
 /**
+ * A MultiSport region: the [code]/[lang] path segments plus a display name.
+ *
+ * These are the countries the official app ships (from `CountriesConfiguration`).
+ * The list is public so the phone and watch UIs can offer a region picker from
+ * one source of truth.
+ */
+data class MultisportRegion(
+    val code: String,
+    val lang: String,
+    val displayName: String,
+)
+
+/**
  * The MultiSport backend, as mapped in docs/API-NOTES.md.
  *
  * It is data, not code, so a locale change is an edit to one object. Paths on
@@ -57,6 +70,21 @@ data class MultisportEndpoints(
     companion object {
         /** The captured Czech configuration - the default. */
         val CZ = MultisportEndpoints()
+
+        /** Every region the app supports, for a region picker. */
+        val REGIONS: List<MultisportRegion> = listOf(
+            MultisportRegion("cz", "cs", "Czech Republic"),
+            MultisportRegion("sk", "sk", "Slovakia"),
+            MultisportRegion("bg", "bg", "Bulgaria"),
+            MultisportRegion("hr", "hr", "Croatia"),
+            MultisportRegion("tr", "tr", "Turkey"),
+        )
+
+        /** Endpoints for a country code (its language segment comes with it). */
+        fun forCountry(code: String): MultisportEndpoints {
+            val region = REGIONS.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: REGIONS.first()
+            return MultisportEndpoints(country = region.code, lang = region.lang)
+        }
 
         /**
          * An intentionally unresolvable configuration, kept so callers can

@@ -30,6 +30,21 @@ enum CoreEnvironment {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "provider") }
     }
 
+    /// The MultiSport region (country) the user picked. Nil until first launch.
+    ///
+    /// It sets the `country`/`lang` path segments and the login `country_code`,
+    /// so it must match the account's country. The check-in code itself adapts
+    /// per account from the card's own tenant country, but the API paths do not.
+    static var region: String? {
+        get { UserDefaults.standard.string(forKey: "region") }
+        set { UserDefaults.standard.set(newValue, forKey: "region") }
+    }
+
+    static var hasSelectedRegion: Bool { region != nil }
+
+    /// The regions the app supports, from the shared core (single source).
+    static var regions: [MultisportRegion] { MultisportEndpoints.companion.REGIONS }
+
     private static let clientLock = NSLock()
     private static var cachedClient: OpenMultisportClient?
 
@@ -66,7 +81,7 @@ enum CoreEnvironment {
         case .demo:
             sportsProvider = DemoProvider(clock: SystemClock.shared)
         case .multisport:
-            let endpoints = MultisportEndpoints.companion.CZ
+            let endpoints = MultisportEndpoints.companion.forCountry(code: region ?? "cz")
             sportsProvider = MultisportProvider(
                 endpoints: endpoints,
                 api: ApiClient(

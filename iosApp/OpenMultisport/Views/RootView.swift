@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var model: CardModel
     @State private var unseenCount: Int = 0
+    @State private var needsRegion = !CoreEnvironment.hasSelectedRegion
 
     var body: some View {
         Group {
@@ -23,6 +24,18 @@ struct RootView: View {
             } else {
                 SignInScreen()
             }
+        }
+        // First launch: choose a region before anything else. Picking one
+        // selects the MultiSport backend for that country.
+        .fullScreenCover(isPresented: $needsRegion) {
+            RegionPickerScreen(onSelect: { code in
+                CoreEnvironment.region = code
+                CoreEnvironment.provider = .multisport
+                model.replaceClient(CoreEnvironment.rebuildClient())
+                needsRegion = false
+                Task { await model.load() }
+            })
+            .interactiveDismissDisabled()
         }
     }
 

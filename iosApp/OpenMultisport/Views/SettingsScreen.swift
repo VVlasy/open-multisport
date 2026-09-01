@@ -5,6 +5,7 @@ struct SettingsScreen: View {
     @EnvironmentObject private var model: CardModel
     @EnvironmentObject private var connectivity: PhoneConnectivity
     @State private var provider = CoreEnvironment.provider
+    @State private var region = CoreEnvironment.region ?? "cz"
     @State private var marketingConsent = false
     @State private var systemConsent = false
     @State private var consentsLoaded = false
@@ -19,7 +20,7 @@ struct SettingsScreen: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Provider") {
+                Section {
                     Picker("Backend", selection: $provider) {
                         ForEach(ProviderChoice.allCases, id: \.self) { choice in
                             Text(choice.displayName).tag(choice)
@@ -29,6 +30,26 @@ struct SettingsScreen: View {
                         CoreEnvironment.provider = newValue
                         model.replaceClient(CoreEnvironment.rebuildClient())
                         Task { await model.load() }
+                    }
+
+                    if provider == .multisport {
+                        Picker("Region", selection: $region) {
+                            ForEach(CoreEnvironment.regions, id: \.code) { r in
+                                Text(r.displayName).tag(r.code)
+                            }
+                        }
+                        .onChange(of: region) { _, newValue in
+                            CoreEnvironment.region = newValue
+                            model.replaceClient(CoreEnvironment.rebuildClient())
+                            // The session belongs to the old region's account.
+                            Task { await model.signOut() }
+                        }
+                    }
+                } header: {
+                    Text("Provider")
+                } footer: {
+                    if provider == .multisport {
+                        Text("The country your MultiSport account belongs to. Changing it signs you out.")
                     }
                 }
 
