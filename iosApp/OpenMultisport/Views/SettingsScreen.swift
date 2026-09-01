@@ -308,17 +308,11 @@ struct SettingsScreen: View {
                 Label("Run card setup again", systemImage: "arrow.triangle.2.circlepath")
             }
             .tint(.orange)
-        } header: {
-            Text("Developer")
-        } footer: {
-            Text(loginDeviceMode == "generate"
-                 ? "Generate new: this iPhone mints its own installation id and shows a code only once the card has been claimed for it, the way the official app behaves — one device at a time. Setting up moves the card here and stops the official app showing its QR until you set it up there again."
-                 : "Copy from server: this iPhone reuses whichever installation id the card is already registered to, so a code appears at once and nothing on the server changes. Two devices then show the same code, which the real app never does.")
-        }
 
-        demoBackendSection
-
-        Section {
+            // The avatar controls were their own section, which read as
+            // a feature rather than as the developer tools they are:
+            // setting a face locally is not something the app offers a
+            // member, and nothing here reaches the server.
             PhotosPicker(selection: $developerAvatarItem, matching: .images) {
                 Label("Set avatar manually", systemImage: "person.crop.circle.badge.plus")
             }
@@ -337,11 +331,11 @@ struct SettingsScreen: View {
 
             Button("Hide developer settings") { developerMode = false }
         } header: {
-            Text("Avatar")
-        } footer: {
-            Text("Sets the photo this app shows and sends to the watch. It changes nothing on the server - use Change photo for that.")
+            Text("Developer")
         }
         .id(avatarRevision)
+
+        demoBackendSection
     }
 
     /// Plays the server, so every state the real one can put the app in is
