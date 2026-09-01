@@ -69,7 +69,8 @@ final class WatchCardModel: ObservableObject {
         guard let snapshot else { return }
         code = CheckInCodeEngine.shared.render(
             credential: snapshot.credential,
-            nowMillis: Int64(Date().timeIntervalSince1970 * 1000)
+            nowMillis: Int64(Date().timeIntervalSince1970 * 1000),
+            serverTime: false
         )
         isPhoneReachable = receiver.isPhoneReachable
     }
