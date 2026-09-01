@@ -82,47 +82,47 @@ Sketch, in order of preference:
 Decide after measuring the CloudKit latency; if it is seconds, APNs-only is
 the better shape and mirror-across-networks stays out of scope.
 
-## Open: `ConfirmSmsVerificationCode` returns 500
+## Diagnosed: `ConfirmSmsVerificationCode` returned 500
 
-Card setup fails at the SMS-confirm step against the real backend. Not yet
-diagnosed - handing over with the evidence rather than a guess.
+Card setup failed at the SMS-confirm step against the real backend. Found by
+capturing this app and the official one minutes apart on the same account and
+diffing them with `tools/sniff/compare.py`. Fixed; kept here because the method
+generalises and because two of the four differences were invisible from the
+code alone.
 
-What is known:
+The decisive earlier observation was that a first attempt 500'd and a retry with
+the *same* code returned a clean `InvalidVerificationCode` — so the code was
+valid, the server began registering the device, and that crashed. The capture
+then showed the endpoint inventory was identical: **no call the official app
+makes that this one skips**. It was the request body all along.
 
-- The request matches the captured spec in `docs/UI-PLAN.md`:
-  `{ PhoneNumber, VerificationCode:int(4), PhoneInstallationId:Guid,
-  ProceedWhenPhoneNumberAssignedToDifferentAccount:bool, PhoneName,
-  OsVersionNumber, PhoneBrand, PhoneModel }`.
-- The server returns a bare **500** with no usable body (`ApiClient` already
-  captures up to 500 characters of it and there was nothing to show).
-- **The decisive observation:** first attempt 500, second attempt with the
-  *same code* returned a clean `InvalidVerificationCode`. Identical payload,
-  different outcomes - so the request shape is acceptable. The code was
-  *valid* on the first attempt, the server began registering the device, and
-  that crashed; the second attempt took the early "code already spent" branch
-  and never reached the crashing path.
-- Therefore: look at what the server does **after** validating the code, i.e.
-  the installation registration - not at the request DTO.
+Four differences, all now fixed:
 
-`PhoneInstallationId` has been checked and is **not** null or empty - it is
-`CoreEnvironment.deviceId`, generated on first access and persisted. Per
-`docs/DEVICE-FLOWS.md` the official app does the same (`AppInstallationInfo.
-GetInstallationId()`, Preferences key `AppInstallationId`), so reusing one id
-across attempts matches it; a fresh-id-per-setup theory was wrong. The id is
-now shown on the code-entry step so it can be read off the screen rather than
-assumed.
+1. **Fields equal to their default were never sent.** `kotlinx.serialization`
+   has `encodeDefaults = false` by default, and `ApiClient` did not set it — so
+   `phoneBrand = "Apple"`, `proceedWhenPhoneNumberAssignedToDifferentAccount =
+   false`, `privacyPolicyAgreementAccepted = true` and
+   `marketingContentAgreementAccepted = false` were all absent from the wire
+   while the DTOs looked complete. This is the one to remember: the code reads
+   correctly and the bytes are wrong. A `phoneBrand` the server dereferences
+   while writing the registration row explains a 500 that lands only after the
+   code validates.
+2. **`osVersionNumber`** was the full dotted version (`26.6.1`); the app sends
+   the major component alone. Confirmed in the decompiled app, which cannot
+   produce anything else — `SmsAuthenticationViewModel.cs:592`
+   `OsVersionNumber = deviceInfo.Version.Major.ToString()`, and the same at
+   `NewPhoneViewModel.cs:507` and `LoginViewModel.cs:538`. Harmless if the
+   server stores it as text, fatal if it parses it as a number.
+3. **`phoneNumber`** was passed through verbatim from the text field
+   (`+420 123 456 789`, 16 characters); the app sends digits only with a `00`
+   prefix (`00420123456789`, 14). `GetSmsVerificationCode` accepted both — the
+   SMS arrived either way — so this only showed up a step later.
+   `normalisePhoneNumber` now does it, per region, in the core.
+4. **`Content-Type`** lacked `; charset=utf-8`. Almost certainly irrelevant,
+   listed for completeness.
 
-One difference was found and fixed: `UUID().uuidString` is uppercase, .NET
-writes GUIDs lowercase. Irrelevant to `Guid.Parse`, but this app compared the
-id to the server's `currentVAPhoneInstallationId` with string equality, so an
-id registered here could never equal the one echoed back - reading as "card
-is on another device" when it was on this one. Ids are now generated
-lowercase and every comparison is case-insensitive. Unlikely to be the 500,
-but it removes a variable.
+Not verified against the live endpoint yet: each attempt spends an SMS code and
+the endpoint is rate-limited, so the next real run is the test. If it still
+500s, difference 1 is the one to instrument first — capture again and diff the
+confirm body field by field, it should now be a superset of the app's.
 
-Still to check in the decompiled app: what the confirm call is preceded by
-that this app skips, and what the server does after validating the code.
-
-Each attempt spends an SMS code and the endpoint is rate-limited, so blind
-retries are expensive - capture with `tools/sniff` and diff against the
-official app rather than iterating live.

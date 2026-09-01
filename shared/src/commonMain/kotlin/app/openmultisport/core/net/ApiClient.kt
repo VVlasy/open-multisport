@@ -61,6 +61,13 @@ class ApiClient(
                     ignoreUnknownKeys = true
                     isLenient = true
                     explicitNulls = false
+                    // Without this, kotlinx drops every property whose value
+                    // equals its declared default - so `phoneBrand = "Apple"`
+                    // and `privacyPolicyAgreementAccepted = true` were simply
+                    // absent from the wire while the DTO looked complete. A
+                    // capture of the official app next to ours is what showed
+                    // it. The server is entitled to assume its own contract.
+                    encodeDefaults = true
                 },
             )
         }

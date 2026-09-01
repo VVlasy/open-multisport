@@ -252,11 +252,11 @@ class MultisportProvider(
         val dto = api.postJson<GetSmsVerificationCodeRequestDto, StatusResponseDto>(
             path = endpoints.smsVerificationCodePath(),
             body = GetSmsVerificationCodeRequestDto(
-                phoneNumber = phoneNumber,
+                phoneNumber = normalisePhoneNumber(phoneNumber, endpoints.diallingCode),
                 privacyPolicyAgreementAccepted = privacyAccepted,
                 marketingContentAgreementAccepted = marketingAccepted,
                 phoneName = deviceInfo.phoneName,
-                osVersionNumber = deviceInfo.osVersionNumber,
+                osVersionNumber = majorVersion(deviceInfo.osVersionNumber),
                 phoneBrand = deviceInfo.phoneBrand,
                 phoneModel = deviceInfo.phoneModel,
             ),
@@ -283,11 +283,11 @@ class MultisportProvider(
         val dto = api.postJson<ConfirmSmsVerificationCodeRequestDto, StatusResponseDto>(
             path = endpoints.confirmSmsVerificationCodePath(),
             body = ConfirmSmsVerificationCodeRequestDto(
-                phoneNumber = phoneNumber,
+                phoneNumber = normalisePhoneNumber(phoneNumber, endpoints.diallingCode),
                 verificationCode = code,
                 phoneInstallationId = installationId,
                 phoneName = deviceInfo.phoneName,
-                osVersionNumber = deviceInfo.osVersionNumber,
+                osVersionNumber = majorVersion(deviceInfo.osVersionNumber),
                 phoneBrand = deviceInfo.phoneBrand,
                 phoneModel = deviceInfo.phoneModel,
             ),

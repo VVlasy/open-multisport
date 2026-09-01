@@ -11,6 +11,15 @@ data class MultisportRegion(
     val code: String,
     val lang: String,
     val displayName: String,
+    /**
+     * The international dialling prefix, without a leading `+` or `00`.
+     *
+     * The API wants a phone number as digits only, internationally prefixed
+     * with `00` - a capture of the official app sends `00420…` where this app
+     * was sending `+420 123 456 789`. Someone typing their own number into a
+     * text field will not do that, so the client has to.
+     */
+    val diallingCode: String = "",
 )
 
 /**
@@ -40,6 +49,10 @@ data class MultisportEndpoints(
     /** Constant headers the capture showed on every request. */
     val staticHeaders: Map<String, String> = mapOf("Accept-Language" to "en-US,en;q=0.9"),
 ) {
+    /** This region's international dialling prefix, for [normalisePhoneNumber]. */
+    val diallingCode: String
+        get() = REGIONS.firstOrNull { it.code == country }?.diallingCode ?: ""
+
     val tokenPath: String get() = "/connect/token"
     val logoutPath: String get() = "/connect/logout"
     val utcNowPath: String get() = "/UtcNow"
@@ -82,11 +95,11 @@ data class MultisportEndpoints(
 
         /** Every region the app supports, for a region picker. */
         val REGIONS: List<MultisportRegion> = listOf(
-            MultisportRegion("cz", "cs", "Czech Republic"),
-            MultisportRegion("sk", "sk", "Slovakia"),
-            MultisportRegion("bg", "bg", "Bulgaria"),
-            MultisportRegion("hr", "hr", "Croatia"),
-            MultisportRegion("tr", "tr", "Turkey"),
+            MultisportRegion("cz", "cs", "Czech Republic", "420"),
+            MultisportRegion("sk", "sk", "Slovakia", "421"),
+            MultisportRegion("bg", "bg", "Bulgaria", "359"),
+            MultisportRegion("hr", "hr", "Croatia", "385"),
+            MultisportRegion("tr", "tr", "Turkey", "90"),
         )
 
         /** Endpoints for a country code (its language segment comes with it). */
