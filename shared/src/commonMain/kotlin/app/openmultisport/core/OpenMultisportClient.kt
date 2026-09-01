@@ -8,8 +8,12 @@ import app.openmultisport.core.model.CardTransferState
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceBinding
 import app.openmultisport.core.model.DeviceBindingChange
+import app.openmultisport.core.model.AssignAccessResult
+import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.DeviceInstallationInfo
 import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.SmsCodeResult
+import app.openmultisport.core.model.SmsConfirmResult
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Notification
 import app.openmultisport.core.model.PhotoChangeLimitStatus
@@ -232,6 +236,42 @@ class OpenMultisportClient(
     suspend fun isSmsViaEmailAllowed(): Outcome<Boolean?> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
         Outcome.Success(provider.isSmsViaEmailAllowed(session))
+    }
+
+    // ── Card setup (MUTATING): the "generate new device id" flow ─────────
+    // Swift-facing wrappers that return the status name; the UI switches on it.
+
+    suspend fun setupRequestSms(phoneNumber: String, privacyAccepted: Boolean, marketingAccepted: Boolean): String {
+        val outcome = guard {
+            val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+            Outcome.Success(provider.requestSmsCode(session, phoneNumber, privacyAccepted, marketingAccepted, DeviceInfo()))
+        }
+        return when (outcome) {
+            is Outcome.Success -> outcome.value.name
+            is Outcome.Failure -> "UNKNOWN"
+        }
+    }
+
+    suspend fun setupConfirmSms(phoneNumber: String, code: Int, installationId: String): String {
+        val outcome = guard {
+            val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+            Outcome.Success(provider.confirmSmsCode(session, phoneNumber, code, installationId, DeviceInfo()))
+        }
+        return when (outcome) {
+            is Outcome.Success -> outcome.value.name
+            is Outcome.Failure -> "UNKNOWN"
+        }
+    }
+
+    suspend fun setupAssignVirtualAccess(installationId: String): String {
+        val outcome = guard {
+            val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+            Outcome.Success(provider.assignVirtualAccess(session, installationId))
+        }
+        return when (outcome) {
+            is Outcome.Success -> outcome.value.name
+            is Outcome.Failure -> "UNKNOWN"
+        }
     }
 
     // --------------------------------------------------------- notifications

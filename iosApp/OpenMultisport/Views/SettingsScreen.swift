@@ -29,6 +29,12 @@ struct SettingsScreen: View {
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var avatarRevision = 0
 
+    /// Which device id the login uses. "copy" impersonates the registered
+    /// device (read-only, QR immediately); "generate" mints a fresh id that must
+    /// be claimed via card setup before it shows a code.
+    @AppStorage("loginDeviceMode") private var loginDeviceMode = "copy"
+    @State private var showCardSetup = false
+
     var body: some View {
         NavigationStack {
             Form {
@@ -133,6 +139,7 @@ struct SettingsScreen: View {
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+            .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
             .sheet(isPresented: $showReclaimProgress) {
                 CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
             }
@@ -266,6 +273,18 @@ struct SettingsScreen: View {
                     pushToWatch()
                 }
             }
+
+            Picker("Login device id", selection: $loginDeviceMode) {
+                Text("Copy from API (impersonate)").tag("copy")
+                Text("Generate new (claim card)").tag("generate")
+            }
+
+            Button {
+                showCardSetup = true
+            } label: {
+                Label("Set up virtual card on this device", systemImage: "iphone.badge.exclamationmark")
+            }
+            .tint(.orange)
 
             Button("Hide developer settings") { developerMode = false }
         } header: {
