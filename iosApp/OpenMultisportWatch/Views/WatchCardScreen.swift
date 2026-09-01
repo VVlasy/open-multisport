@@ -10,6 +10,9 @@ struct WatchCardScreen: View {
     private enum Anchor: Hashable { case code, profile }
 
     @State private var showUnavailableSheet = false
+    /// Whole turns of the refresh glyph. Counting turns rather than setting an
+    /// angle keeps every spin a complete revolution, so it never stops askew.
+    @State private var refreshTurns = 0
     /// Deliberately never reset while the app runs. On the phone the equivalent
     /// state is rare and sticky, so announcing on every arrival is fine. Here
     /// "the phone is not nearby" comes and goes all day - re-announcing each
@@ -46,6 +49,7 @@ struct WatchCardScreen: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: Self.topRowFontSize))
                         .foregroundStyle(.blue)
+                        .rotationEffect(.degrees(Double(refreshTurns) * 360))
                 }
                 .buttonStyle(.plain)
                 // The display curves away at the edge, so the glyph needs a
@@ -72,6 +76,9 @@ struct WatchCardScreen: View {
             }
         }
         .onAppear { announceUnavailableIfNeeded() }
+        .onChange(of: model.isRefreshing) { _, refreshing in
+            if refreshing { spinRefreshGlyph() }
+        }
         .onChange(of: model.canShowCode) { _, canShow in
             if !canShow { announceUnavailableIfNeeded() }
         }
@@ -357,6 +364,17 @@ struct WatchCardScreen: View {
                 // is the empty state's button, not this sheet's.
             }
             .padding(.horizontal, 4)
+        }
+    }
+
+    /// One turn, then another if the refresh is still going. Chaining whole
+    /// turns rather than looping an animation means it always lands upright.
+    private func spinRefreshGlyph() {
+        withAnimation(.linear(duration: WatchCardModel.minimumSpin)) {
+            refreshTurns += 1
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + WatchCardModel.minimumSpin) {
+            if model.isRefreshing { spinRefreshGlyph() }
         }
     }
 

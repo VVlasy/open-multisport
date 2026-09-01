@@ -119,6 +119,16 @@ final class WatchCardModel: ObservableObject {
     /// rejects, with nothing on screen admitting it.
     @Published private(set) var isCardElsewhere = false
 
+    /// Drives the refresh glyph's spin.
+    ///
+    /// Held for at least one full turn even when the work finishes instantly -
+    /// a glyph that twitches and stops reads as a failure, and the mirror-mode
+    /// refresh is fire-and-forget anyway, so there is no completion to wait for
+    /// and nothing honest to report beyond "asked".
+    @Published private(set) var isRefreshing = false
+    private var refreshStartedAt: Date?
+    static let minimumSpin: TimeInterval = 0.8
+
     var unavailableTitle: String {
         if isRevoked { return "Card removed" }
         return isCardElsewhere ? "Card is on another device" : "Card is available on iPhone"
@@ -390,10 +400,26 @@ final class WatchCardModel: ObservableObject {
         isPhoneReachable = receiver.isPhoneReachableNow
         isSessionReady = receiver.isSessionReadyNow
         updatePresence()
+
+        refreshStartedAt = Date()
+        isRefreshing = true
+
         if isTransferred {
-            Task { await refreshFromAPI() }
+            Task {
+                await refreshFromAPI()
+                endRefreshIndication()
+            }
         } else {
             receiver.requestRefresh()
+            endRefreshIndication()
+        }
+    }
+
+    private func endRefreshIndication() {
+        let elapsed = Date().timeIntervalSince(refreshStartedAt ?? Date())
+        let remaining = max(0, Self.minimumSpin - elapsed)
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
+            self?.isRefreshing = false
         }
     }
 
