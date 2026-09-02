@@ -40,7 +40,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.openmultisport.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        TARGETED_DEVICE_FAMILY: "1,2"
+        # iPhone only: this is an iPhone + Apple Watch app, not an iPad one,
+        # and family 2 would oblige it to declare iPad multitasking orientations
+        # it has no use for.
+        TARGETED_DEVICE_FAMILY: "1"
         FRAMEWORK_SEARCH_PATHS:
           - $(inherited)
           - $(SRCROOT)/Frameworks
