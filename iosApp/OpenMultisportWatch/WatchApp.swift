@@ -337,6 +337,12 @@ final class WatchCardModel: ObservableObject {
             self?.cardArt = WatchAvatar.decode(data)
             self?.publishCardFace()
         }
+        receiver.onCardIdentityChanged = { [weak self] in
+            guard let self else { return }
+            avatar = receiver.cachedAvatar().flatMap(WatchAvatar.decode)
+            cardArt = receiver.cachedCardArt().flatMap(WatchAvatar.decode)
+            publishCardFace()
+        }
         receiver.onCustodyChange = { [weak self] in
             self?.syncCustody()
         }

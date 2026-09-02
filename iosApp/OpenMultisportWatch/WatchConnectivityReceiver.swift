@@ -50,6 +50,11 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     var onAvatar: ((Data) -> Void)?
     /// Called when newer card artwork arrives.
     var onCardArt: ((Data) -> Void)?
+
+    /// The snapshot now describes a different card than the cached one did;
+    /// stale identity images were dropped and the display should reload from
+    /// the (possibly now empty) cache.
+    var onCardIdentityChanged: (() -> Void)?
     /// Called with (isPhoneReachable, isSessionReady) whenever either changes.
     var onReachabilityChange: ((Bool, Bool) -> Void)?
 
@@ -344,6 +349,24 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             return
         }
         lastAppliedGeneratedAtMillis = snapshot.generatedAtMillis
+
+        // A different card is a different face. The cached avatar and card art
+        // belong to the card they arrived with; when the snapshot's identity
+        // changes - a sign-out raced by a quick sign-in leaves the stamped
+        // wipe stale and rejected, so it never ran - the old account's images
+        // must not dress the new account's card. Only the pieces this payload
+        // did NOT just deliver are dropped; fresh ones above stay.
+        if let oldText = try? String(contentsOf: cacheURL, encoding: .utf8),
+           let old = SnapshotCodec.shared.decode(text: oldText),
+           old.card.id != snapshot.card.id {
+            if payload[WatchAvatar.key] == nil {
+                WatchAvatar.Cache.delete(for: avatarProviderId)
+            }
+            if payload[WatchCardArt.key] == nil {
+                WatchAvatar.Cache.delete(for: WatchCardArt.cacheKey)
+            }
+            onCardIdentityChanged?()
+        }
 
         try? text.write(to: cacheURL, atomically: true, encoding: .utf8)
         onSnapshot?(snapshot)
