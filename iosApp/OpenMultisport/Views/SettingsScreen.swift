@@ -956,9 +956,11 @@ struct SettingsScreen: View {
             // Boxed: the parameters are Kotlin `Boolean?`, so a caller that is
             // not recording a decision can pass nil and leave the stored
             // consent alone. This screen is recording one, so it sends both.
+            // Both, always: this screen is recording a decision, and a decision
+            // is both switches. The client no longer takes a half-set pair.
             let result = try? await model.client.setNotificationConsents(
-                marketing: KotlinBoolean(bool: marketingConsent),
-                system: KotlinBoolean(bool: systemConsent)
+                marketing: marketingConsent,
+                system: systemConsent
             )
             guard let result, result.isSuccess else {
                 consentsLoaded = false

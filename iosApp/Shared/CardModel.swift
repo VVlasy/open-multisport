@@ -252,19 +252,19 @@ final class CardModel: ObservableObject {
         return nil
     }
 
-    /// Turns on the backend's system notifications, leaving marketing alone.
+    /// Registers this device with the backend's notifications, touching no
+    /// consent.
     ///
-    /// System messages are the ones about the card itself - a photo approved, a
-    /// registration moved - so somebody who has just activated the card on this
-    /// phone wants them on this phone. Marketing is untouched: nobody opted
-    /// into that by setting up a card.
-    func enableSystemNotifications() async {
-        // Marketing goes as nil - "leave it as it is" - rather than being read
-        // and written back. A capture of the official app sends null for both
-        // here, and reading-then-writing had a failure mode this does not: a
-        // read that fell over defaulted to false and wrote that, quietly
-        // revoking a consent the member had given.
-        _ = try? await client.setNotificationConsents(marketing: nil, system: KotlinBoolean(bool: true))
+    /// This used to try to turn system notifications on while leaving marketing
+    /// alone - which is the one shape the official app never sends, and which a
+    /// capture showed the server answering with a 500. The app sends
+    /// `(null, null)` here: the device token and the language, and each consent
+    /// left exactly as the account holds it. Consents change from the Settings
+    /// switches, which send both together, as the app's own settings screen
+    /// does. Fire-and-forget on purpose - a registration that fails costs
+    /// nothing the member can see.
+    func registerForNotifications() async {
+        _ = try? await client.registerNotificationDevice()
     }
 
     /// Run just before the session is torn down.

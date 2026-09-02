@@ -75,4 +75,12 @@ open class FakeProvider(
     companion object {
         fun networkFailure() = ProviderException(FailureReason.NETWORK, "no connection")
     }
+
+    /** The last consent pair the client sent - both, neither, and never one. */
+    var lastConsents: Pair<Boolean?, Boolean?>? = null
+        private set
+
+    override suspend fun setNotificationConsents(session: Session, marketing: Boolean?, system: Boolean?) {
+        lastConsents = marketing to system
+    }
 }

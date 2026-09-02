@@ -470,13 +470,31 @@ class OpenMultisportClient(
         unseenNotificationCount().successOrNull ?: 0
 
     /**
-     * @param marketing / @param system null leaves that consent untouched. A
-     * screen recording a decision passes booleans; anything else passes null,
-     * so registering a device token cannot quietly revoke a consent.
+     * Records a consent decision - always both, together.
+     *
+     * The wire accepts a null for either, and the official app's
+     * `NotificationManager.UpdateNotificationConsent` shows the two shapes it
+     * ever sends: `(null, null)` to register the device token and language,
+     * or both booleans when a screen records a decision. A capture showed the
+     * server answering the third shape, `(null, true)`, with a bare 500. So
+     * that shape is not expressible from here: a decision is both booleans,
+     * and registering is [registerNotificationDevice].
      */
-    suspend fun setNotificationConsents(marketing: Boolean?, system: Boolean?): Outcome<Unit> = guard {
+    suspend fun setNotificationConsents(marketing: Boolean, system: Boolean): Outcome<Unit> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
         provider.setNotificationConsents(session, marketing, system)
+        Outcome.Success(Unit)
+    }
+
+    /**
+     * Tells the backend about this device without touching any consent: the
+     * `(null, null)` upsert the official app sends at login, on a push-token
+     * refresh, and on a language change. Null leaves each consent exactly as
+     * the account holds it, so this can be called freely.
+     */
+    suspend fun registerNotificationDevice(): Outcome<Unit> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        provider.setNotificationConsents(session, marketing = null, system = null)
         Outcome.Success(Unit)
     }
 

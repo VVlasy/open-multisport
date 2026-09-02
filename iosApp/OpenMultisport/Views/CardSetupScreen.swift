@@ -578,7 +578,7 @@ struct CardSetupScreen: View {
             AvatarStore.save(photo, for: model.client.providerId, account: model.accountId)
         }
         // The card now lives here, so the messages about it should arrive here.
-        await model.enableSystemNotifications()
+        await model.registerForNotifications()
         await model.load(forceRefresh: true)
         advance(to: .done)
     }
