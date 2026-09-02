@@ -285,6 +285,39 @@ class OpenMultisportClient(
         return updated
     }
 
+    /**
+     * Re-reads the photo verification status, but only when it is one a visit
+     * can resolve, and returns the snapshot when it changed.
+     *
+     * The official app arms this as the code screen appears with a notice
+     * showing and fires it as the screen goes away - which is the moment just
+     * after a reader has scanned the code, and exactly when the status can
+     * legitimately flip to Verified. Without it the app sits on a stale
+     * "verification required" until the snapshot ages out, which is how a card
+     * that was accepted at the door goes on warning about itself.
+     *
+     * Cheap on purpose: one GET, and the cached snapshot patched in place
+     * rather than a full refresh of a card that has not changed.
+     */
+    suspend fun refreshPhotoStatusIfUnresolved(): CardSnapshot? {
+        val cached = cachedSnapshot() ?: return null
+        val current = cached.photoVerificationStatus
+        val unresolved = current == PhotoVerificationStatus.UNVERIFIED ||
+            current == PhotoVerificationStatus.REJECTED ||
+            current == PhotoVerificationStatus.REVERIFICATION
+        if (!unresolved) return null
+
+        val session = validSession() ?: return null
+        val fresh = runCatchingCancellable {
+            provider.loadPhotoVerificationStatus(session)
+        }.getOrNull() ?: return null
+        if (fresh == current) return null
+
+        val updated = cached.copy(photoVerificationStatus = fresh)
+        secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(updated))
+        return updated
+    }
+
     suspend fun fetchSubmitPhotoChange(): String {
         return when (val result = submitPhotoChange()) {
             is Outcome.Success -> result.value.name

@@ -133,6 +133,18 @@ final class CardModel: ObservableObject {
     /// The official app commits the photo locally and flips the status the
     /// instant the change is submitted, so the banner is correct offline and
     /// does not flicker back to Verified while the refresh is in flight.
+    /// Re-reads the photo status when a visit could just have resolved it.
+    ///
+    /// Called as the card screen goes away, which is the moment after a reader
+    /// has scanned the code - the same hook the official app has, and the
+    /// reason it stops warning about a photo that has since been checked at a
+    /// desk. Silent and cheap: one GET, and nothing happens unless the answer
+    /// actually changed.
+    func refreshPhotoStatusIfUnresolved() async {
+        guard let updated = try? await client.refreshPhotoStatusIfUnresolved() else { return }
+        apply(updated)
+    }
+
     func markPhotoPendingVerification() {
         guard let snapshot else { return }
         apply(client.markPhotoPending(snapshot: snapshot))

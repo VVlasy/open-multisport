@@ -82,7 +82,7 @@ Cheapest content wins: several fields are already on the wire (some already pars
 Show the same infobox the official app shows, driven purely by a read-only status poll. No photo change here.
 
 **(a) Endpoint / fields**
-- `GET /api/v1/{c}/{l}/Card/GetUserPhotoVerificationStatus?PhoneInstallationId={guid}` (v1, bearer). Response: `{ "Status": UserPhotoVerificationStatus? }`.
+- `GET /api/v1/{c}/{l}/Card/GetUserPhotoVerificationStatus?PhoneInstallationId={guid}` (v1, bearer). Response: `{ "userPhotoId": int, "status": UserPhotoVerificationStatus? }` — camelCase, and the status arrives as its name (`"Unverified"`), confirmed by capture.
 - `UserPhotoVerificationStatus`: `Unverified=0, Verified=1, Rejected=2, Reverification=3` (accepts string name **or** int; null allowed).
 - `PhoneInstallationId` = `currentVAPhoneInstallationId` (already fetched in card details).
 

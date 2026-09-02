@@ -57,7 +57,12 @@ internal data class GetUserCardDetailsDto(
 /** `GET /api/v1/{c}/{l}/Card/GetUserPhotoVerificationStatus`. */
 @Serializable
 internal data class PhotoVerificationStatusDto(
-    val status: String? = null,
+    /**
+     * Number or name, like the other status responses - it arrives as
+     * `"Unverified"` but nothing promises that, and `String?` only worked here
+     * because `isLenient` coerces a bare number. Read through `statusText`.
+     */
+    val status: JsonElement? = null,
 )
 
 // ── Notifications (v2) ──────────────────────────────────────────────────

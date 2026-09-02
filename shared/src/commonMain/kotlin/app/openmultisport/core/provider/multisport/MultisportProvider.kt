@@ -212,7 +212,11 @@ class MultisportProvider(
             endpoints.photoVerificationStatusPath(installationId),
             session.accessToken,
         )
-        return when (val raw = dto.status?.trim()) {
+        // Zero-based, unlike its neighbours: `UserPhotoVerificationStatus` is
+        // declared with no explicit values, while `CardStatus` in the same
+        // namespace starts at Active = 1 and the photo-change statuses start at
+        // OK = 1. The mismatch three lines below is not a bug.
+        return when (statusText(dto.status)) {
             null -> null
             "0", "Unverified" -> PhotoVerificationStatus.UNVERIFIED
             "1", "Verified" -> PhotoVerificationStatus.VERIFIED

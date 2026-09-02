@@ -177,7 +177,13 @@ struct CardScreen: View {
                 announceElsewhereIfNeeded()
                 offerSetupIfNeeded()
             }
-            .onDisappear(perform: restoreBrightness)
+            .onDisappear {
+                restoreBrightness()
+                // The moment after a reader has seen the code is when the photo
+                // status can legitimately flip, so this is where the official
+                // app re-reads it. Nothing happens unless it was unresolved.
+                Task { await model.refreshPhotoStatusIfUnresolved() }
+            }
         }
     }
 
