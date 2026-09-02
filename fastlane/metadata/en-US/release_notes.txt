@@ -1,0 +1,6 @@
+First release.
+
+• Your card on the iPhone and the Apple Watch, working independently
+• Move the card between devices, with the watch usable on its own
+• Card face with photo, number, plan and visits used this period
+• Six languages, switchable in Settings

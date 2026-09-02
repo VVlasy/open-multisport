@@ -107,9 +107,10 @@ Assuming you have cleared the above.
 - [x] 1024×1024 app icon (light + dark) in
       `iosApp/OpenMultisport/Assets.xcassets/AppIcon.appiconset`
 - [x] Watch app icon in `iosApp/OpenMultisportWatch/Assets.xcassets`
-- [ ] Screenshots: 6.7" and 6.1" iPhone, plus Apple Watch sizes
-- [ ] Privacy policy URL (required for any app with a login)
-- [ ] Support URL
+- [x] Screenshots: 6.9" iPhone + Apple Watch, captured from the simulator
+      (see docs/STORE-LISTING.md); framed marketing versions optional
+- [x] Privacy policy URL - site/privacy.md, published to GitHub Pages
+- [x] Support URL - site/support.md, published to GitHub Pages
 
 ### Configuration
 - [ ] `DEVELOPMENT_TEAM` set - export `OM_DEVELOPMENT_TEAM` or set it in Xcode
