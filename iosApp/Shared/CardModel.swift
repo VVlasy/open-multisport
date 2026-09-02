@@ -190,11 +190,40 @@ final class CardModel: ObservableObject {
     func resume() {
         tick()
         startTicking()
+        startForegroundRefresh()
     }
 
     func suspend() {
         ticker?.invalidate()
         ticker = nil
+        foregroundRefresher?.invalidate()
+        foregroundRefresher = nil
+    }
+
+    /// How often a foregrounded app re-asks the server on its own. Five
+    /// minutes: enough that a photo approved at reception or a card revoked by
+    /// an id mismatch shows up without anyone pulling to refresh, and gentle
+    /// enough that a phone sitting on the card screen all day is not hammering
+    /// the API. The interval is the trade, not the mechanism.
+    private static let foregroundRefreshInterval: TimeInterval = 5 * 60
+
+    private var foregroundRefresher: Timer?
+
+    /// The turnstile problem in reverse: the code refreshes itself every
+    /// second from the clock, but the FACTS behind it - photo status, whether
+    /// this device is still the registered one - only change server-side, and
+    /// until now only a manual refresh or a relaunch would notice. A signed-in
+    /// app in the foreground now re-checks on a timer; each pass runs the same
+    /// full load a pull-to-refresh does, so a revocation or a photo verdict
+    /// surfaces within minutes on its own.
+    private func startForegroundRefresh() {
+        foregroundRefresher?.invalidate()
+        foregroundRefresher = Timer.scheduledTimer(
+            withTimeInterval: Self.foregroundRefreshInterval, repeats: true
+        ) { [weak self] _ in
+            guard let self, self.isSignedIn else { return }
+            Task { await self.load(forceRefresh: true) }
+        }
     }
 
     /// Recomputes the displayed code from the clock. No network, no I/O.

@@ -208,9 +208,9 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     func sendSignOut() {
         // The connection facts describe this account's watch; they go with it.
         forgetPersistedFacts()
-        guard let session, session.activationState == .activated, session.isPaired else { return }
         var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // The retained context too, not only the queued transfer. A transfer
         // handed over microseconds before `exit(0)` - the factory reset does
@@ -226,17 +226,13 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     ///   "the card moved to another device" and "the card was taken back" is
     ///   not the same sentence, and the watch cannot work out which happened.
     func sendRevoke(reason: String) {
+        var payload = WatchSync.shared.encodeRevoke(
+            custodyAtMillis: Self.freshCustodyStamp,
+            reason: reason
+        ) as [String: Any]
+        payload[WatchLanguage.key] = Localization.effective.code
         guard let session, session.activationState == .activated, session.isPaired else { return }
-        session.transferUserInfo(
-            {
-                var p = WatchSync.shared.encodeRevoke(
-                    custodyAtMillis: Self.freshCustodyStamp,
-                    reason: reason
-                ) as [String: Any]
-                p[WatchLanguage.key] = Localization.effective.code
-                return p
-            }()
-        )
+        session.transferUserInfo(payload)
     }
 
     /// Loads a snapshot with no UI involved.
@@ -418,8 +414,13 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return }
             guard UIImage(data: data) != nil else { return }
             RemoteImageCache.save(data, for: url)
-            // Now that there is a photo to send, send it.
-            self?.send(snapshot)
+            // Through reconcile, never straight to send: this completion can
+            // land AFTER a transfer commits, and an unguarded send would then
+            // publish a fresh-stamped custody=WATCH payload - to the retained
+            // context and the cloud mirror - that flips other watches on the
+            // account to "transferred" without a card ever being handed over.
+            // reconcile holds the custody and pending-hand-off guards.
+            DispatchQueue.main.async { _ = self?.reconcile(snapshot) }
         }
     }
 

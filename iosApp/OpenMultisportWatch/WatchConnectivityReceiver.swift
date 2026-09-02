@@ -288,6 +288,14 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         DispatchQueue.main.async { self.processOnMain(payload) }
     }
 
+    /// The newest snapshot applied so far, by its own generation stamp - the
+    /// forward-only guard for mirror snapshots racing their own replays.
+    private var lastAppliedGeneratedAtMillis: Int64 = 0
+
+    /// A payload that arrived through the CloudKit mirror rather than
+    /// WatchConnectivity. Same pipeline, same custody-stamp ordering, same
+    /// snapshot gate - the transport does not change the rules.
+
     private func processOnMain(_ payload: [String: Any]) {
         adoptLanguage(from: payload)
         let custodyAccepted = applyCustody(from: payload)
@@ -325,6 +333,17 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         let version = (payload[WatchSync.shared.VERSION_KEY] as? Int) ?? Int(WatchSync.shared.PROTOCOL_VERSION)
         guard version <= Int(WatchSync.shared.PROTOCOL_VERSION) else { return }
         guard let snapshot = SnapshotCodec.shared.decode(text: text) else { return }
+
+        // Mirror snapshots race: a retained-context replay and a fresh
+        // message answer can land in either order, and the older one arriving
+        // second used to overwrite the newer on screen and on disk.
+        // Custody-accepted payloads (a transfer's own card) always apply;
+        // plain mirrors apply only forward in generated time.
+        if !custodyAccepted, snapshot.generatedAtMillis < lastAppliedGeneratedAtMillis {
+            drainHeldTasks()
+            return
+        }
+        lastAppliedGeneratedAtMillis = snapshot.generatedAtMillis
 
         try? text.write(to: cacheURL, atomically: true, encoding: .utf8)
         onSnapshot?(snapshot)

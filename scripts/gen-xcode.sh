@@ -8,6 +8,11 @@ cd "$ROOT"
 
 CONFIG="${1:-debug}"   # debug | release
 
+# The team id is not a secret - it is stamped into every built binary - and a
+# project generated without it cannot device-sign, which has repeatedly left
+# stale device builds masquerading as fresh ones. Default it; override stands.
+export OM_DEVELOPMENT_TEAM="${OM_DEVELOPMENT_TEAM:-BZTA6TG23C}"
+
 [ "$(uname)" = "Darwin" ] || {
   echo "Apple targets can only be compiled on macOS (Kotlin/Native needs Xcode)." >&2
   exit 1

@@ -137,7 +137,12 @@ final class WatchCardModel: ObservableObject {
         // and a code the desk then queries is worse than no code at all.
         if isPhotoUnvalidated { return false }
         if isTransferred { return true }
-        return phonePresence != .away
+        if phonePresence == .present { return true }
+        // Still checking. Entitled to keep the code only when the phone was
+        // not known to be away: a wake from "away" showed the code under the
+        // "searching for your iPhone" spinner - with the phone in airplane
+        // mode in the next room - and that is a code nobody could vouch for.
+        return phonePresence == .checking && !isPhoneUncertain
     }
 
     /// True while the server has said something unfinished about the photo.
@@ -241,6 +246,7 @@ final class WatchCardModel: ObservableObject {
 
     @Published private(set) var phonePresence: PhonePresence = .checking
 
+
     /// Long enough to cover a wake, short enough that walking away from the
     /// phone is noticed while you are still looking at the watch.
     private static let reachabilityGrace: TimeInterval = 3
@@ -320,6 +326,7 @@ final class WatchCardModel: ObservableObject {
         receiver.onCustodyChange = { [weak self] in
             self?.syncCustody()
         }
+
         receiver.activate()
         receiver.sendCheckIn()
         if !isTransferred {

@@ -54,7 +54,33 @@ the rest has only been tested by using it. Make the matrix explicit:
       response with a changed `currentVAPhoneInstallationId`) - verify both
       phone and watch lock, and that re-activation lifts it.
 
-## 3. Remote sync (APNs / CloudKit) — when there is a paid membership
+## 3. Remote sync (APNs / CloudKit) — CloudKit mirror BUILT, REVIEWED, DROPPED
+
+The CloudKit private-database mirror was implemented in full and then
+deliberately removed the same day - a decision, not an accident, recorded so
+it is not relitigated. An adversarial review of the finished channel
+confirmed eleven defects, two of them grave: an unguarded publish path could
+stamp WATCH custody into the shared record and effectively clone the card
+onto every watch on the account, and the silent-push channel was dead
+without a background mode nobody had declared. Beyond the bugs, the shape
+itself argued against it: a mirror code up to thirty minutes stale near a
+turnstile, card data living in iCloud, and delivery the platform never
+promises - all to serve a case the transfer flow already covers safely.
+**Using the card on the watch without the phone IS the transfer** - custody
+handed over on confirmed proximity delivery, exactly once, to exactly one
+watch. The watch's away-state says so on screen.
+
+What the exercise left behind, kept: the photo-download completion now goes
+through reconcile's custody guards instead of around them (a pre-existing
+hole - it could rewrite the retained context mid-hand-off), mirror
+snapshots apply forward-only in generated time (replays raced fresh answers
+before), and a wake from "away" no longer flashes the code under the
+"searching for your iPhone" spinner.
+
+The APNs silent-push freshness trigger below remains the one remote-sync
+idea still worth doing.
+
+### Original sketch — for the parts still open
 
 WatchConnectivity is proximity-only; today a separated phone and watch cannot
 talk at all, by platform design. The transfer already covers the wearer's own

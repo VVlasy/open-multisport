@@ -120,6 +120,7 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: app.openmultisport.ios
         WKRunsIndependentlyOfCompanionApp: true
+
     dependencies:
       - framework: Frameworks/Shared.xcframework
         embed: false
