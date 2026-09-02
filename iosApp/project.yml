@@ -33,6 +33,8 @@ targets:
     sources:
       - path: OpenMultisport
       - path: Shared
+      - path: Localizations
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.openmultisport.ios
@@ -86,6 +88,8 @@ targets:
     sources:
       - path: OpenMultisportWatch
       - path: Shared
+      - path: Localizations
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.openmultisport.ios.watchkitapp
@@ -122,6 +126,8 @@ targets:
     platform: watchOS
     sources:
       - path: OpenMultisportWatchWidget
+      - path: Localizations
+        buildPhase: resources
     settings:
       base:
         # Must stay a child of the watch app's id. The suffix itself is
