@@ -187,6 +187,8 @@ struct SettingsScreen: View {
                     developerSection
                 }
 
+                aboutSection
+
                 if model.isSignedIn {
                     Section {
                         Button("Sign out", role: .destructive) {
@@ -524,6 +526,28 @@ struct SettingsScreen: View {
     // MARK: - Device registration
 
     @ViewBuilder
+    /// The region's own public pages, the way the official app links them:
+    /// about, FAQ, terms and privacy, each on the national site the account
+    /// belongs to. Rows exist only where the address has been verified.
+    private var aboutSection: some View {
+        Section("About MultiSport") {
+            if let region = CoreEnvironment.regions.first(where: { $0.code == CoreEnvironment.region }) {
+                if let url = URL(string: region.aboutUrl), !region.aboutUrl.isEmpty {
+                    Link(destination: url) { Label("About MultiSport", systemImage: "info.circle") }
+                }
+                if let url = URL(string: region.faqUrl), !region.faqUrl.isEmpty {
+                    Link(destination: url) { Label("Frequently asked questions", systemImage: "questionmark.circle") }
+                }
+                if let url = URL(string: region.termsUrl), !region.termsUrl.isEmpty {
+                    Link(destination: url) { Label("Terms of use", systemImage: "doc.text") }
+                }
+                if let url = URL(string: region.privacyUrl), !region.privacyUrl.isEmpty {
+                    Link(destination: url) { Label("Privacy policy", systemImage: "hand.raised") }
+                }
+            }
+        }
+    }
+
     private var registrationSection: some View {
         Section {
             // No tinted panel here, on purpose. The watch section is a filled

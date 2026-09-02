@@ -641,6 +641,13 @@ class OpenMultisportClient(
                 if (regained) refreshCustodyBaselineIfHome()
                 return DeviceBindingChange.ADOPTED
             }
+            if (current == null) {
+                // Registered nowhere is an invitation, not a superseding:
+                // no other device holds the card, so nothing here has been
+                // retired. Stamping SUPERSEDED sent the watch "card is on
+                // another device" for a card that was never set up at all.
+                return DeviceBindingChange.UNCHANGED
+            }
             val binding = readDeviceBinding()
             if (!binding.isSuperseded || binding.installationId != localId) {
                 writeDeviceBinding(

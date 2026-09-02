@@ -69,29 +69,10 @@ object DemoBackend {
      */
     var refusePhotoChange: Boolean = false
 
-    /** So the first run of the demo shows a working card rather than a prompt. */
-    private var seeded = false
-
-    /**
-     * Gives a fresh demo account the card, on the device that asked first.
-     *
-     * Without this the demo would open on "set up your virtual card", which is
-     * a state worth testing but a poor front door. Deliberately once-only: the
-     * developer controls below are how you get back to an unset card, and a
-     * re-seed would undo them on the next refresh.
-     */
-    fun seedIfUntouched(installationId: String) {
-        if (seeded) return
-        seeded = true
-        virtualAccessInstallationId = installationId
-        registeredInstallations += installationId
-    }
-
     // ── Developer controls ────────────────────────────────────────────
 
     /** Mimics the member setting the card up on a different phone. */
     fun moveCardToAnotherDevice() {
-        seeded = true
         virtualAccessInstallationId = OTHER_DEVICE_ID
         registeredInstallations.clear()
         registeredInstallations += OTHER_DEVICE_ID
@@ -99,7 +80,6 @@ object DemoBackend {
 
     /** Mimics a card that has never been virtualised - the skip / new-card state. */
     fun clearVirtualAccess() {
-        seeded = true
         virtualAccessInstallationId = null
         registeredInstallations.clear()
     }
@@ -122,7 +102,6 @@ object DemoBackend {
 
     /** Back to a fresh, unseeded account. */
     fun reset() {
-        seeded = false
         virtualAccessInstallationId = null
         registeredInstallations.clear()
         photoStatus = PhotoVerificationStatus.VERIFIED
@@ -158,7 +137,6 @@ object DemoBackend {
     /** The call that actually moves the card. Registration first, as on the real API. */
     fun assignVirtualAccess(installationId: String): AssignAccessResult {
         if (installationId !in registeredInstallations) return AssignAccessResult.INSTALLATION_NOT_ACTIVE
-        seeded = true
         virtualAccessInstallationId = installationId
         return AssignAccessResult.OK
     }

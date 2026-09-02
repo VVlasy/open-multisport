@@ -42,11 +42,18 @@ Only `site/` is published — the internal `docs/` stay private to the repo.
 
 ## App Review notes (for the public store / external TestFlight only)
 Internal TestFlight needs none of this. For anything that hits App Review:
-- **Demo account.** Review must get past the login (Guideline 2.1). The app
-  ships a **Demo** provider (Settings → Developer → Backend) that needs no real
-  account and no SMS — point the reviewer at it in App Review notes, or set the
-  build's default provider to demo for the reviewed binary. Do NOT hand out real
-  membership credentials.
+- **Demo account.** Review must get past the login (Guideline 2.1). Put this
+  in App Review Information → Sign-In Information, verbatim:
+  - Email: `appreview@openmultisport.app`
+  - Password: `Turnstile-9241`
+  - Notes: *"Signing in with these credentials uses a built-in demo backend —
+    no real membership account is touched. The setup flow asks for a phone
+    number (any number works, no SMS is actually sent) and a verification
+    code: enter `123456`. A submitted photo self-approves after one minute."*
+
+  The demo deliberately does not display the code in review mode, so the
+  reviewer needs it from these notes. Do NOT hand out real membership
+  credentials.
 - **Guideline 5.2.2.** A third-party client of someone else's service can be
   asked for that party's permission. See `docs/APPSTORE.md`; the honest paths
   are the generic/demo build or written permission from the provider.

@@ -1,6 +1,10 @@
 import SwiftUI
 
-/// Explains that the card is registered to a different phone.
+/// Invites setting the virtual card up on this device.
+///
+/// Not an error and not styled as one: everyone signing in on a new phone
+/// lands here - their card is simply active somewhere else, the way the
+/// official app's "set up virtual card on this device" screen greets them.
 ///
 /// A sheet rather than a panel in the card slot: this is a modal fact about
 /// the whole screen, not a substitute for the code. The code stays where it
@@ -14,15 +18,15 @@ struct CardElsewhereSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "iphone.badge.exclamationmark")
+            Image(systemName: "creditcard")
                 .font(.system(size: 44))
-                .foregroundStyle(.red)
+                .foregroundStyle(Color.accentColor)
 
-            Text("Card is on another device")
+            Text("Set up virtual card on this device")
                 .font(.headline)
                 .multilineTextAlignment(.center)
 
-            Text("Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working.")
+            Text("Your card is active on another device. Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

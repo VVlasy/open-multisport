@@ -9,7 +9,6 @@
 "Another install" = "Jiná instalace";
 "Apple Watch" = "Apple Watch";
 "Approve photo" = "Schválit fotografii";
-"Are you sure?" = "Opravdu?";
 "Backend" = "Backend";
 "Cancel" = "Zrušit";
 "Cancel setup" = "Zrušit aktivaci";
@@ -141,7 +140,6 @@
 "Refuse the next photo change" = "Odmítnout příští změnu fotografie";
 "Region" = "Region";
 "Register card on another device" = "Registrovat kartu na jiném zařízení";
-"Registered to another device" = "Registrována na jiném zařízení";
 "Registration" = "Registrace";
 "Reject photo" = "Zamítnout fotografii";
 "Remove card from all devices" = "Odebrat kartu ze všech zařízení";
@@ -163,9 +161,7 @@
 "Set up card on this iPhone" = "Aktivovat kartu na tomto iPhonu";
 "Set up on this iPhone" = "Aktivovat na tomto iPhonu";
 "Set up with" = "Aktivováno s číslem";
-"Set up your virtual card" = "Aktivujte si virtuální kartu";
 "Setting it up here activates it for the first time — nothing stops working anywhere else." = "Aktivací zde ji zprovozníte poprvé — nikde jinde tím nic nepřestane fungovat.";
-"Setting up here moves the card." = "Aktivací zde se karta přesune.";
 "Settings" = "Nastavení";
 "Sign in" = "Přihlásit se";
 "Sign in to see where the card is registered" = "Přihlaste se a uvidíte, kde je karta registrována";
@@ -240,7 +236,6 @@
 "Your MultiSport code, on your wrist." = "Váš kód MultiSport, na zápěstí.";
 "Your card is here" = "Karta je tady";
 "Your card is not on any device yet." = "Vaše karta zatím není na žádném zařízení.";
-"Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working." = "Karta je registrována na jiném telefonu, takže tento iPhone i Apple Watch zůstávají bez kódu. Aktivací zde se přesune a druhé zařízení přestane fungovat.";
 "Your card shows as unverified until this photo is checked — that happens at reception on your next visit. The card keeps working in the meantime." = "Karta bude vedena jako neověřená, dokud fotografii nezkontrolují — proběhne to na recepci při příští návštěvě. Karta mezitím funguje.";
 "Your card's region uses this language. Switch the app to it?" = "Region vaší karty používá tento jazyk. Přepnout na něj aplikaci?";
 "Your official MultiSport app stops showing its QR until you set it up there again." = "Oficiální aplikace MultiSport přestane zobrazovat QR, dokud ji tam znovu neaktivujete.";
@@ -292,7 +287,6 @@
 "Valid until %@" = "Platí do %@";
 "A photo is part of setting the card up." = "Fotografie je součástí aktivace karty.";
 "A photo of your face" = "Fotografie vašeho obličeje";
-"Activate card" = "Aktivovat kartu";
 "Approved" = "Schválena";
 "Card activated" = "Karta aktivována";
 "Code from the SMS" = "Kód z SMS";
@@ -307,4 +301,15 @@
 "Take photo" = "Vyfotit";
 "The one MultiSport has on file" = "To, které má MultiSport uložené";
 "Your phone number" = "Vaše telefonní číslo";
-"Could not save that. Check your connection and try again." = "To se nepodařilo uložit. Zkontrolujte připojení a zkuste to znovu.";
+"Active on another device" = "Aktivní na jiném zařízení";
+"Set up virtual card" = "Nastavení virtuální karty";
+"Set up virtual card on this device" = "Nastavte si virtuální kartu na tomto zařízení";
+"Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again." = "Nastavením zde se přesune na tento iPhone — oficiální aplikace přestane zobrazovat kód, dokud ji tam znovu nenastavíte.";
+"Use this photo?" = "Použít tuto fotografii?";
+"Your card is active on another device." = "Vaše karta je aktivní na jiném zařízení.";
+"Your card is active on another device. Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again." = "Vaše karta je aktivní na jiném zařízení. Nastavením zde se přesune na tento iPhone — oficiální aplikace přestane zobrazovat kód, dokud ji tam znovu nenastavíte.";
+"Your card is active on another device. Setting it up here moves it to this iPhone." = "Vaše karta je aktivní na jiném zařízení. Nastavením zde se přesune na tento iPhone.";
+"About MultiSport" = "O MultiSport";
+"Frequently asked questions" = "Často kladené otázky";
+"Privacy policy" = "Ochrana osobních údajů";
+"Terms of use" = "Podmínky užívání";

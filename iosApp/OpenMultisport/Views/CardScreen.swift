@@ -196,32 +196,27 @@ struct CardScreen: View {
     /// was activated somewhere else, or it has never been set up at all.
     private var setupPanel: some View {
         VStack(spacing: 12) {
-            Image(systemName: model.isRegisteredElsewhere
-                  ? "iphone.badge.exclamationmark"
-                  : "creditcard.trianglebadge.exclamationmark")
+            // One calm invitation for both ways in. This is the normal state
+            // for anyone on a new phone, not a fault to be flagged in red.
+            Image(systemName: "creditcard")
                 .font(.system(size: 44))
-                .foregroundStyle(model.isRegisteredElsewhere ? .red : Color.accentColor)
-            (model.isRegisteredElsewhere
-                 ? Text("Card is on another device")
-                 : Text("Set up your virtual card"))
+                .foregroundStyle(Color.accentColor)
+            Text("Set up virtual card on this device")
                 .font(.headline)
                 .multilineTextAlignment(.center)
             (model.isRegisteredElsewhere
-                 ? Text("Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working.")
+                 ? Text("Your card is active on another device. Setting it up here moves it to this iPhone.")
                  : Text("Confirm your phone number to activate the card on this iPhone."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 12) {
-                Button("Set up on this iPhone") {
-                    showCardSetup = true
-                }
-                .buttonStyle(.borderedProminent)
-                Button("Check again") {
-                    Task { await model.load(forceRefresh: true) }
-                }
-                .buttonStyle(.bordered)
+            // One button, one way forward. "Check again" implied a refresh
+            // might change the answer, and it cannot: only setting the card up
+            // here does.
+            Button("Set up on this iPhone") {
+                showCardSetup = true
             }
+            .buttonStyle(.borderedProminent)
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
@@ -232,13 +227,13 @@ struct CardScreen: View {
     /// Sits where the countdown does, so that line does not vanish either.
     private var setupLabel: some View {
         HStack(spacing: 6) {
-            Image(systemName: "exclamationmark.triangle")
+            Image(systemName: "info.circle")
             (model.isRegisteredElsewhere
-                 ? Text("Registered to another device")
+                 ? Text("Active on another device")
                  : Text("No code yet - the card is not active on any device"))
         }
         .font(.footnote)
-        .foregroundStyle(model.isRegisteredElsewhere ? .red : .secondary)
+        .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
     }
 

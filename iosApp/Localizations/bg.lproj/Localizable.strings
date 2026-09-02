@@ -9,7 +9,6 @@
 "Another install" = "Друга инсталация";
 "Apple Watch" = "Apple Watch";
 "Approve photo" = "Одобри снимката";
-"Are you sure?" = "Сигурни ли сте?";
 "Backend" = "Бекенд";
 "Cancel" = "Отказ";
 "Cancel setup" = "Прекрати активирането";
@@ -141,7 +140,6 @@
 "Refuse the next photo change" = "Откажи следващата смяна на снимката";
 "Region" = "Регион";
 "Register card on another device" = "Регистрирай картата на друго устройство";
-"Registered to another device" = "Регистрирана на друго устройство";
 "Registration" = "Регистрация";
 "Reject photo" = "Отхвърли снимката";
 "Remove card from all devices" = "Премахни картата от всички устройства";
@@ -163,9 +161,7 @@
 "Set up card on this iPhone" = "Активирай картата на този iPhone";
 "Set up on this iPhone" = "Активирай на този iPhone";
 "Set up with" = "Активирана с номер";
-"Set up your virtual card" = "Активирайте виртуалната си карта";
 "Setting it up here activates it for the first time — nothing stops working anywhere else." = "Активирането тук я пуска за първи път — никъде другаде нищо няма да спре да работи.";
-"Setting up here moves the card." = "Активирането тук премества картата.";
 "Settings" = "Настройки";
 "Sign in" = "Вход";
 "Sign in to see where the card is registered" = "Влезте, за да видите къде е регистрирана картата";
@@ -240,7 +236,6 @@
 "Your MultiSport code, on your wrist." = "Вашият код MultiSport, на китката.";
 "Your card is here" = "Картата е тук";
 "Your card is not on any device yet." = "Картата ви още не е на никое устройство.";
-"Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working." = "Картата е регистрирана на друг телефон, затова този iPhone и вашият Apple Watch остават без код. Активирането тук я премества, а другото устройство спира да работи.";
 "Your card shows as unverified until this photo is checked — that happens at reception on your next visit. The card keeps working in the meantime." = "Картата се води непроверена, докато снимката не бъде проверена — това става на рецепцията при следващото посещение. Междувременно картата работи.";
 "Your card's region uses this language. Switch the app to it?" = "Регионът на картата ви използва този език. Да превключим ли приложението на него?";
 "Your official MultiSport app stops showing its QR until you set it up there again." = "Официалното приложение MultiSport спира да показва QR, докато не го активирате там отново.";
@@ -292,7 +287,6 @@
 "Valid until %@" = "Валидна до %@";
 "A photo is part of setting the card up." = "Снимката е част от активирането на картата.";
 "A photo of your face" = "Снимка на лицето ви";
-"Activate card" = "Активиране на картата";
 "Approved" = "Одобрена";
 "Card activated" = "Картата е активирана";
 "Code from the SMS" = "Кодът от SMS";
@@ -307,4 +301,15 @@
 "Take photo" = "Снимай";
 "The one MultiSport has on file" = "Този, който MultiSport има записан";
 "Your phone number" = "Вашият телефонен номер";
-"Could not save that. Check your connection and try again." = "Това не се записа. Проверете връзката и опитайте отново.";
+"Active on another device" = "Активна на друго устройство";
+"Set up virtual card" = "Настройка на виртуална карта";
+"Set up virtual card on this device" = "Настройте виртуалната карта на това устройство";
+"Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again." = "Настройката тук я премества на този iPhone — официалното приложение спира да показва кода, докато не я настроите там отново.";
+"Use this photo?" = "Да използвам ли тази снимка?";
+"Your card is active on another device." = "Картата ви е активна на друго устройство.";
+"Your card is active on another device. Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again." = "Картата ви е активна на друго устройство. Настройката тук я премества на този iPhone — официалното приложение спира да показва кода, докато не я настроите там отново.";
+"Your card is active on another device. Setting it up here moves it to this iPhone." = "Картата ви е активна на друго устройство. Настройката тук я премества на този iPhone.";
+"About MultiSport" = "За MultiSport";
+"Frequently asked questions" = "Често задавани въпроси";
+"Privacy policy" = "Политика за поверителност";
+"Terms of use" = "Условия за ползване";

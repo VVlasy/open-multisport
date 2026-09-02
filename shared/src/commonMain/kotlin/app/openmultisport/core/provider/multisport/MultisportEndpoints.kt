@@ -28,6 +28,17 @@ data class MultisportRegion(
      * separate national sites rather than one address with a country segment.
      */
     val signUpUrl: String = "",
+
+    /**
+     * The region's own public pages, verified by loading each national site -
+     * these are five separate businesses with five separate domains and no
+     * shared path scheme, so every address here was read off its own footer.
+     * Empty means unverified, and the row simply is not offered.
+     */
+    val aboutUrl: String = "",
+    val faqUrl: String = "",
+    val termsUrl: String = "",
+    val privacyUrl: String = "",
 )
 
 /**
@@ -103,11 +114,42 @@ data class MultisportEndpoints(
 
         /** Every region the app supports, for a region picker. */
         val REGIONS: List<MultisportRegion> = listOf(
-            MultisportRegion("cz", "cs", "Czech Republic", "420", "https://my.multisport.cz/verificationcard"),
-            MultisportRegion("sk", "sk", "Slovakia", "421"),
-            MultisportRegion("bg", "bg", "Bulgaria", "359"),
-            MultisportRegion("hr", "hr", "Croatia", "385"),
-            MultisportRegion("tr", "tr", "Turkey", "90"),
+            MultisportRegion(
+                "cz", "cs", "Czech Republic", "420",
+                signUpUrl = "https://my.multisport.cz/verificationcard",
+                aboutUrl = "https://multisport.cz/o-multisportu/",
+                faqUrl = "https://multisport.cz/faq/",
+                termsUrl = "https://multisport.cz/podminky-uzivani/",
+                privacyUrl = "https://multisport.cz/ochrana-osobnich-informaci/",
+            ),
+            MultisportRegion(
+                "sk", "sk", "Slovakia", "421",
+                aboutUrl = "https://multi-sport.sk/o-nas/",
+                faqUrl = "https://multi-sport.sk/faq/",
+                termsUrl = "https://multi-sport.sk/podmienky-uzivania-karty-multisport/",
+                privacyUrl = "https://multi-sport.sk/ochrana-informacii/",
+            ),
+            MultisportRegion(
+                "bg", "bg", "Bulgaria", "359",
+                aboutUrl = "https://mymultisport.benefitsystems.bg/about-us/",
+                faqUrl = "https://mymultisport.benefitsystems.bg/faq/",
+                termsUrl = "https://mymultisport.benefitsystems.bg/terms-of-use/",
+                privacyUrl = "https://mymultisport.benefitsystems.bg/gdpr/",
+            ),
+            MultisportRegion(
+                "hr", "hr", "Croatia", "385",
+                aboutUrl = "https://benefitsystems.hr/o-nama/",
+                faqUrl = "https://benefitsystems.hr/faq/",
+                termsUrl = "https://benefitsystems.hr/multisport-uvjeti-koristenja/",
+                privacyUrl = "https://benefitsystems.hr/politika-privatnosti/",
+            ),
+            MultisportRegion(
+                "tr", "tr", "Turkey", "90",
+                aboutUrl = "https://benefitsystems.com.tr/hakkimizda/",
+                faqUrl = "https://benefitsystems.com.tr/sikca-sorulan-sorular/",
+                termsUrl = "https://benefitsystems.com.tr/kullanim-kosullari/",
+                privacyUrl = "https://benefitsystems.com.tr/aydinlatma-metni/",
+            ),
         )
 
         /** Endpoints for a country code (its language segment comes with it). */

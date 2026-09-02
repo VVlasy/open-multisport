@@ -9,7 +9,6 @@
 "Another install" = "Başka bir kurulum";
 "Apple Watch" = "Apple Watch";
 "Approve photo" = "Fotoğrafı onayla";
-"Are you sure?" = "Emin misiniz?";
 "Backend" = "Sunucu";
 "Cancel" = "Vazgeç";
 "Cancel setup" = "Kurulumu iptal et";
@@ -141,7 +140,6 @@
 "Refuse the next photo change" = "Bir sonraki fotoğraf değişikliğini reddet";
 "Region" = "Bölge";
 "Register card on another device" = "Kartı başka bir cihaza kaydet";
-"Registered to another device" = "Başka bir cihaza kayıtlı";
 "Registration" = "Kayıt";
 "Reject photo" = "Fotoğrafı reddet";
 "Remove card from all devices" = "Kartı tüm cihazlardan kaldır";
@@ -163,9 +161,7 @@
 "Set up card on this iPhone" = "Kartı bu iPhone'da kur";
 "Set up on this iPhone" = "Bu iPhone'da kur";
 "Set up with" = "Kurulumda kullanılan numara";
-"Set up your virtual card" = "Sanal kartınızı kurun";
 "Setting it up here activates it for the first time — nothing stops working anywhere else." = "Burada kurmak onu ilk kez etkinleştirir — başka hiçbir yerde hiçbir şey durmaz.";
-"Setting up here moves the card." = "Burada kurmak kartı taşır.";
 "Settings" = "Ayarlar";
 "Sign in" = "Giriş yap";
 "Sign in to see where the card is registered" = "Kartın nereye kayıtlı olduğunu görmek için giriş yapın";
@@ -240,7 +236,6 @@
 "Your MultiSport code, on your wrist." = "MultiSport kodunuz, bileğinizde.";
 "Your card is here" = "Kartınız burada";
 "Your card is not on any device yet." = "Kartınız henüz hiçbir cihazda değil.";
-"Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working." = "Kart başka bir telefona kayıtlı; bu yüzden bu iPhone ve Apple Watch'unuz kodsuz kalıyor. Burada kurmak kartı taşır ve diğer cihaz çalışmayı durdurur.";
 "Your card shows as unverified until this photo is checked — that happens at reception on your next visit. The card keeps working in the meantime." = "Bu fotoğraf kontrol edilene kadar kartınız doğrulanmamış görünür — bu, bir sonraki ziyaretinizde resepsiyonda olur. Kart bu sırada çalışmaya devam eder.";
 "Your card's region uses this language. Switch the app to it?" = "Kartınızın bölgesi bu dili kullanıyor. Uygulama bu dile geçsin mi?";
 "Your official MultiSport app stops showing its QR until you set it up there again." = "Resmî MultiSport uygulaması, orada yeniden kurana kadar QR göstermeyi bırakır.";
@@ -292,7 +287,6 @@
 "Valid until %@" = "Geçerlilik: %@";
 "A photo is part of setting the card up." = "Fotoğraf, kart kurulumunun bir parçasıdır.";
 "A photo of your face" = "Yüzünüzün fotoğrafı";
-"Activate card" = "Kartı etkinleştir";
 "Approved" = "Onaylandı";
 "Card activated" = "Kart etkinleştirildi";
 "Code from the SMS" = "SMS'teki kod";
@@ -307,4 +301,15 @@
 "Take photo" = "Fotoğraf çek";
 "The one MultiSport has on file" = "MultiSport'ta kayıtlı olan";
 "Your phone number" = "Telefon numaranız";
-"Could not save that. Check your connection and try again." = "Kaydedilemedi. Bağlantınızı kontrol edip yeniden deneyin.";
+"Active on another device" = "Başka bir cihazda etkin";
+"Set up virtual card" = "Sanal kart kurulumu";
+"Set up virtual card on this device" = "Sanal kartı bu cihazda kur";
+"Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again." = "Burada kurmak onu bu iPhone'a taşır — resmî uygulama, orada yeniden kurana kadar kodu göstermeyi durdurur.";
+"Use this photo?" = "Bu fotoğraf kullanılsın mı?";
+"Your card is active on another device." = "Kartınız başka bir cihazda etkin.";
+"Your card is active on another device. Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again." = "Kartınız başka bir cihazda etkin. Burada kurmak onu bu iPhone'a taşır — resmî uygulama, orada yeniden kurana kadar kodu göstermeyi durdurur.";
+"Your card is active on another device. Setting it up here moves it to this iPhone." = "Kartınız başka bir cihazda etkin. Burada kurmak onu bu iPhone'a taşır.";
+"About MultiSport" = "MultiSport hakkında";
+"Frequently asked questions" = "Sıkça sorulan sorular";
+"Privacy policy" = "Gizlilik politikası";
+"Terms of use" = "Kullanım koşulları";

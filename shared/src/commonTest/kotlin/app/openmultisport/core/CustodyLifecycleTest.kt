@@ -108,6 +108,11 @@ class CustodyLifecycleTest {
     fun aRoutineReconcileNeverRestampsCustody() = runTest {
         val client = client()
         client.signIn("demo@example.test", "x")
+        // A fresh demo now opens with the card on no device; reconciling an
+        // empty credential proves nothing, so register and claim first.
+        client.setupRequestSms(phoneNumber = "+420777123456", privacyAccepted = true, marketingAccepted = false)
+        client.setupConfirmSms(phoneNumber = "+420777123456", code = DemoBackend.SMS_CODE, installationId = thisDevice)
+        client.setupAssignVirtualAccess(thisDevice)
         val snapshot = client.reloadSnapshot().snapshot!!
         client.reconcileDeviceBinding(snapshot)
         val stamp = client.custodyChangedAtMillis
@@ -125,6 +130,9 @@ class CustodyLifecycleTest {
     fun regainingTheRegistrationRestampsCustody() = runTest {
         val client = client()
         client.signIn("demo@example.test", "x")
+        client.setupRequestSms(phoneNumber = "+420777123456", privacyAccepted = true, marketingAccepted = false)
+        client.setupConfirmSms(phoneNumber = "+420777123456", code = DemoBackend.SMS_CODE, installationId = thisDevice)
+        client.setupAssignVirtualAccess(thisDevice)
         client.reconcileDeviceBinding(client.reloadSnapshot().snapshot!!)
 
         // The card leaves and a revoke goes out, stamped with wall-clock time.

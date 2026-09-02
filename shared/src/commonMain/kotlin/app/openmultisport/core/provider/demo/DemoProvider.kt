@@ -42,8 +42,9 @@ import app.openmultisport.core.provider.SportsProvider
  * registered installation *this* device?" - is exercised for real; the
  * developer controls on [DemoBackend] drive the states around it.
  *
- * @param thisInstallationId the id this install would claim the card with. The
- * demo seeds a fresh account onto it so the first run shows a working card.
+ * @param thisInstallationId the id this install claims the card with once the
+ * setup flow has been walked. A fresh account opens with the card on no device,
+ * exactly as the real API greets a new phone.
  */
 class DemoProvider(
     private val clock: Clock = SystemClock,
@@ -93,7 +94,6 @@ class DemoProvider(
      * card that has never been set up looks like on the real API too.
      */
     override suspend fun loadCredential(session: Session): CheckInCredential {
-        DemoBackend.seedIfUntouched(thisInstallationId)
         val installationId = DemoBackend.virtualAccessInstallationId ?: return CheckInCredential.None
         return CheckInCredential.Multisport(
             symbology = Symbology.QR,

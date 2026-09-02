@@ -72,16 +72,26 @@ struct WatchCardScreen: View {
             spinRefreshGlyph()
             model.refresh()
         } label: {
-            Image(systemName: "arrow.clockwise")
-                .font(.system(size: Self.topRowFontSize))
-                .foregroundStyle(.blue)
-                // Framed to a square *before* rotating: rotating the glyph at
-                // its intrinsic size spins it around the font's line-metric
-                // centre, not the arrow's, which is the wobble. A square frame
-                // centres the glyph so the rotation axis is the arrow's middle.
-                .frame(width: 22, height: 22)
-                .rotationEffect(.degrees(Double(refreshTurns) * 360))
-                .frame(width: 34, height: 22)
+            // The system's own symbol rotation where the OS has it: it spins
+            // the glyph around its optical centre, which no amount of manual
+            // frame arithmetic quite matched - the hand-rolled rotationEffect
+            // always wobbled slightly off-axis. The old path stays for
+            // watchOS 10.
+            Group {
+                if #available(watchOS 11.0, *) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: Self.topRowFontSize))
+                        .foregroundStyle(.blue)
+                        .symbolEffect(.rotate.byLayer, options: .nonRepeating, value: refreshTurns)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: Self.topRowFontSize))
+                        .foregroundStyle(.blue)
+                        .frame(width: 22, height: 22)
+                        .rotationEffect(.degrees(Double(refreshTurns) * 360))
+                }
+            }
+            .frame(width: 34, height: 22)
         }
         .buttonStyle(.plain)
         // A 13-point glyph is a small thing to hit on a wrist, so the target is

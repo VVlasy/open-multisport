@@ -9,7 +9,6 @@
 "Another install" = "Druga instalacija";
 "Apple Watch" = "Apple Watch";
 "Approve photo" = "Odobri fotografiju";
-"Are you sure?" = "Jeste li sigurni?";
 "Backend" = "Backend";
 "Cancel" = "Odustani";
 "Cancel setup" = "Prekini aktivaciju";
@@ -141,7 +140,6 @@
 "Refuse the next photo change" = "Odbij sljedeću promjenu fotografije";
 "Region" = "Regija";
 "Register card on another device" = "Registriraj karticu na drugom uređaju";
-"Registered to another device" = "Registrirana na drugom uređaju";
 "Registration" = "Registracija";
 "Reject photo" = "Odbij fotografiju";
 "Remove card from all devices" = "Ukloni karticu sa svih uređaja";
@@ -163,9 +161,7 @@
 "Set up card on this iPhone" = "Aktiviraj karticu na ovom iPhoneu";
 "Set up on this iPhone" = "Aktiviraj na ovom iPhoneu";
 "Set up with" = "Aktivirana s brojem";
-"Set up your virtual card" = "Aktivirajte svoju virtualnu karticu";
 "Setting it up here activates it for the first time — nothing stops working anywhere else." = "Aktivacijom ovdje pokrećete je prvi put — nigdje drugdje ništa neće prestati raditi.";
-"Setting up here moves the card." = "Aktivacijom ovdje kartica se seli.";
 "Settings" = "Postavke";
 "Sign in" = "Prijava";
 "Sign in to see where the card is registered" = "Prijavite se da vidite gdje je kartica registrirana";
@@ -240,7 +236,6 @@
 "Your MultiSport code, on your wrist." = "Vaš MultiSport kod, na zapešću.";
 "Your card is here" = "Kartica je ovdje";
 "Your card is not on any device yet." = "Vaša kartica još nije ni na jednom uređaju.";
-"Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working." = "Kartica je registrirana na drugom telefonu, pa ovaj iPhone i vaš Apple Watch ostaju bez koda. Aktivacijom ovdje kartica se seli, a drugi uređaj prestaje raditi.";
 "Your card shows as unverified until this photo is checked — that happens at reception on your next visit. The card keeps working in the meantime." = "Kartica se vodi kao neprovjerena dok fotografija ne bude provjerena — to se događa na recepciji pri sljedećem posjetu. Kartica u međuvremenu radi.";
 "Your card's region uses this language. Switch the app to it?" = "Regija vaše kartice koristi ovaj jezik. Prebaciti aplikaciju na njega?";
 "Your official MultiSport app stops showing its QR until you set it up there again." = "Službena aplikacija MultiSport prestaje prikazivati QR dok je ondje ponovno ne aktivirate.";
@@ -292,7 +287,6 @@
 "Valid until %@" = "Vrijedi do %@";
 "A photo is part of setting the card up." = "Fotografija je dio aktivacije kartice.";
 "A photo of your face" = "Fotografija vašeg lica";
-"Activate card" = "Aktiviraj karticu";
 "Approved" = "Odobrena";
 "Card activated" = "Kartica aktivirana";
 "Code from the SMS" = "Kod iz SMS-a";
@@ -307,4 +301,15 @@
 "Take photo" = "Snimi";
 "The one MultiSport has on file" = "Onaj koji MultiSport ima zabilježen";
 "Your phone number" = "Vaš broj telefona";
-"Could not save that. Check your connection and try again." = "To se nije spremilo. Provjerite vezu i pokušajte ponovno.";
+"Active on another device" = "Aktivna na drugom uređaju";
+"Set up virtual card" = "Postavljanje virtualne kartice";
+"Set up virtual card on this device" = "Postavite virtualnu karticu na ovom uređaju";
+"Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again." = "Postavljanjem ovdje premješta se na ovaj iPhone — službena aplikacija prestaje prikazivati kod dok je tamo ponovno ne postavite.";
+"Use this photo?" = "Upotrijebiti ovu fotografiju?";
+"Your card is active on another device." = "Vaša je kartica aktivna na drugom uređaju.";
+"Your card is active on another device. Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again." = "Vaša je kartica aktivna na drugom uređaju. Postavljanjem ovdje premješta se na ovaj iPhone — službena aplikacija prestaje prikazivati kod dok je tamo ponovno ne postavite.";
+"Your card is active on another device. Setting it up here moves it to this iPhone." = "Vaša je kartica aktivna na drugom uređaju. Postavljanjem ovdje premješta se na ovaj iPhone.";
+"About MultiSport" = "O MultiSportu";
+"Frequently asked questions" = "Česta pitanja";
+"Privacy policy" = "Politika privatnosti";
+"Terms of use" = "Uvjeti korištenja";

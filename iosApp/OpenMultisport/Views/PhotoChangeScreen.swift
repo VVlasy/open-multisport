@@ -70,11 +70,10 @@ struct PhotoChangeScreen: View {
                 }
             }
             .task { await checkLimit() }
-            .confirmationDialog(
-                "Are you sure?",
-                isPresented: $showConfirmation,
-                titleVisibility: .visible
-            ) {
+            // An alert, not a confirmation dialog: the dialog drew as a small
+            // popover pinned oddly near the top, and a decision that cannot be
+            // undone reads better as a centred dialog anyway.
+            .alert("Use this photo?", isPresented: $showConfirmation) {
                 Button("Use this photo") {
                     Task { await doSubmit() }
                 }
@@ -164,7 +163,11 @@ struct PhotoChangeScreen: View {
             // is committed locally, before any server round trip. Match that, so
             // the banner is right immediately and offline.
             model.markPhotoPendingVerification()
-            await model.load(forceRefresh: true)
+            // Done means done: the sheet closes and the card page shows the
+            // pending banner. The refresh runs unstructured so dismissal does
+            // not cancel it. Failures keep the sheet open, error visible.
+            dismiss()
+            Task { await model.load(forceRefresh: true) }
         }
     }
 }

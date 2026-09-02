@@ -341,7 +341,12 @@ class OpenMultisportClientTest {
         val snapshot = (client.refreshSnapshot() as Outcome.Success).value
 
         assertTrue(client.cardNeedsSetup(snapshot))
-        assertEquals(DeviceBindingChange.SUPERSEDED, client.reconcileDeviceBinding(snapshot))
+        // UNCHANGED, not SUPERSEDED: registered nowhere means no other device
+        // holds the card, so nothing here was retired - and the distinction is
+        // what the watch hears ("not set up yet" vs "card is on another
+        // device"). SUPERSEDED here once sent every fresh sign-in's watch a
+        // false "card is on another device".
+        assertEquals(DeviceBindingChange.UNCHANGED, client.reconcileDeviceBinding(snapshot))
     }
 
     @Test

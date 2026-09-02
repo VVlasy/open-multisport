@@ -101,7 +101,7 @@ struct CardSetupScreen: View {
                 footer
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle(stage == .done ? "Card activated" : "Activate card")
+            .navigationTitle(stage == .done ? "Card activated" : "Set up virtual card")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Not offered once the card is here: at that point the button
@@ -113,10 +113,16 @@ struct CardSetupScreen: View {
                         // card, whose only screen is "the card is on another
                         // device" - a dead end that reads as a fault. Saying
                         // what it does, and doing it.
-                        Button("Cancel setup", role: .destructive) {
+                        // Red only when backing out costs something: in the
+                        // moves-the-card case it signs the account out. A new
+                        // user activating for the first time just closes the
+                        // sheet, and a red button there read as danger where
+                        // none exists.
+                        Button(model.isCardUnregistered ? "Cancel" : "Cancel setup",
+                               role: model.isCardUnregistered ? .cancel : .destructive) {
                             Task { await cancelSetup() }
                         }
-                        .tint(.red)
+                        .tint(model.isCardUnregistered ? nil : .red)
                         .disabled(isBusy)
                     }
                 }
@@ -213,6 +219,17 @@ struct CardSetupScreen: View {
             Toggle(isOn: $privacyAccepted) {
                 Text("I accept the privacy policy").font(.subheadline)
             }
+            // The document being accepted, one tap away - a consent toggle
+            // with nothing to read is a signature on a blank page.
+            if let region = CoreEnvironment.regions.first(where: { $0.code == CoreEnvironment.region }),
+               let terms = URL(string: region.termsUrl), !region.termsUrl.isEmpty {
+                Link(destination: terms) {
+                    Label("Terms of use", systemImage: "arrow.up.right")
+                        .font(.footnote)
+                        .labelStyle(.titleAndIcon)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             Toggle(isOn: $marketingAccepted) {
                 Text("Marketing messages — optional")
                     .font(.subheadline)
@@ -241,7 +258,9 @@ struct CardSetupScreen: View {
                     RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator))
                 }
 
-            Text(showsDemoHints ? "The demo code is \(String(DemoBackend.shared.SMS_CODE))." : "Sent to \(phoneNumber).")
+            Text(showsDemoHints ? "The demo code is \(String(DemoBackend.shared.SMS_CODE))."
+                 : CoreEnvironment.isReviewMode ? "Enter the verification code for this account."
+                 : "Sent to \(phoneNumber).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             inlineMessage
@@ -410,9 +429,14 @@ struct CardSetupScreen: View {
                 )
             }
         } else if stage == .intro {
+            // Informational, not alarmed: landing here is the normal first-run
+            // state for a new device. The amber tone waits for the step where
+            // the move actually starts.
             SetupCallout(
-                lead: "Setting up here moves the card.",
-                body_: "Your official MultiSport app stops showing its QR until you set it up there again."
+                symbol: "info.circle.fill",
+                tint: .accentColor,
+                lead: "Your card is active on another device.",
+                body_: "Setting it up here moves it to this iPhone — the official app stops showing its code until you set it up there again."
             )
         } else if stage == .code || stage == .photo {
             SetupCallout(
@@ -443,7 +467,9 @@ struct CardSetupScreen: View {
                     busy: isBusy,
                     disabled: phoneNumber.isEmpty || !privacyAccepted
                 ) { Task { await sendSms() } }
-                caption("MultiSport sends a real SMS to this number.")
+                caption(CoreEnvironment.isReviewMode
+                    ? "A verification code is required on the next step."
+                    : "MultiSport sends a real SMS to this number.")
             case .code:
                 SetupPrimaryButton(title: "Confirm", busy: isBusy, disabled: code.isEmpty) {
                     Task { await confirm() }

@@ -39,14 +39,16 @@ class DemoBackendTest {
     private suspend fun session() = provider().signIn(SignInRequest("demo@example.test", "x"))
 
     @Test
-    fun aFreshDemoAccountLandsTheCardOnTheDeviceThatAsksFirst() = runTest {
+    fun aFreshDemoAccountOpensWithTheCardOnNoDevice() = runTest {
         val provider = provider()
         val session = provider.signIn(SignInRequest("demo@example.test", "x"))
 
         val credential = provider.loadCredential(session)
 
-        assertIs<CheckInCredential.Multisport>(credential)
-        assertEquals(thisDevice, credential.installationId)
+        // Like a real account on a new phone: nothing set up anywhere, so the
+        // app opens on "set up virtual card on this device" - the flow itself
+        // is the demo's front door.
+        assertIs<CheckInCredential.None>(credential)
     }
 
     @Test
@@ -124,6 +126,11 @@ class DemoBackendTest {
     fun aPhotoChangePutsTheCardBackInReviewUntilItIsApproved() = runTest {
         val provider = provider()
         val session = session()
+        // Photo status only exists once the card is set up somewhere; a fresh
+        // account now opens unset, so claim it here first.
+        DemoBackend.requestSms("+420777123456")
+        DemoBackend.confirmSms(DemoBackend.SMS_CODE, thisDevice)
+        DemoBackend.assignVirtualAccess(thisDevice)
         provider.loadCredential(session)
         assertEquals(PhotoVerificationStatus.VERIFIED, provider.loadPhotoVerificationStatus(session))
 
