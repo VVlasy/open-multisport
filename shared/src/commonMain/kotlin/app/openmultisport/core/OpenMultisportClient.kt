@@ -96,6 +96,19 @@ class OpenMultisportClient(
         guard {
             val session = provider.signIn(SignInRequest(identifier, secret, deviceId))
             writeSession(session)
+            // A fresh custody baseline, stamped now. Sign-out wiped the
+            // transfer state, and a wiped state answers custody questions with
+            // stamp zero - which every watch that has ever heard a custody
+            // instruction (stamped with wall-clock time) rightly ignores. The
+            // wrist then stays "signed out" for as long as nothing else moves
+            // custody, which in copy mode is forever. Signing in is itself the
+            // custody event: the card is on this phone, as of now.
+            writeTransferState(
+                CardTransferState(
+                    location = CardLocation.PHONE,
+                    custodyChangedAtMillis = clock.nowMillis(),
+                ),
+            )
             // Providers that cannot refresh a session can only renew it by
             // signing in again, so the credentials have to be kept for that.
             if (!provider.capabilities.sessionRefresh) {
@@ -116,6 +129,13 @@ class OpenMultisportClient(
         secureStore.delete(StoreKeys.SNAPSHOT)
         secureStore.delete(StoreKeys.CREDENTIALS)
         secureStore.delete(StoreKeys.DEVICE_BINDING)
+        // Custody goes with the identity. A signed-out install holds no card,
+        // so a REVOKED or WATCH state left behind here outlives the thing it
+        // described - and the next sign-in reads it as news about a watch that
+        // never had this card.
+        secureStore.delete(StoreKeys.TRANSFER_STATE)
+        secureStore.delete(StoreKeys.SETUP_PHONE)
+        secureStore.delete(StoreKeys.WATCH_CONTACT)
     }
 
     // -------------------------------------------------------------- snapshot
@@ -141,6 +161,13 @@ class OpenMultisportClient(
         serverTimeOffsetMillis = serverMillis?.let { it - clock.nowMillis() }
 
         val snapshot = snapshotWithReauth(session, visitCount)
+        // Re-checked at the write, not only at the start: a sign-out landing
+        // while the snapshot was being built deletes the session and the old
+        // snapshot, and writing the fresh one back would leave card material
+        // in the Keychain of a signed-out install.
+        if (secureStore.read(StoreKeys.SESSION) == null) {
+            return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Signed out during refresh")
+        }
         secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(snapshot))
         Outcome.Success(snapshot)
     }
@@ -291,10 +318,21 @@ class OpenMultisportClient(
             Outcome.Success(provider.confirmSmsCode(session, phoneNumber, code, installationId, deviceInfo))
         }
         return when (outcome) {
-            is Outcome.Success -> outcome.value.name
+            is Outcome.Success -> {
+                // Recorded on confirmation rather than when the code was
+                // requested: this is the point the server agreed the number is
+                // the account's, so it is the point it is worth remembering.
+                if (outcome.value == SmsConfirmResult.OK) {
+                    secureStore.write(StoreKeys.SETUP_PHONE, phoneNumber)
+                }
+                outcome.value.name
+            }
             is Outcome.Failure -> "${outcome.reason.name}: ${outcome.message}"
         }
     }
+
+    /** The phone number this install's card setup was confirmed with, if any. */
+    val setupPhoneNumber: String? get() = secureStore.read(StoreKeys.SETUP_PHONE)
 
     /**
      * The tail of card setup: the photo record, then the call that moves the
@@ -336,6 +374,11 @@ class OpenMultisportClient(
         val success = assignStatus == AssignAccessResult.OK.name
         if (success) {
             clearDeviceBinding()
+            // The card is on this phone now, whatever custody said before -
+            // claiming it here is exactly what takes it back off a watch. Left
+            // alone, a stale REVOKED survived setup and Settings went on
+            // offering to bring back a card that was already home.
+            reclaimToPhone()
             if (photoStatus == PhotoChangeResult.OK.name) {
                 cachedSnapshot()?.let { markPhotoPending(it) }
             }
@@ -433,6 +476,11 @@ class OpenMultisportClient(
      * only when the watch has not identified itself yet.
      */
     fun transferToWatch(watchDeviceId: String?) {
+        // The standalone stamp is refreshed alongside the state's own field:
+        // the 48-hour revoke window prefers the standalone one, and a stamp
+        // left over from days ago would open the window the moment the card
+        // was handed across - a revoke offered for a transfer seconds old.
+        secureStore.write(StoreKeys.WATCH_CONTACT, clock.nowMillis().toString())
         writeTransferState(
             CardTransferState(
                 location = CardLocation.WATCH,
@@ -516,7 +564,15 @@ class OpenMultisportClient(
         // registered one. Any other id (or none) means "set up on this device".
         if (localId != null) {
             if (current != null && current == localId) {
+                // The baseline refresh rides the *transition* out of
+                // superseded, never the steady state. Re-stamping on every
+                // load minted PHONE stamps newer than a queued transfer's
+                // instruction, and a routine sync during the hand-off window
+                // then outranked the hand-off itself - the watch was demoted
+                // or the transfer arrived pre-dated, and custody split.
+                val regained = readDeviceBinding().isSuperseded
                 adopt(current)
+                if (regained) refreshCustodyBaselineIfHome()
                 return DeviceBindingChange.ADOPTED
             }
             val binding = readDeviceBinding()
@@ -542,6 +598,10 @@ class OpenMultisportClient(
         if (binding.isSuperseded) {
             if (claimed != null && claimed.equals(current, ignoreCase = true)) {
                 adopt(current)
+                // Copy mode regains the registration here; without the refresh
+                // a revoke sent during the superseded spell outranked every
+                // later sync for good, exactly the bug the generate path fixes.
+                refreshCustodyBaselineIfHome()
                 return DeviceBindingChange.ADOPTED
             }
             return DeviceBindingChange.SUPERSEDED
@@ -580,12 +640,35 @@ class OpenMultisportClient(
         )
     }
 
-    fun recordWatchContact() {
-        val current = readTransferState()
-        if (current.location == CardLocation.WATCH) {
-            writeTransferState(current.copy(lastWatchContactMillis = clock.nowMillis()))
+    /**
+     * Freshens the PHONE custody stamp when this device holds virtual access.
+     *
+     * A revoke sent while custody sat on the phone was stamped with wall-clock
+     * time but recorded nowhere here, so once the trigger cleared, every later
+     * sync still carried the older stored stamp and the watch stayed REVOKED
+     * with nothing on the phone able to outrank it. Regaining (or confirming)
+     * the registration is the moment the phone can honestly restate custody.
+     * Only when custody is already PHONE: a card genuinely on the watch is not
+     * the phone's to restate.
+     */
+    private fun refreshCustodyBaselineIfHome() {
+        val state = readTransferState()
+        if (state.location == CardLocation.PHONE) {
+            writeTransferState(state.copy(custodyChangedAtMillis = clock.nowMillis()))
         }
     }
+
+    fun recordWatchContact() {
+        // Every contact, whatever the custody - and never through the transfer
+        // state. Writing the stamp into that record meant read-copy-write of
+        // custody itself, and a contact racing a transfer could write the old
+        // custody back over the new: the watch said "transferred", the phone
+        // said "transfer?". The stamp owns its key; custody owns its record.
+        secureStore.write(StoreKeys.WATCH_CONTACT, clock.nowMillis().toString())
+    }
+
+    /** When the watch last spoke to this phone, if it ever has. */
+    val watchLastContactMillis: Long? get() = secureStore.read(StoreKeys.WATCH_CONTACT)?.toLongOrNull()
 
     fun reclaimToPhone() {
         writeTransferState(
@@ -608,7 +691,7 @@ class OpenMultisportClient(
     fun canRevokeAfterDisconnect(): Boolean {
         val state = readTransferState()
         if (state.location != CardLocation.WATCH) return false
-        val lastContact = state.lastWatchContactMillis ?: return false
+        val lastContact = watchLastContactMillis ?: state.lastWatchContactMillis ?: return false
         val elapsed = clock.nowMillis() - lastContact
         return elapsed >= 48L * 3_600_000
     }

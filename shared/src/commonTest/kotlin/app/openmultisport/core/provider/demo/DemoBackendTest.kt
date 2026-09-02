@@ -4,6 +4,7 @@ import app.openmultisport.core.OpenMultisportClient
 import app.openmultisport.core.FixedClock
 import app.openmultisport.core.model.AssignAccessResult
 import app.openmultisport.core.model.CardSetupOutcome
+import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.SmsCodeResult
@@ -201,6 +202,60 @@ class DemoBackendTest {
 
         assertTrue(retry.isSuccess)
         assertEquals(thisDevice, DemoBackend.virtualAccessInstallationId)
+    }
+
+    // ── The bug: setup finishes, the app still says "another device" ──
+
+    @Test
+    fun claimingTheCardHereClearsTheSupersededState() = runTest {
+        val client = generateModeClient()
+        client.signIn("demo@example.test", "x")
+        DemoBackend.moveCardToAnotherDevice()
+
+        // Seeing the card on another device is what marks this one superseded.
+        val before = client.reloadSnapshot().snapshot!!
+        client.reconcileDeviceBinding(before)
+        assertTrue(client.isDeviceSuperseded, "expected the card to read as elsewhere first")
+
+        registerThisDevice(client)
+        assertTrue(client.finishCardSetup(thisDevice, submitPhoto = true).isSuccess)
+
+        // What the app does next: reload and settle the binding against it.
+        val after = client.reloadSnapshot().snapshot!!
+        client.reconcileDeviceBinding(after)
+
+        assertEquals(thisDevice, DemoBackend.virtualAccessInstallationId)
+        assertFalse(client.isDeviceSuperseded, "the card is on this device now")
+    }
+
+    @Test
+    fun claimingTheCardHereEndsAnyCustodyItHadElsewhere() = runTest {
+        val client = generateModeClient()
+        client.signIn("demo@example.test", "x")
+        // A watch that went away and was cut off: custody says REVOKED.
+        client.revokeFromWatch()
+        assertEquals(CardLocation.REVOKED, client.cardLocation)
+
+        DemoBackend.moveCardToAnotherDevice()
+        registerThisDevice(client)
+        assertTrue(client.finishCardSetup(thisDevice, submitPhoto = true).isSuccess)
+
+        // Settings used to go on offering "use the card on this iPhone again"
+        // for a card that had just been claimed on this iPhone.
+        assertEquals(CardLocation.PHONE, client.cardLocation)
+    }
+
+    @Test
+    fun signingOutForgetsWhereTheCardWas() = runTest {
+        val client = generateModeClient()
+        client.signIn("demo@example.test", "x")
+        client.revokeFromWatch()
+
+        client.signOut()
+
+        // Nothing is signed in, so nothing holds the card - and the next
+        // sign-in must not inherit a story about someone else's watch.
+        assertEquals(CardLocation.PHONE, client.cardLocation)
     }
 
     private fun generateModeClient() =

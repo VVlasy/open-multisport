@@ -25,6 +25,8 @@ import app.openmultisport.core.model.UsageSummary
 import app.openmultisport.core.model.Visit
 import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.ProviderAuthException
+import app.openmultisport.core.provider.ProviderException
+import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.provider.ProviderCapabilities
 import app.openmultisport.core.provider.ProviderNotSupportedException
 import app.openmultisport.core.provider.ProviderProtocolException
@@ -71,6 +73,8 @@ class MultisportProvider(
     private var cachedToken: String? = null
     private var cachedDetails: GetUserCardDetailsDto? = null
 
+
+
     private fun requireConfigured() {
         if (!endpoints.isConfigured) {
             throw ProviderNotSupportedException("MultiSport endpoints are not configured.")
@@ -79,16 +83,20 @@ class MultisportProvider(
 
     override suspend fun signIn(request: SignInRequest): Session {
         requireConfigured()
-        val response = api.postForm<TokenResponseDto>(
-            path = endpoints.tokenPath,
-            form = mapOf(
-                "client_id" to endpoints.clientId,
-                "grant_type" to "password",
-                "username" to request.identifier,
-                "password" to request.secret,
-                "country_code" to endpoints.country,
-            ),
-        )
+        val response = try {
+            api.postForm<TokenResponseDto>(
+                path = endpoints.tokenPath,
+                form = mapOf(
+                    "client_id" to endpoints.clientId,
+                    "grant_type" to "password",
+                    "username" to request.identifier,
+                    "password" to request.secret,
+                    "country_code" to endpoints.country,
+                ),
+            )
+        } catch (failure: ProviderException) {
+            throw signInFailure(failure)
+        }
         val token = response.accessToken
             ?: throw ProviderProtocolException("token response carried no access_token")
         return Session(
@@ -97,6 +105,44 @@ class MultisportProvider(
             expiresAtMillis = response.expiresInSeconds?.let { clock.nowMillis() + it * 1000 },
             extras = buildMap { request.deviceId?.let { put("deviceId", it) } },
         )
+    }
+
+    /**
+     * Turns the token endpoint's OAuth error body into a sentence.
+     *
+     * The failure arrives carrying the raw response - `unexpected status 400
+     * {"error":"invalid_request", ...}` - which is the right thing to keep in a
+     * log and the wrong thing to show a member who mistyped a password. The
+     * OAuth `error` code is the part with meaning; the rest is a URL to
+     * OpenIddict's documentation.
+     */
+    private fun signInFailure(failure: ProviderException): ProviderException =
+        translateSignInFailure(failure)
+
+    internal companion object Errors {
+        /** The `"error": "…"` field of an OAuth error body. */
+        private val OAUTH_ERROR = Regex("\"error\"\\s*:\\s*\"([a-z_]+)\"")
+
+        internal fun translateSignInFailure(failure: ProviderException): ProviderException {
+            val code = OAUTH_ERROR.find(failure.message ?: "")?.groupValues?.getOrNull(1)
+            return when {
+                // `invalid_client` is what this server answers with for a bad
+                // password, whatever the name suggests.
+                code == "invalid_grant" || code == "invalid_client" ->
+                    ProviderAuthException("That email or password wasn't accepted.")
+
+                code == "invalid_request" ->
+                    ProviderAuthException("Enter your email and password.")
+
+                failure.reason == FailureReason.RATE_LIMITED ->
+                    ProviderException(FailureReason.RATE_LIMITED, "Too many attempts. Wait a moment and try again.")
+
+                failure.reason == FailureReason.SERVER ->
+                    ProviderException(FailureReason.SERVER, "MultiSport's server had a problem. Try again shortly.")
+
+                else -> failure
+            }
+        }
     }
 
     override suspend fun refreshSession(session: Session): Session {

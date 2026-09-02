@@ -90,11 +90,44 @@ object WatchSync {
         CUSTODY_AT_KEY to custodyAtMillis,
     )
 
-    fun encodeRevoke(custodyAtMillis: Long): Map<String, Any> = mapOf(
+    /**
+     * Not a custody state: the account itself is gone.
+     *
+     * A revoke says "the card has been taken off this watch", which is a thing
+     * that happened to a card the watch still knows about - so the screen keeps
+     * the face and the number in order to explain itself. Signing out is not
+     * that: there is no account, so there is nothing true left to show, and a
+     * watch that went on displaying the old holder would be lying about who is
+     * signed in on the phone.
+     */
+    val SIGNED_OUT: String = "SIGNED_OUT"
+
+    fun encodeSignOut(custodyAtMillis: Long): Map<String, Any> = mapOf(
+        VERSION_KEY to PROTOCOL_VERSION,
+        CUSTODY_KEY to SIGNED_OUT,
+        CUSTODY_AT_KEY to custodyAtMillis,
+    )
+
+    /** Why a revoke was sent, so the watch can say the same thing the phone does. */
+    val REASON_KEY: String = "reason"
+
+    /** The account activated the card on some other device; both are the old one. */
+    val REASON_CARD_ELSEWHERE: String = "CARD_ELSEWHERE"
+
+    /** Someone took the card back from this watch deliberately. */
+    val REASON_WITHDRAWN: String = "WITHDRAWN"
+
+    /** The account has no virtual card registered anywhere yet. */
+    val REASON_NOT_SET_UP: String = "NOT_SET_UP"
+
+    fun reason(payload: Map<String, Any?>): String? = payload[REASON_KEY] as? String
+
+    fun encodeRevoke(custodyAtMillis: Long, reason: String): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
         REVOKE_KEY to CardLocation.REVOKED.name,
         CUSTODY_KEY to CardLocation.REVOKED.name,
         CUSTODY_AT_KEY to custodyAtMillis,
+        REASON_KEY to reason,
     )
 
     /**

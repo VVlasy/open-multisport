@@ -45,4 +45,25 @@ object StoreKeys {
 
     /** The virtual-access device this install claims. See `DeviceBinding`. */
     const val DEVICE_BINDING = "device_binding.v1"
+
+    /**
+     * The phone number card setup was confirmed with.
+     *
+     * Kept because it is the one thing about the registration a member can
+     * check against their own knowledge - a device id proves nothing to anybody
+     * - and because a card set up with the wrong number is a plausible mistake
+     * that is otherwise invisible. Goes with the session on sign-out.
+     */
+    const val SETUP_PHONE = "setup_phone.v1"
+
+    /**
+     * When the watch last spoke to this phone, as epoch millis.
+     *
+     * Its own key on purpose. It used to live inside [TRANSFER_STATE], and
+     * recording a contact meant read-copy-write of the whole custody record -
+     * so a contact handled around the moment of a transfer could read the
+     * pre-transfer state and write it back, quietly undoing the hand-off. A
+     * stamp that owns its key can never touch custody.
+     */
+    const val WATCH_CONTACT = "watch_contact.v1"
 }

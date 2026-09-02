@@ -20,6 +20,14 @@ data class MultisportRegion(
      * text field will not do that, so the client has to.
      */
     val diallingCode: String = "",
+
+    /**
+     * Where somebody without a card goes to get one, on this region's own
+     * portal. Empty where the address has not been confirmed - a sign-up link
+     * pointing at the wrong country is worse than no link, and these are
+     * separate national sites rather than one address with a country segment.
+     */
+    val signUpUrl: String = "",
 )
 
 /**
@@ -95,7 +103,7 @@ data class MultisportEndpoints(
 
         /** Every region the app supports, for a region picker. */
         val REGIONS: List<MultisportRegion> = listOf(
-            MultisportRegion("cz", "cs", "Czech Republic", "420"),
+            MultisportRegion("cz", "cs", "Czech Republic", "420", "https://my.multisport.cz/verificationcard"),
             MultisportRegion("sk", "sk", "Slovakia", "421"),
             MultisportRegion("bg", "bg", "Bulgaria", "359"),
             MultisportRegion("hr", "hr", "Croatia", "385"),
