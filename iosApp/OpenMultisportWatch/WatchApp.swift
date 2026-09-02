@@ -201,6 +201,11 @@ final class WatchCardModel: ObservableObject {
             return L("Card removed")
         }
         if isCardElsewhere { return L("Card is on another device") }
+        // The phone being out of reach outranks the photo states: a
+        // disconnected wrist showed "Pending photo validation" over a blurred
+        // code, which reads as "almost usable" when the honest answer is that
+        // the iPhone is not here. Photo wording waits for the phone to be.
+        if !isTransferred, phonePresence == .away { return L("iPhone not nearby") }
         if isPhotoRejected { return L("Photo rejected") }
         if isPhotoUnvalidated { return L("Pending photo validation") }
         return L("Card is available on iPhone")
@@ -221,6 +226,9 @@ final class WatchCardModel: ObservableObject {
         }
         if isCardElsewhere {
             return L("The card was activated on a different device, so a code from this watch would be refused. Set it up again from your iPhone.")
+        }
+        if !isTransferred, phonePresence == .away {
+            return L("Only available when your iPhone is nearby. Transfer the card to this watch to use it on its own.")
         }
         if isPhotoRejected {
             return L("The photo on your card was turned down. Change it on your iPhone, and the code comes back here as soon as the new one is in.")
