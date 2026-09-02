@@ -96,6 +96,16 @@ class OpenMultisportClient(
         guard {
             val session = provider.signIn(SignInRequest(identifier, secret, deviceId))
             writeSession(session)
+            // Straight after the token, which is where the official app makes
+            // it: a capture of both apps side by side has this as the very next
+            // request. Read-only, and its answer is the one this app derives
+            // for itself from the card - asking is how the account's device
+            // list learns this install exists at all, which is the part we
+            // cannot see from outside. Best-effort: a login must not fail
+            // because a diagnostic did.
+            runCatchingCancellable {
+                provider.checkMatchingDevice(session, localInstallationId, deviceInfo)
+            }
             // A fresh custody baseline, stamped now. Sign-out wiped the
             // transfer state, and a wiped state answers custody questions with
             // stamp zero - which every watch that has ever heard a custody
@@ -285,7 +295,7 @@ class OpenMultisportClient(
     // ------------------------------------------------- device registration (read-only)
     suspend fun checkMatchingDevice(): Outcome<DeviceRegistrationInfo?> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
-        Outcome.Success(provider.checkMatchingDevice(session))
+        Outcome.Success(provider.checkMatchingDevice(session, localInstallationId, deviceInfo))
     }
 
     suspend fun currentInstallation(): Outcome<DeviceInstallationInfo?> = guard {

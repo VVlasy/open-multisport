@@ -125,8 +125,11 @@
 "Photo change available" = "Смяната на снимката е възможна";
 "Photo change limit exceeded" = "Лимитът за смени на снимката е изчерпан";
 "Photo needed" = "Нужна е снимка";
-"Photo pending validation" = "Снимката чака проверка";
 "Photo rejected" = "Снимката е отхвърлена";
+"Photo verification required" = "Необходима е проверка на снимката";
+"Show your ID on your first visit with the virtual card" = "При първото си посещение с дигиталната карта покажи документ за самоличност.";
+"Identity check was rejected" = "Проверката на самоличността беше отхвърлена";
+"Update your photo, then bring your ID to your next visit" = "Актуализирай снимката си и донеси документ за самоличност при следващото посещение.";
 "Photo rejected — fix it on your iPhone" = "Снимката е отхвърлена — оправете я на iPhone";
 "Photo submitted — reception will check it on your next visit." = "Снимката е изпратена — ще я проверят на рецепцията при следващото посещение.";
 "Photo will be verified" = "Снимката ще бъде проверена";

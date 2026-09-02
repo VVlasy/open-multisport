@@ -600,8 +600,12 @@ struct CardSummary: View {
                 }
                 if let notice {
                     Text(notice.text)
-                        .font(.subheadline)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(notice.color)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(notice.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -640,15 +644,31 @@ struct CardSummary: View {
 
     /// Nothing for a verified photo: that is the normal case, and announcing
     /// that nothing is wrong is not worth a box.
-    private var photoNotice: (text: String, color: Color, opensPhotoChange: Bool)? {
+    private var photoNotice: (text: String, detail: String, color: Color, opensPhotoChange: Bool)? {
         switch snapshot.photoVerificationStatus?.name {
         case "UNVERIFIED", "REVERIFICATION":
-            return (L("Photo pending validation"), .orange, false)
+            // A capture settled what this status means. The server really does
+            // return Unverified after a photo change - this is not the app's
+            // own optimistic guess - but it is advice, not a block. "Photo
+            // pending validation" read as a card that would not work, so a
+            // visit where staff asked for nothing looked like a contradiction.
+            // The operator's own wording says what actually happens.
+            return (
+                L("Photo verification required"),
+                L("Show your ID on your first visit with the virtual card"),
+                .orange,
+                false
+            )
         case "REJECTED":
             // In copy mode the tap would open the wizard, and the wizard is
             // the thing copy mode exists to avoid; the code overlay carries
             // the local change instead.
-            return (L("Photo rejected"), .red, CoreEnvironment.loginDeviceMode != "copy")
+            return (
+                L("Identity check was rejected"),
+                L("Update your photo, then bring your ID to your next visit"),
+                .red,
+                CoreEnvironment.loginDeviceMode != "copy"
+            )
         default:
             return nil
         }

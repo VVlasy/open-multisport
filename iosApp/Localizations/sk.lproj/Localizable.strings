@@ -125,8 +125,11 @@
 "Photo change available" = "Zmena fotografie je možná";
 "Photo change limit exceeded" = "Limit zmien fotografie vyčerpaný";
 "Photo needed" = "Chýba fotografia";
-"Photo pending validation" = "Fotografia čaká na overenie";
 "Photo rejected" = "Fotografia zamietnutá";
+"Photo verification required" = "Vyžaduje sa overenie fotografie";
+"Show your ID on your first visit with the virtual card" = "Pri prvej návšteve so virtuálnou kartou budete vyzvaný na preukázanie sa dokladom totožnosti.";
+"Identity check was rejected" = "Overenie identity bolo zamietnuté";
+"Update your photo, then bring your ID to your next visit" = "Aktualizuj svoju fotografiu a pri ďalšej návšteve si prines doklad totožnosti.";
 "Photo rejected — fix it on your iPhone" = "Fotografia zamietnutá — opravte ju na iPhone";
 "Photo submitted — reception will check it on your next visit." = "Fotografia odoslaná — na recepcii ju skontrolujú pri najbližšej návšteve.";
 "Photo will be verified" = "Fotografia bude overená";

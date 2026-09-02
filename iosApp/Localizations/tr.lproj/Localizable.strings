@@ -125,8 +125,11 @@
 "Photo change available" = "Fotoğraf değişikliği yapılabilir";
 "Photo change limit exceeded" = "Fotoğraf değişikliği sınırı aşıldı";
 "Photo needed" = "Fotoğraf gerekli";
-"Photo pending validation" = "Fotoğraf doğrulama bekliyor";
 "Photo rejected" = "Fotoğraf reddedildi";
+"Photo verification required" = "Fotoğraf doğrulaması gerekli";
+"Show your ID on your first visit with the virtual card" = "Sanal kartla ilk ziyaretinizde kimlik kartınızı göstermeniz istenebilir.";
+"Identity check was rejected" = "Kimlik doğrulaması reddedildi";
+"Update your photo, then bring your ID to your next visit" = "Fotoğrafınızı güncelleyin ve bir sonraki ziyaretinizde kimliğinizi getirin.";
 "Photo rejected — fix it on your iPhone" = "Fotoğraf reddedildi — iPhone'da düzeltin";
 "Photo submitted — reception will check it on your next visit." = "Fotoğraf gönderildi — bir sonraki ziyaretinizde resepsiyonda kontrol edilecek.";
 "Photo will be verified" = "Fotoğraf doğrulanacak";

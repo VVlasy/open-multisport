@@ -23,6 +23,8 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.request
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.withCharset
+import io.ktor.utils.io.charsets.Charsets
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.Json
@@ -99,7 +101,10 @@ class ApiClient(
     ): Res = call {
         http.post(baseUrl + path) {
             applyCommonHeaders(token)
-            contentType(ContentType.Application.Json)
+            // With the charset, as the official app sends it. Servers are
+            // supposed to treat JSON as UTF-8 regardless; matching removes the
+            // question rather than answering it.
+            contentType(ContentType.Application.Json.withCharset(Charsets.UTF_8))
             setBody(body)
         }
     }

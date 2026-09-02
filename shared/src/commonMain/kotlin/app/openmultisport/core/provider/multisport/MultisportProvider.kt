@@ -259,12 +259,22 @@ class MultisportProvider(
 
     // ── Device registration (read-only) ────────────────────────────
 
-    override suspend fun checkMatchingDevice(session: Session): DeviceRegistrationInfo? {
+    override suspend fun checkMatchingDevice(
+        session: Session,
+        installationId: String?,
+        deviceInfo: DeviceInfo,
+    ): DeviceRegistrationInfo? {
         requireConfigured()
-        val installationId = cardDetails(session).currentVAPhoneInstallationId
+        val target = installationId ?: cardDetails(session).currentVAPhoneInstallationId
         val dto = api.postJson<CheckMatchingDeviceRequestDto, CheckMatchingDeviceResponseDto>(
             path = endpoints.checkMatchingDevicePath(),
-            body = CheckMatchingDeviceRequestDto(phoneInstallationId = installationId),
+            body = CheckMatchingDeviceRequestDto(
+                phoneInstallationId = target,
+                phoneBrand = deviceInfo.phoneBrand,
+                phoneModel = deviceInfo.phoneModel,
+                phoneName = deviceInfo.phoneName,
+                osVersion = majorVersion(deviceInfo.osVersionNumber),
+            ),
             token = session.accessToken,
         )
         return DeviceRegistrationInfo(

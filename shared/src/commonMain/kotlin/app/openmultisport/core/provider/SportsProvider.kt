@@ -100,7 +100,18 @@ interface SportsProvider {
     ): PhotoChangeResult = PhotoChangeResult.UNKNOWN
 
     // ── Device registration (read-only) ───────────────────────────────
-    suspend fun checkMatchingDevice(session: Session): DeviceRegistrationInfo? = null
+    /**
+     * @param installationId the install to ask about. The official app sends
+     * its own local id - asking whether the *registered* device matches the
+     * registered device can only ever answer yes. Null falls back to the
+     * server's, which is right in copy mode, where this device has no id of
+     * its own.
+     */
+    suspend fun checkMatchingDevice(
+        session: Session,
+        installationId: String? = null,
+        deviceInfo: DeviceInfo = DeviceInfo(),
+    ): DeviceRegistrationInfo? = null
     suspend fun currentInstallation(session: Session): DeviceInstallationInfo? = null
     suspend fun isSmsViaEmailAllowed(session: Session): Boolean? = null
 

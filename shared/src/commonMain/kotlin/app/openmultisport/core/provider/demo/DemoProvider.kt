@@ -169,7 +169,11 @@ class DemoProvider(
 
     // ── M7: Device registration (read-only) ─────────────────────────
 
-    override suspend fun checkMatchingDevice(session: Session) = DeviceRegistrationInfo(
+    override suspend fun checkMatchingDevice(
+        session: Session,
+        installationId: String?,
+        deviceInfo: DeviceInfo,
+    ) = DeviceRegistrationInfo(
         hasActiveRegistrations = DemoBackend.virtualAccessInstallationId != null,
         isMatching = DemoBackend.virtualAccessInstallationId == thisInstallationId,
     )

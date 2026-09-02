@@ -125,8 +125,11 @@
 "Photo change available" = "Promjena fotografije je moguća";
 "Photo change limit exceeded" = "Limit promjena fotografije iscrpljen";
 "Photo needed" = "Potrebna fotografija";
-"Photo pending validation" = "Fotografija čeka provjeru";
 "Photo rejected" = "Fotografija odbijena";
+"Photo verification required" = "Potrebna potvrda identiteta";
+"Show your ID on your first visit with the virtual card" = "Prilikom prvog posjeta virtualnom karticom pokažite osobnu iskaznicu.";
+"Identity check was rejected" = "Potvrda identiteta odbijena";
+"Update your photo, then bring your ID to your next visit" = "Ažurirajte svoju fotografiju te prilikom sljedećeg posjeta ponesite osobnu iskaznicu.";
 "Photo rejected — fix it on your iPhone" = "Fotografija odbijena — ispravite je na iPhoneu";
 "Photo submitted — reception will check it on your next visit." = "Fotografija poslana — provjerit će je na recepciji pri sljedećem posjetu.";
 "Photo will be verified" = "Fotografija će biti provjerena";
