@@ -92,12 +92,17 @@ struct IdentityRow: View {
 
     let label: String
     let value: Value
+    /// Marks the row as one that only exists because developer settings are on.
+    var developerOnly: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 5) {
+                Text(label)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if developerOnly { DeveloperBadge() }
+            }
 
             switch value {
             case .id(let text):
@@ -120,9 +125,22 @@ struct IdentityRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 2)
-        // Copy is a context menu — a long press — so it does not consume taps.
-        // Nothing here may become a Button or take `.textSelection`: the ten
-        // taps on this row are the only way into the developer section, and
-        // either of those kills that gesture silently.
+        // Copy is a context menu — a long press — rather than a Button or
+        // `.textSelection`, both of which swallow taps: the row is inert on
+        // purpose, and an id you cannot copy is an id you cannot report.
+    }
+}
+
+/// The mark on a row that only exists because developer settings are on.
+///
+/// Rows inside the Developer section need no marking - the header does it.
+/// These are the ones that sit among ordinary settings, where without a badge
+/// they read as features the app offers everybody.
+struct DeveloperBadge: View {
+    var body: some View {
+        Image(systemName: "hammer.fill")
+            .font(.caption2)
+            .foregroundStyle(.purple)
+            .accessibilityLabel("Developer only")
     }
 }

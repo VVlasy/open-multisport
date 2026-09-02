@@ -1,3 +1,4 @@
+import PhotosUI
 import Shared
 import SwiftUI
 
@@ -10,8 +11,9 @@ struct CardScreen: View {
     @State private var showElsewhereSheet = false
     /// So the sheet announces itself once per arrival at the state, not on
     /// every return to this tab.
-    @State private var hasAnnouncedElsewhere = false
     @State private var showCardSetup = false
+    @State private var showPhotoChange = false
+    @State private var rejectedAvatarItem: PhotosPickerItem?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
 
 
@@ -39,7 +41,7 @@ struct CardScreen: View {
                               model.code != nil || model.needsCardSetup {
                         // Second from the top by design: the hand-off is a
                         // navigation-level act, not a detail of the code below.
-                        if showsCardDetails, connectivity.isWatchAppInstalled {
+                        if showsCardDetails {
                             HStack {
                                 Spacer()
                                 Button {
@@ -51,15 +53,12 @@ struct CardScreen: View {
                                     }
                                     .font(.footnote)
                                 }
-                                // Present but dead while the card belongs to
-                                // another phone: handing it on would only put a
-                                // second unusable code on a wrist.
-                                .disabled(model.isRegisteredElsewhere)
+                                // Always live, and shown even with no watch
+                                // paired. Every reason it cannot happen - no
+                                // watch, no watch app, no card here - is one the
+                                // sheet can state, and a link that is hidden or
+                                // dead answers none of them.
                             }
-                        }
-
-                        if showsCardDetails {
-                            PhotoVerificationBanner(snapshot: snapshot)
                         }
 
                         // The code and its status line are one unit, closer to
@@ -79,6 +78,8 @@ struct CardScreen: View {
                                     blurredCode(code)
                                 } else if model.needsCardSetup {
                                     setupPanel
+                                } else if model.isPhotoRejected, let code = model.code {
+                                    rejectedCode(code)
                                 } else if let code = model.code {
                                     CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
                                 }
@@ -88,6 +89,11 @@ struct CardScreen: View {
                             Group {
                                 if model.needsCardSetup {
                                     setupLabel
+                                } else if model.isPhotoRejected {
+                                    // No countdown: the blur says the code is
+                                    // not usable, and timing its next redraw
+                                    // says the opposite.
+                                    EmptyView()
                                 } else if let code = model.code {
                                     CountdownLabel(
                                         code: code,
@@ -132,11 +138,18 @@ struct CardScreen: View {
                 })
             }
             .onChange(of: model.isRegisteredElsewhere) { _, elsewhere in
-                if !elsewhere { hasAnnouncedElsewhere = false }
+                if !elsewhere { model.hasAnnouncedElsewhere = false }
                 announceElsewhereIfNeeded()
             }
+            // The first snapshot usually lands after this screen appears, so
+            // the offer cannot be made on appearance alone.
+            .onChange(of: model.isCardUnregistered) { _, _ in offerSetupIfNeeded() }
             .sheet(isPresented: $showTransferSheet) {
-                CustodyProgressSheet(handoff: .toWatch, onConfirm: performTransfer)
+                CustodyProgressSheet(
+                    handoff: .toWatch,
+                    blocked: TransferBlock.current(model: model, connectivity: connectivity),
+                    onConfirm: performTransfer
+                )
             }
             .sheet(isPresented: $showReclaimSheet) {
                 CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
@@ -162,6 +175,7 @@ struct CardScreen: View {
             .onAppear {
                 raiseBrightness()
                 announceElsewhereIfNeeded()
+                offerSetupIfNeeded()
             }
             .onDisappear(perform: restoreBrightness)
         }
@@ -181,14 +195,14 @@ struct CardScreen: View {
                   : "creditcard.trianglebadge.exclamationmark")
                 .font(.system(size: 44))
                 .foregroundStyle(model.isRegisteredElsewhere ? .red : Color.accentColor)
-            Text(model.isRegisteredElsewhere
-                 ? "Card is on another device"
-                 : "Set up your virtual card")
+            (model.isRegisteredElsewhere
+                 ? Text("Card is on another device")
+                 : Text("Set up your virtual card"))
                 .font(.headline)
                 .multilineTextAlignment(.center)
-            Text(model.isRegisteredElsewhere
-                 ? "Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working."
-                 : "Confirm your phone number to activate the card on this iPhone.")
+            (model.isRegisteredElsewhere
+                 ? Text("Your card is registered to a different phone, so this iPhone and your Apple Watch both stay dark. Setting it up here moves it, and the other device stops working.")
+                 : Text("Confirm your phone number to activate the card on this iPhone."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -213,9 +227,9 @@ struct CardScreen: View {
     private var setupLabel: some View {
         HStack(spacing: 6) {
             Image(systemName: "exclamationmark.triangle")
-            Text(model.isRegisteredElsewhere
-                 ? "Registered to another device"
-                 : "No code yet - the card is not active on any device")
+            (model.isRegisteredElsewhere
+                 ? Text("Registered to another device")
+                 : Text("No code yet - the card is not active on any device"))
         }
         .font(.footnote)
         .foregroundStyle(model.isRegisteredElsewhere ? .red : .secondary)
@@ -321,11 +335,76 @@ struct CardScreen: View {
             // enough. The watch keeps both: there the sheet is dismissable.
     }
 
+    /// Blurred, with the reason on top of it.
+    ///
+    /// Unlike the registered-elsewhere blur there is no sheet in front of this
+    /// one - a rejected photo is not an emergency and does not deserve a modal
+    /// on every visit - so the code has to explain itself where it stands, and
+    /// carry the way out.
+    private func rejectedCode(_ code: RenderedCode) -> some View {
+        CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
+            .blur(radius: 14)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                VStack(spacing: 9) {
+                    Image(systemName: "person.crop.circle.badge.xmark")
+                        .font(.system(size: 32))
+                        .foregroundStyle(.red)
+                    Text("Identity check rejected")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    Text("A reader will turn this code away until your card has a new photo.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Group {
+                        if CoreEnvironment.loginDeviceMode == "copy" {
+                            // Copy mode never calls SubmitPhotoChange - see
+                            // LocalAvatar. The local picture will not clear a
+                            // server-side rejection, but burning the quota
+                            // from an impersonated id is worse.
+                            PhotosPicker(selection: $rejectedAvatarItem, matching: .images) {
+                                Text("Change photo")
+                            }
+                            .onChange(of: rejectedAvatarItem) { _, item in
+                                Task { _ = await LocalAvatar.apply(item, model: model, connectivity: connectivity) }
+                            }
+                        } else {
+                            Button("Change photo") { showPhotoChange = true }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top, 2)
+                }
+                .padding(16)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal, 14)
+            }
+            .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+    }
+
+    /// Opens setup when the card is on no device at all.
+    ///
+    /// A signed-in account with nothing registered has exactly one useful next
+    /// action, and making someone find the button for it - on a screen whose
+    /// main feature is a panel apologising for having no code - is asking them
+    /// to work out what the app already knows. Once per run, like the notice
+    /// above; Cancel setup merely dismisses in this state, so an offer that is
+    /// not wanted costs a tap.
+    private func offerSetupIfNeeded() {
+        guard model.isCardUnregistered,
+              !model.isRegisteredElsewhere,
+              !model.hasOfferedSetup,
+              !showCardSetup else { return }
+        model.hasOfferedSetup = true
+        showCardSetup = true
+    }
+
     /// Shown on arrival at the state, and on returning to a screen that is
     /// still in it - but only once, so switching tabs is not a nag.
     private func announceElsewhereIfNeeded() {
-        guard model.isRegisteredElsewhere, !hasAnnouncedElsewhere else { return }
-        hasAnnouncedElsewhere = true
+        guard model.isRegisteredElsewhere, !model.hasAnnouncedElsewhere else { return }
+        model.hasAnnouncedElsewhere = true
         showElsewhereSheet = true
     }
 
@@ -358,7 +437,7 @@ struct CountdownLabel: View {
     var body: some View {
         Group {
             if code.isStale {
-                label("exclamationmark.triangle", "Expired - refresh to get a new code")
+                label("exclamationmark.triangle", L("Expired - refresh to get a new code"))
                     .foregroundStyle(.orange)
             } else if refreshesEverySecond {
                 // The same line the watch shows: when the code redraws, and
@@ -367,7 +446,7 @@ struct CountdownLabel: View {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.clockwise")
-                        Text("\(refreshCountdown(at: context.date))s")
+                        Text("\(String(refreshCountdown(at: context.date)))s")
                             .monospacedDigit()
 
                         Circle()
@@ -379,11 +458,11 @@ struct CountdownLabel: View {
                 }
                 .foregroundStyle(.secondary)
             } else if let remaining = code.secondsRemaining?.intValue {
-                label("clock", "New code in \(remaining)s")
+                label("clock", L("New code in \(String(remaining))s"))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             } else {
-                label("checkmark.circle", "This code does not expire")
+                label("checkmark.circle", L("This code does not expire"))
                     .foregroundStyle(.secondary)
             }
         }
@@ -408,29 +487,11 @@ struct CardSummary: View {
     let snapshot: CardSnapshot
     var providerId: String = ""
 
+    @State private var showPhotoChange = false
+
     var body: some View {
         VStack(spacing: 14) {
-            // The photo is what a human at the desk actually checks, so it gets
-            // the centre of the screen and the most room.
-            avatar
-                .frame(width: 132, height: 132)
-                .clipShape(Circle())
-                .overlay(Circle().strokeBorder(.quaternary, lineWidth: 1))
-                .overlay(alignment: .bottomTrailing) {
-                    if isPhotoVerified {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 34))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, .green)
-                            .offset(x: -2, y: -2)
-                    }
-                }
-
-            if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
-                Text(name)
-                    .font(.title2.bold())
-                    .multilineTextAlignment(.center)
-            }
+            photoBlock
 
             // The artwork is decoration; the facts beside it are what matters,
             // so it shrinks to a thumbnail and the details get the width.
@@ -465,7 +526,7 @@ struct CardSummary: View {
                         }
                         Spacer()
                         HStack(spacing: 6) {
-                            Text(snapshot.card.status.name.capitalized)
+                            Text(L(String.LocalizationValue(snapshot.card.status.name.capitalized)))
                                 .font(.caption)
                                 .padding(.horizontal, 8).padding(.vertical, 3)
                                 .background(statusColor.opacity(0.18))
@@ -516,10 +577,81 @@ struct CardSummary: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// The photo, the name, and - when the server has something to say about
+    /// the photo - what that is, all on one row.
+    ///
+    /// One shape in every state, tinted or not. The notice used to be a
+    /// full-width banner above the code, so the QR moved down the screen for
+    /// the days a photo spends in review and back up again afterwards; drawing
+    /// the row identically whether or not there is a notice is what keeps the
+    /// rest of the screen still. It also puts the two things a person at a desk
+    /// reads together - the face and the name - side by side.
+    private var photoBlock: some View {
+        let notice = photoNotice
+        return HStack(spacing: 14) {
+            photo
+            VStack(alignment: .leading, spacing: 5) {
+                if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
+                    Text(name)
+                        .font(.title3.bold())
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let notice {
+                    Text(notice.text)
+                        .font(.subheadline)
+                        .foregroundStyle(notice.color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(notice?.color.opacity(0.12) ?? .clear)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .contentShape(RoundedRectangle(cornerRadius: 20))
+        .onTapGesture { if notice?.opensPhotoChange == true { showPhotoChange = true } }
+        .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+    }
+
+    private var photo: some View {
+        avatar
+            .frame(width: 132, height: 132)
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(.quaternary, lineWidth: 1))
+            .overlay(alignment: .bottomTrailing) {
+                if isPhotoVerified {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 34))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .green)
+                        .offset(x: -2, y: -2)
+                }
+            }
+    }
+
     /// Matched on the Kotlin enum's `name` for the same reason `CodeRenderer`
     /// does: the bridged Swift case names are a mangling away from wrong.
     private var isPhotoVerified: Bool {
         snapshot.photoVerificationStatus?.name == "VERIFIED"
+    }
+
+    /// Nothing for a verified photo: that is the normal case, and announcing
+    /// that nothing is wrong is not worth a box.
+    private var photoNotice: (text: String, color: Color, opensPhotoChange: Bool)? {
+        switch snapshot.photoVerificationStatus?.name {
+        case "UNVERIFIED", "REVERIFICATION":
+            return (L("Photo pending validation"), .orange, false)
+        case "REJECTED":
+            // In copy mode the tap would open the wizard, and the wizard is
+            // the thing copy mode exists to avoid; the code overlay carries
+            // the local change instead.
+            return (L("Photo rejected"), .red, CoreEnvironment.loginDeviceMode != "copy")
+        default:
+            return nil
+        }
     }
 
     /// API photo URL first, then the locally chosen avatar, then a placeholder.
@@ -569,13 +701,13 @@ struct CardSummary: View {
     private var memberSince: String? {
         guard let millis = snapshot.card.activatedAtMillis?.int64Value else { return nil }
         let date = Date(timeIntervalSince1970: Double(millis) / 1000)
-        return "Member since \(date.formatted(date: .abbreviated, time: .omitted))"
+        return L("Member since \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Localization.locale)))")
     }
 
     private var validUntil: String? {
         guard let millis = snapshot.card.validUntilMillis?.int64Value else { return nil }
         let date = Date(timeIntervalSince1970: Double(millis) / 1000)
-        return "Valid until \(date.formatted(date: .abbreviated, time: .omitted))"
+        return L("Valid until \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Localization.locale)))")
     }
 }
 
@@ -588,9 +720,9 @@ struct UsageRow: View {
                 Text("This period").font(.subheadline.bold())
                 Spacer()
                 if let allowed = usage.visitsAllowed?.intValue {
-                    Text("\(usage.visitsUsed) of \(allowed)")
+                    Text("\(String(usage.visitsUsed)) of \(String(allowed))")
                 } else {
-                    Text("\(usage.visitsUsed) visits")
+                    Text("\(Int(usage.visitsUsed)) visits")
                 }
             }
             if let allowed = usage.visitsAllowed?.intValue, allowed > 0 {
@@ -601,50 +733,6 @@ struct UsageRow: View {
         .padding()
         .background(.quaternary.opacity(0.4))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-    }
-}
-
-struct PhotoVerificationBanner: View {
-    let snapshot: CardSnapshot
-    @State private var showPhotoChange = false
-
-    var body: some View {
-        if let status = snapshot.photoVerificationStatus {
-            switch status {
-            case .unverified, .reverification:
-                bannerView(
-                    icon: "person.crop.circle.badge.clock",
-                    text: "Photo pending validation",
-                    color: .orange
-                )
-            case .rejected:
-                bannerView(
-                    icon: "person.crop.circle.badge.xmark",
-                    text: "Identity check rejected — tap to change photo",
-                    color: .red
-                )
-                .onTapGesture { showPhotoChange = true }
-                .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
-            case .verified:
-                // Nothing to say. A verified photo is the normal case, and a
-                // full-width green bar to announce that nothing is wrong just
-                // pushes the card down the screen. The tick on the photo in
-                // `CardSummary` carries it instead.
-                EmptyView()
-            default:
-                EmptyView()
-            }
-        }
-    }
-
-    private func bannerView(icon: String, text: String, color: Color) -> some View {
-        Label(text, systemImage: icon)
-            .font(.subheadline)
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(color.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
 

@@ -74,6 +74,40 @@ final class CardModel: ObservableObject {
         return client.cardNeedsSetup(snapshot: snapshot) || isDeviceSuperseded
     }
 
+    /// True when the server has the card registered to no device at all.
+    ///
+    /// Distinct from [isRegisteredElsewhere], and the setup flow reads very
+    /// differently in the two: activating a card that is registered nowhere
+    /// takes nothing away from anybody, so none of the warnings about the
+    /// official app losing its QR apply.
+    var isCardUnregistered: Bool {
+        guard let snapshot else { return false }
+        return client.cardNeedsSetup(snapshot: snapshot)
+    }
+
+    /// True while the server has said something unfinished about the photo -
+    /// pending, re-verification, or rejected. The watch refuses to draw a code
+    /// in any of these, so they gate the hand-off too.
+    var isPhotoUnvalidated: Bool {
+        switch snapshot?.photoVerificationStatus?.name {
+        case "REJECTED", "UNVERIFIED", "REVERIFICATION": return true
+        default: return false
+        }
+    }
+
+    /// True when the server turned the card's photo down.
+    ///
+    /// The code still renders - nothing about the credential changed - but a
+    /// reader compares the face on the card to the person holding it, and this
+    /// card has no face it will accept. Withheld until there is a replacement
+    /// photo, which need only be *submitted*: waiting on approval is the normal
+    /// state after any photo change, and the card works throughout it.
+    ///
+    /// Matched on the Kotlin enum's `name`, as everything else here is.
+    var isPhotoRejected: Bool {
+        snapshot?.photoVerificationStatus?.name == "REJECTED"
+    }
+
     /// True when the card is registered somewhere, just not here.
     var isRegisteredElsewhere: Bool {
         guard let snapshot else { return isDeviceSuperseded }
@@ -167,22 +201,23 @@ final class CardModel: ObservableObject {
 
         // Kotlin suspend functions arrive in Swift as `async throws`; the only
         // thing they throw is cancellation, which is not an error to report.
+        let generation = loadGeneration
         let result: SnapshotResult?
         if forceRefresh {
             result = try? await client.reloadSnapshot()
         } else {
             result = try? await client.loadSnapshot(maxAgeMillis: 5 * 60 * 1000)
         }
-        guard let result else { return }
+        guard let result, generation == loadGeneration else { return }
 
         if let fresh = result.snapshot {
             apply(fresh)
         } else if result.requiresSignIn {
             status = .needsSignIn
         } else if result.isOffline, snapshot != nil {
-            status = .offline(result.failureMessage ?? "No connection")
+            status = .offline(result.failureMessage ?? L("No connection"))
         } else {
-            status = .failed(result.failureMessage ?? "Could not load your card")
+            status = .failed(result.failureMessage ?? L("Could not load your card"))
         }
     }
 
@@ -205,7 +240,47 @@ final class CardModel: ObservableObject {
         return nil
     }
 
+    /// Turns on the backend's system notifications, leaving marketing alone.
+    ///
+    /// System messages are the ones about the card itself - a photo approved, a
+    /// registration moved - so somebody who has just activated the card on this
+    /// phone wants them on this phone. Marketing is untouched: nobody opted
+    /// into that by setting up a card.
+    func enableSystemNotifications() async {
+        let current = try? await client.loadNotificationConsents()
+        let marketing = (current?.successOrNull as? NotificationConsents)?.marketing ?? false
+        _ = try? await client.setNotificationConsents(marketing: marketing, system: true)
+    }
+
+    /// Run just before the session is torn down.
+    ///
+    /// The iOS app points this at the watch link, so every way out of an
+    /// account tells the wrist - the Settings button, the "card is elsewhere"
+    /// sheet, and backing out of setup all end up here. Nil on the watch, which
+    /// has no one to tell.
+    var willSignOut: (() -> Void)?
+
+    /// Once-per-run UI flags. On the model rather than in view `@State`,
+    /// because the language switch rebuilds the view tree by identity - and
+    /// flags that die with the tree meant every switch re-announced the
+    /// "card is elsewhere" sheet and re-offered setup.
+    var hasAnnouncedElsewhere = false
+    var hasOfferedSetup = false
+
+    /// Bumped whenever the session or client changes, so a load that started
+    /// under the old one cannot apply its result to the new.
+    private var loadGeneration = 0
+
     func signOut() async {
+        willSignOut?()
+        // A load still in flight belongs to the session being torn down;
+        // bumping the generation makes its result land in the bin instead of
+        // republishing a card the account no longer has.
+        loadGeneration += 1
+        // And the once-per-run flags reset: they answer "has THIS account been
+        // told", and the next account has not.
+        hasAnnouncedElsewhere = false
+        hasOfferedSetup = false
         let providerId = client.providerId
         try? await client.signOut()
         // Match the official app: a signed-out install keeps no device identity
@@ -214,8 +289,15 @@ final class CardModel: ObservableObject {
         CoreEnvironment.clearDeviceId()
         AvatarStore.delete(for: providerId)
         WatchAvatar.Cache.delete(for: providerId)
-        snapshot = nil
-        code = nil
+
+        // And rebuild around the new id. The client is told which installation
+        // is *this* one when it is constructed, so a client left over from
+        // before the sign-out still answers with the id that was just thrown
+        // away: card setup would then claim the card onto the new id, the
+        // client would compare the server's answer against the old one, and the
+        // app would report the card as being on another device until the next
+        // launch happened to build a client that agreed with itself.
+        replaceClient(CoreEnvironment.rebuildClient())
         status = .needsSignIn
     }
 
@@ -223,6 +305,9 @@ final class CardModel: ObservableObject {
     func replaceClient(_ newClient: OpenMultisportClient) {
         ticker?.invalidate()
         ticker = nil
+        loadGeneration += 1
+        hasAnnouncedElsewhere = false
+        hasOfferedSetup = false
         client = newClient
         snapshot = nil
         code = nil

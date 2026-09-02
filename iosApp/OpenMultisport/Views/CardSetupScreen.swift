@@ -3,31 +3,54 @@ import Shared
 import SwiftUI
 
 /// Runs MultiSport's real virtual-card setup so THIS device becomes the
-/// registered one: SMS verification → photo (optional) → AssignVirtualAccess.
+/// registered one: SMS verification → photo → AssignVirtualAccess.
 ///
 /// ⚠️ [MUTATES THE REAL ACCOUNT] It moves the card's virtual-access registration
 /// onto this device's generated id, which stops the official app from showing
-/// its QR until it is set up there again, and sends a real SMS. Submitting a
-/// photo additionally spends a server-side verification slot and puts the card
-/// back in review — which is why this app lets that step be skipped, though the
-/// official one does not.
+/// its QR until it is set up there again, and sends a real SMS. The photo is
+/// part of the run, as it is in the official app: it spends a server-side
+/// verification slot and leaves the card unverified until someone at reception
+/// looks at it.
+///
+/// Drawn as one screen rather than a staged `Form`: the card at the top
+/// completes as the flow goes, the three steps under it are listed before you
+/// start and collapse to a tick with their answer once done, and the one filled
+/// button stays pinned at the bottom throughout. Nothing here is a list row you
+/// could mistake for a setting.
 struct CardSetupScreen: View {
     @EnvironmentObject private var model: CardModel
     @Environment(\.dismiss) private var dismiss
 
-    private enum Stage { case intro, phone, code, photo, working, done, failed }
+    /// There is no `.working`: a spinner in the pinned button is enough, and
+    /// swapping the whole screen out for one made the layout jump on every call.
+    private enum Stage: Int { case intro, phone, code, photo, done, failed }
     @State private var stage: Stage = .intro
+
+    /// Every step change goes through here.
+    ///
+    /// The last one earns it most: the checklist gives way to the result, the
+    /// card seals itself and the button changes what it does, and unanimated
+    /// that was three simultaneous cuts - it read as a glitch rather than as
+    /// having arrived somewhere.
+    private func advance(to next: Stage) {
+        withAnimation(.snappy(duration: 0.32)) { stage = next }
+    }
+    @State private var isBusy = false
+
     @State private var phoneNumber = ""
     @State private var code = ""
     @State private var privacyAccepted = false
     @State private var marketingAccepted = false
+    /// The error belonging to the open step, shown under its input.
     @State private var message: String?
 
     @State private var photo: UIImage?
-    @State private var faceDetected: Bool?
-    /// Set once setup finishes, so the last screen can say what actually
-    /// happened to the photo rather than implying it always worked.
-    @State private var photoOutcome: String?
+    @State private var faceDetected: FaceCheck.Result?
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var showCamera = false
+    /// Whether the card was on no device when this sheet opened. See
+    /// `isFirstActivation`.
+    @State private var openedUnregistered = false
 
     /// The fresh install GUID this device claims the card onto.
     private var installationId: String { CoreEnvironment.deviceId }
@@ -38,18 +61,43 @@ struct CardSetupScreen: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                switch stage {
-                case .intro: introSection
-                case .phone: phoneSection
-                case .code: codeSection
-                case .photo: photoSections
-                case .working: Section { HStack { Spacer(); ProgressView("Working…"); Spacer() } }
-                case .done: doneSection
-                case .failed: failedSection
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        SetupCardHero(
+                            name: heroName,
+                            subtitle: heroSubtitle,
+                            photo: stage == .done ? photo : nil,
+                            chip: heroChip,
+                            chipTint: heroChipTint,
+                            isSealed: stage == .done
+                        )
+
+                        if stage == .done {
+                            // Wrapped so the transition has a single view to
+                            // attach to: `doneBody` is a builder of two, and a
+                            // transition on the pair is not the same thing.
+                            VStack(spacing: 16) { doneBody }
+                                .transition(.asymmetric(
+                                    insertion: .opacity.combined(with: .offset(y: 14)),
+                                    removal: .opacity
+                                ))
+                        } else {
+                            steps
+                                .transition(.opacity)
+                            warning
+                                .transition(.opacity)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 24)
                 }
+
+                footer
             }
-            .navigationTitle("Set up card")
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(stage == .done ? "Card activated" : "Activate card")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Not offered once the card is here: at that point the button
@@ -65,141 +113,418 @@ struct CardSetupScreen: View {
                             Task { await cancelSetup() }
                         }
                         .tint(.red)
-                        .disabled(stage == .working)
-                    }
-                }
-
-                if stage == .photo {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Finish") { Task { await finish(submitPhoto: true) } }
-                            .disabled(photo == nil)
+                        .disabled(isBusy)
                     }
                 }
             }
         }
+        .interactiveDismissDisabled()
+        .onAppear { openedUnregistered = model.isCardUnregistered }
     }
 
-    private var introSection: some View {
-        Section {
-            Button("Continue") { stage = .phone }
-        } header: {
-            Text("Activate on this device")
-        } footer: {
-            if isDemo {
-                Text("The demo backend stands in for MultiSport here: no SMS is sent, any phone number is accepted, and the code is \(DemoBackend.shared.SMS_CODE).")
-            } else {
-                Text("This moves your MultiSport virtual card onto THIS device. Your official MultiSport app will stop showing its QR until you set it up there again. You'll get a real SMS with a code. The photo step is optional.")
-                    .foregroundStyle(.orange)
-            }
+    // ------------------------------------------------------------------ hero
+
+    private var heroName: String? {
+        // Only once the account has actually answered for this device. Before
+        // that the placeholder is the honest drawing.
+        guard stage.rawValue >= Stage.photo.rawValue else { return nil }
+        return model.snapshot?.card.holderName ?? model.snapshot?.member?.displayName
+    }
+
+    private var heroSubtitle: String? {
+        guard let snapshot = model.snapshot else { return nil }
+        return [snapshot.card.planName, snapshot.card.displayNumber]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    private var heroChip: String {
+        switch stage {
+        case .done: return L("On this iPhone")
+        case .photo: return L("Photo needed")
+        case .failed: return L("Not set up")
+        default: return L("Not on this iPhone")
+        }
+    }
+
+    private var heroChipTint: Color {
+        switch stage {
+        case .done: return .green
+        case .photo: return .accentColor
+        case .failed: return .red
+        default: return .secondary
+        }
+    }
+
+    // ----------------------------------------------------------------- steps
+
+    private func state(of step: Stage, answer: String? = nil) -> SetupStepState {
+        if stage == .failed { return step == .phone ? .failed : .waiting }
+        if stage == .done || stage.rawValue > step.rawValue { return .done(answer) }
+        return stage == step ? .active : .waiting
+    }
+
+    @ViewBuilder
+    private var steps: some View {
+        SetupStepList {
+            SetupStep(
+                "Your phone number",
+                detail: stage == .intro ? "The one MultiSport has on file" : nil,
+                state: state(of: .phone, answer: phoneNumber),
+                content: { phoneStep }
+            )
+            SetupStepDivider()
+            SetupStep(
+                "Code from the SMS",
+                detail: stage == .intro ? "Sent to that number" : nil,
+                state: state(of: .code, answer: L("Verified")),
+                content: { codeStep }
+            )
+            SetupStepDivider()
+            SetupStep(
+                "A photo of your face",
+                detail: stage == .intro ? "Goes on the card, as in the official app" : nil,
+                state: state(of: .photo, answer: L("Uploaded")),
+                content: { photoStep }
+            )
         }
     }
 
     @ViewBuilder
-    private var phoneSection: some View {
-        Section("Your MultiSport phone number") {
-            TextField("+420 …", text: $phoneNumber)
+    private var phoneStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // The example prefix is the chosen region's, not Czechia's:
+            // a Turkish member should not be shown +420 as the pattern.
+            TextField("+\(CoreEnvironment.regions.first(where: { $0.code == CoreEnvironment.region })?.diallingCode ?? "420") …", text: $phoneNumber)
                 .keyboardType(.phonePad)
                 .textContentType(.telephoneNumber)
-            Toggle("I accept the privacy policy", isOn: $privacyAccepted)
-            Toggle("Marketing messages (optional)", isOn: $marketingAccepted)
+                .padding(.horizontal, 13)
+                .frame(height: 46)
+                .background(Color(.systemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator))
+                }
+
+            Toggle(isOn: $privacyAccepted) {
+                Text("I accept the privacy policy").font(.subheadline)
+            }
+            Toggle(isOn: $marketingAccepted) {
+                Text("Marketing messages — optional")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            inlineMessage
         }
-        Section {
-            Button("Send SMS code") { Task { await sendSms() } }
-                .disabled(phoneNumber.isEmpty || !privacyAccepted)
-            if let message { Text(message).foregroundStyle(.red).font(.callout) }
-        }
+        .toggleStyle(.switch)
     }
 
     @ViewBuilder
-    private var codeSection: some View {
-        Section {
-            TextField("Verification code", text: $code)
+    private var codeStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // One field rather than a row of boxes: boxes look tidier and break
+            // the SMS autofill this step exists to be filled by.
+            TextField("Code", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
-        } header: {
-            Text(isDemo ? "Enter the demo code" : "Enter the code from the SMS")
-        } footer: {
-            if isDemo { Text("The demo code is \(DemoBackend.shared.SMS_CODE).") }
-        }
-        Section {
-            Button("Confirm code") { Task { await confirm() } }
-                .disabled(code.isEmpty)
-            if let message { Text(message).foregroundStyle(.red).font(.callout) }
-        }
-    }
+                .font(.title2.monospacedDigit())
+                .tracking(6)
+                .multilineTextAlignment(.center)
+                .frame(height: 52)
+                .background(Color(.systemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator))
+                }
 
-    /// The photo step.
-    ///
-    /// Two ways out, and they are not the same thing. Submitting a photo is the
-    /// official app's route exactly: `SubmitPhotoChange` then, only if that was
-    /// accepted, `AssignVirtualAccess`. Finishing without one is ours - the app
-    /// always takes a picture here and has no photo-free route to the card move
-    /// at all - and it exists so moving a card between your own phones need not
-    /// spend a verification slot or put the card back in review.
-    @ViewBuilder
-    private var photoSections: some View {
-        PhotoCaptureSections(image: $photo, faceDetected: $faceDetected) { message = $0 }
-
-        Section {
-            // Finishing *with* the photo is Finish, top right. This is the
-            // other route, and it is not the same act, so it is not the same
-            // button.
-            Button("Finish without a photo") { Task { await finish(submitPhoto: false) } }
-            if let message { Text(message).foregroundStyle(.red).font(.callout) }
-        } footer: {
-            Text("A new photo spends one of your limited photo-change slots and puts the card back in review until it is approved. Finishing without one keeps the photo the card already has — the official app always takes a picture here, so this path is this app's own.")
+            Text(isDemo ? "The demo code is \(String(DemoBackend.shared.SMS_CODE))." : "Sent to \(phoneNumber).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            inlineMessage
         }
     }
 
     @ViewBuilder
-    private var doneSection: some View {
-        Section {
-            Label("Card activated on this device", systemImage: "checkmark.seal.fill")
-                .foregroundStyle(.green)
+    private var photoStep: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            if let photo {
+                HStack(alignment: .top, spacing: 13) {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 78, height: 78)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
 
-            // A photo that failed never gets here: it stops the card moving, so
-            // the run goes back to the photo step instead of finishing.
-            if photoOutcome != nil {
-                Label("Photo submitted — the card is in review", systemImage: "clock.badge.checkmark")
-                    .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 6) {
+                        FaceCheckLabel(faceDetected: faceDetected)
+                        Text("This becomes the photo on your card.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else {
+                Text("A clear photo of your face, taken now or picked from your library.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            Button("Done") { dismiss() }
+            HStack(spacing: 9) {
+                // The camera first: the photo this asks for is the holder's
+                // face, and the usual answer to "we need your face" is to take
+                // one now. Both labels stay short enough not to wrap, because a
+                // wrapped one makes the pair different heights.
+                if CameraPicker.isAvailable {
+                    Button { showCamera = true } label: {
+                        Label(photo == nil ? "Take photo" : "Retake", systemImage: "camera.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Label("Library", systemImage: "photo.on.rectangle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .controlSize(.regular)
+
+            inlineMessage
+        }
+        .onChange(of: pickerItem) { _, newItem in
+            Task { await pick(newItem) }
+        }
+        .sheet(isPresented: $showCamera) {
+            CameraPicker { captured in
+                photo = captured
+                faceDetected = nil
+                Task { faceDetected = await FaceCheck.check(captured) }
+            }
+            .ignoresSafeArea()
         }
     }
 
-    private var failedSection: some View {
-        Section {
-            Label(message ?? "Setup failed", systemImage: "exclamationmark.triangle")
+    @ViewBuilder
+    private var inlineMessage: some View {
+        if let message {
+            Text(message)
+                .font(.footnote)
                 .foregroundStyle(.red)
-            Button("Try again") { message = nil; stage = .phone }
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    // ------------------------------------------------------------------ done
+
+    @ViewBuilder
+    private var doneBody: some View {
+        VStack(spacing: 4) {
+            Text("Your card is here")
+                .font(.title2.bold())
+            Text("Open the Card tab to check in.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.top, 6)
+
+        VStack(spacing: 0) {
+            outcomeRow(
+                symbol: "checkmark.circle.fill",
+                tint: .green,
+                title: "Card on this iPhone",
+                caption: nil
+            )
+            SetupStepDivider()
+            outcomeRow(
+                symbol: "clock.fill",
+                tint: .orange,
+                title: "Photo will be verified",
+                caption: "Checked at reception on your next visit. The card works in the meantime."
+            )
+        }
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func outcomeRow(symbol: String, tint: Color, title: LocalizedStringKey, caption: LocalizedStringKey?) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 20))
+                .foregroundStyle(tint)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(tint)
+                if let caption {
+                    Text(caption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+    }
+
+    // --------------------------------------------------------------- warning
+
+    /// On the intro, so it can be declined before an SMS is spent, and then on
+    /// every step from the code onward - but only when there is a card
+    /// somewhere to move.
+    ///
+    /// It used to name the last step as the one that moves the card. That is
+    /// where `AssignVirtualAccess` is called, but confirming the code is what
+    /// registers this installation against the account, and the old device may
+    /// already be retired by then. The app cannot see which, so it stops
+    /// claiming: from the code step on, the warning stands unchanged, and
+    /// nobody is told they still have a way back that they may not have.
+    @ViewBuilder
+    private var warning: some View {
+        if isDemo {
+            if stage == .intro {
+                SetupCallout(
+                    symbol: "info.circle.fill",
+                    tint: .accentColor,
+                    lead: "This is the demo backend.",
+                    body_: "No SMS is sent, any phone number is accepted, and the code is \(String(DemoBackend.shared.SMS_CODE))."
+                )
+            }
+        } else if isFirstActivation {
+            // Nothing to take away from anywhere, so nothing to warn about.
+            // Said once, in the app's own colour, and not repeated on the step
+            // that would otherwise have been the point of no return.
+            if stage == .intro {
+                SetupCallout(
+                    symbol: "info.circle.fill",
+                    tint: .accentColor,
+                    lead: "Your card is not on any device yet.",
+                    body_: "Setting it up here activates it for the first time — nothing stops working anywhere else."
+                )
+            }
+        } else if stage == .intro {
+            SetupCallout(
+                lead: "Setting up here moves the card.",
+                body_: "Your official MultiSport app stops showing its QR until you set it up there again."
+            )
+        } else if stage == .code || stage == .photo {
+            SetupCallout(
+                lead: "From here the card moves to this iPhone.",
+                body_: "Your official MultiSport app stops showing its QR until you set it up there again."
+            )
+        }
+    }
+
+    /// True when the server had the card on no device at all as this sheet
+    /// opened, so the run activates it rather than taking it off somewhere.
+    ///
+    /// Sampled once, on appear: `finish()` claims the card and the live answer
+    /// flips underneath, which would rewrite the run's own history.
+    private var isFirstActivation: Bool { openedUnregistered }
+
+    // ---------------------------------------------------------------- footer
+
+    @ViewBuilder
+    private var footer: some View {
+        VStack(spacing: 8) {
+            switch stage {
+            case .intro:
+                SetupPrimaryButton(title: "Start", busy: isBusy) { advance(to: .phone) }
+            case .phone:
+                SetupPrimaryButton(
+                    title: "Send code",
+                    busy: isBusy,
+                    disabled: phoneNumber.isEmpty || !privacyAccepted
+                ) { Task { await sendSms() } }
+                caption("MultiSport sends a real SMS to this number.")
+            case .code:
+                SetupPrimaryButton(title: "Confirm", busy: isBusy, disabled: code.isEmpty) {
+                    Task { await confirm() }
+                }
+            case .photo:
+                SetupPrimaryButton(
+                    title: "Finish — claim the card",
+                    busy: isBusy,
+                    disabled: photo == nil
+                ) { Task { await finish() } }
+                if photo == nil { caption("A photo is part of setting the card up.") }
+            case .done:
+                SetupPrimaryButton(title: "Done") { dismiss() }
+            case .failed:
+                SetupPrimaryButton(title: "Start again") {
+                    message = nil
+                    code = ""
+                    advance(to: .phone)
+                }
+            }
+        }
+        // Keyed on the step so the button crossfades into its next job rather
+        // than having its label swapped underneath the finger.
+        .id(stage)
+        .transition(.opacity)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background(.bar)
+    }
+
+    private func caption(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+    }
+
+    // ------------------------------------------------------------------ work
+
+    private func pick(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        message = nil
+        photo = nil
+        faceDetected = nil
+        guard let picked = await FaceCheck.load(item) else {
+            message = L("Could not load the selected image.")
+            return
+        }
+        photo = picked
+        faceDetected = await FaceCheck.check(picked)
     }
 
     private func sendSms() async {
         message = nil
-        stage = .working
+        isBusy = true
+        defer { isBusy = false }
         let status = (try? await model.client.setupRequestSms(
             phoneNumber: phoneNumber,
             privacyAccepted: privacyAccepted,
             marketingAccepted: marketingAccepted
         )) ?? "UNKNOWN"
         switch status {
-        case "OK": stage = .code
-        case "INVALID_PHONE": message = "That phone number wasn't accepted."; stage = .phone
-        case "USER_SMS_LIMIT": message = "Too many SMS requests — try again later."; stage = .phone
-        case "DEVICE_LIMIT_EXCEEDED": message = "Device assignment limit reached for this account."; stage = .phone
-        case "TEMPORARY_PROBLEM": message = "Temporary problem — try again."; stage = .phone
-        default: message = "Couldn't send the code (\(status))."; stage = .phone
+        case "OK": advance(to: .code)
+        case "INVALID_PHONE": message = L("That phone number wasn't accepted.")
+        case "USER_SMS_LIMIT": message = L("Too many SMS requests — try again later.")
+        case "DEVICE_LIMIT_EXCEEDED": message = L("Device assignment limit reached for this account.")
+        case "TEMPORARY_PROBLEM": message = L("Temporary problem — try again.")
+        default: message = L("Couldn't send the code (\(status)).")
         }
     }
 
-    /// Registers this device against the account. Nothing has moved yet — the
-    /// card is claimed in `finish()`, once the photo step has had its say.
+    /// Registers this device against the account.
+    ///
+    /// `AssignVirtualAccess` in `finish()` is what this app calls to claim the
+    /// card, but registering the installation here may already retire the one
+    /// the account held before - the server does not say, and the official app
+    /// never has a moment between the two to find out. The warning is on screen
+    /// from this step onward for that reason: treat the confirmation as the
+    /// point of no return, because it may be.
     private func confirm() async {
         message = nil
-        guard let codeInt = Int32(code) else { message = "The code must be digits."; return }
-        stage = .working
+        guard let codeInt = Int32(code) else { message = L("The code must be digits."); return }
+        isBusy = true
+        defer { isBusy = false }
         let confirmed = (try? await model.client.setupConfirmSms(
             phoneNumber: phoneNumber,
             code: codeInt,
@@ -207,23 +532,30 @@ struct CardSetupScreen: View {
         )) ?? "UNKNOWN"
         guard confirmed == "OK" else {
             message = confirmMessage(confirmed)
-            stage = .code
             return
         }
-        stage = .photo
+        // The account will answer for this device now, so the hero can stop
+        // drawing placeholders.
+        await model.load(forceRefresh: true)
+        advance(to: .photo)
     }
 
     /// The photo record then the call that moves the card, in that order and in
     /// the core, so the Android flow cannot drift from this one.
-    private func finish(submitPhoto: Bool) async {
+    ///
+    /// Always with the photo. The core still takes a `submitPhoto` flag — the
+    /// Android flow uses it — but this app no longer offers a route past the
+    /// step, because two buttons that looked alike while one of them quietly
+    /// spent a verification slot was the worst moment in the old flow.
+    private func finish() async {
         message = nil
-        stage = .working
+        isBusy = true
+        defer { isBusy = false }
         guard let outcome = try? await model.client.finishCardSetup(
             installationId: installationId,
-            submitPhoto: submitPhoto
+            submitPhoto: true
         ) else {
-            message = "Couldn't finish setup."
-            stage = .failed
+            message = L("Couldn't finish setup.")
             return
         }
 
@@ -231,24 +563,24 @@ struct CardSetupScreen: View {
             if outcome.blockedByPhoto {
                 // The card has not moved and nothing is broken - the photo is
                 // the only thing in the way, so stay on the step that fixes it.
-                message = "The photo wasn't accepted (\(outcome.photoStatus ?? "UNKNOWN")), so the card was left where it is. Try another photo, or finish without one."
-                stage = .photo
+                message = L("The photo wasn't accepted (\(outcome.photoStatus ?? "UNKNOWN")), so the card was left where it is. Try another one.")
                 return
             }
             message = outcome.assignStatus == "INSTALLATION_NOT_ACTIVE"
-                ? "The device registration didn't take. Try the whole flow again."
-                : "Couldn't move the card to this device (\(outcome.assignStatus))."
-            stage = .failed
+                ? L("The device registration didn't take. Start the flow again.")
+                : L("Couldn't move the card to this device (\(outcome.assignStatus)).")
+            advance(to: .failed)
             return
         }
 
         // The card is ours; keep the face that was submitted with it.
-        if submitPhoto, outcome.photoStatus == "OK", let photo {
+        if outcome.photoStatus == "OK", let photo {
             AvatarStore.save(photo, for: model.client.providerId, account: model.accountId)
         }
-        photoOutcome = outcome.photoStatus
+        // The card now lives here, so the messages about it should arrive here.
+        await model.enableSystemNotifications()
         await model.load(forceRefresh: true)
-        stage = .done
+        advance(to: .done)
     }
 
     /// Leaves the app somewhere a person can act.
@@ -260,23 +592,30 @@ struct CardSetupScreen: View {
     /// The official app's Skip abandons setup too - it just has a map to fall
     /// back to, and this app does not.
     private func cancelSetup() async {
-        await model.signOut()
+        // Only signs out when backing out would actually strand the account. It
+        // does when the card lives on another device: this one has minted an id
+        // the account does not hold, and the only screen left says so with no
+        // way forward. With the card registered nowhere, "set up your card" is
+        // a perfectly good place to land - and this sheet opens on its own in
+        // that case, so signing someone out of something they never asked for
+        // would be its own dead end.
+        if !model.isCardUnregistered { await model.signOut() }
         dismiss()
     }
 
     private func confirmMessage(_ status: String) -> String {
         switch status {
-        case "INVALID_CODE": return "That code was wrong. Check the SMS and try again."
-        case "INVALID_PHONE": return "That phone number wasn't accepted."
-        case "PHONE_ON_OTHER_ACCOUNT": return "That number is tied to a different account."
-        case "DEVICE_LIMIT_EXCEEDED": return "Device assignment limit reached for this account."
-        case "TEMPORARY_PROBLEM": return "Temporary problem — try again."
+        case "INVALID_CODE": return L("That code was wrong. Check the SMS and try again.")
+        case "INVALID_PHONE": return L("That phone number wasn't accepted.")
+        case "PHONE_ON_OTHER_ACCOUNT": return L("That number is tied to a different account.")
+        case "DEVICE_LIMIT_EXCEEDED": return L("Device assignment limit reached for this account.")
+        case "TEMPORARY_PROBLEM": return L("Temporary problem — try again.")
         // Anything else is the app admitting it does not know: either the
         // server answered with something unmapped, or the call failed - and
         // the status now carries which, in the server's or the network's own
         // words. Worth showing verbatim, because a confirmation code is spent
         // on the attempt whatever the outcome.
-        default: return "Couldn't confirm the code. \(status)\n\nRequest a new code before trying again — the last one has been used."
+        default: return L("Couldn't confirm the code. \(status)\n\nRequest a new code before trying again — the last one has been used.")
         }
     }
 }

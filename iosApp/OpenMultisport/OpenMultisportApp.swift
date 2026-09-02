@@ -9,11 +9,23 @@ struct OpenMultisportApp: App {
     @StateObject private var connectivity = PhoneConnectivity.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    /// Bumped when the language changes, and used as the root's identity: a
+    /// `Text` resolves its string when it is built, so the tree has to be built
+    /// again for a new language to reach the screen.
+    @AppStorage("languageRevision") private var languageRevision = 0
+
+    init() { Localization.apply() }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(model)
                 .environmentObject(connectivity)
+                // Dates, numbers and plurals follow the same choice the strings
+                // do; without this a Czech app formats "2 September" the way
+                // the phone would.
+                .environment(\.locale, Localization.locale)
+                .id(languageRevision)
                 .task {
                     // The session is already live - `AppDelegate` activated it
                     // at launch. This only points the request handler at what
@@ -25,6 +37,13 @@ struct OpenMultisportApp: App {
                     }
                     connectivity.onWatchContact = { [weak model] in
                         model?.client.recordWatchContact()
+                    }
+                    // Every route out of an account passes through
+                    // `model.signOut()`, so this is the one place the watch has
+                    // to be told - and it is told before the session goes, so
+                    // there is still a link to say it over.
+                    model.willSignOut = { [weak connectivity] in
+                        connectivity?.sendSignOut()
                     }
                     connectivity.activate()
                     await model.load()

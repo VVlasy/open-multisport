@@ -6,6 +6,9 @@ struct RootView: View {
     @State private var unseenCount: Int = 0
     @State private var selectedTab = 0
     @State private var needsRegion = !CoreEnvironment.hasSelectedRegion
+    @State private var showsLanguageOffer = false
+    @State private var offeredLanguage: AppLanguage?
+    @AppStorage("languageRevision") private var languageRevision = 0
 
     var body: some View {
         Group {
@@ -27,6 +30,13 @@ struct RootView: View {
                 SignInScreen()
             }
         }
+        // A new session starts on the card. Remembering the tab across a launch
+        // is right; resuming "wherever I was when I signed out" is not, and it
+        // landed a fresh sign-in on Settings or Alerts rather than on the one
+        // screen the app exists for.
+        .onChange(of: model.isSignedIn) { _, signedIn in
+            if signedIn { selectedTab = 0 }
+        }
         // First launch: choose a region before anything else. Picking one
         // selects the MultiSport backend for that country.
         .fullScreenCover(isPresented: $needsRegion) {
@@ -35,9 +45,25 @@ struct RootView: View {
                 CoreEnvironment.provider = .multisport
                 model.replaceClient(CoreEnvironment.rebuildClient())
                 needsRegion = false
+                offerRegionLanguage(for: code)
                 Task { await model.load() }
             })
             .interactiveDismissDisabled()
+        }
+        // Asked rather than done: somebody with a Czech card and an English
+        // phone has chosen English on purpose, and a first launch that silently
+        // answers in a language they did not pick is a worse greeting than a
+        // question.
+        .alert(offeredLanguage?.endonym ?? "", isPresented: $showsLanguageOffer) {
+            Button("Switch") {
+                guard let offered = offeredLanguage else { return }
+                Localization.preference = offered.code
+                Localization.apply()
+                languageRevision += 1
+            }
+            Button("Keep \(Localization.effective.endonym)", role: .cancel) {}
+        } message: {
+            Text("Your card's region uses this language. Switch the app to it?")
         }
     }
 
@@ -62,6 +88,16 @@ struct RootView: View {
         )
     }
 
+    /// Offers the region's own language, when the app has it and is not already
+    /// speaking it. Nothing is offered to somebody who has already chosen.
+    private func offerRegionLanguage(for regionCode: String) {
+        guard Localization.preference == nil,
+              let regional = Localization.language(forRegion: regionCode),
+              regional != Localization.effective else { return }
+        offeredLanguage = regional
+        showsLanguageOffer = true
+    }
+
     private func refreshUnseenCount() async {
         let count = (try? await model.client.fetchUnseenCount()) ?? 0
         unseenCount = Int(count)
@@ -75,6 +111,16 @@ struct SignInScreen: View {
     @State private var error: String?
     @State private var isWorking = false
     @State private var showSettings = false
+    /// This region's own sign-up page, when its address is known.
+    private var signUpURL: URL? {
+        guard let code = CoreEnvironment.region,
+              let region = CoreEnvironment.regions.first(where: { $0.code == code }),
+              !region.signUpUrl.isEmpty else { return nil }
+        return URL(string: region.signUpUrl)
+    }
+
+    private enum Field { case identifier, secret }
+    @FocusState private var focus: Field?
 
     var body: some View {
         NavigationStack {
@@ -97,21 +143,63 @@ struct SignInScreen: View {
                 }
 
                 Section {
+                    // `.username` and `.password` on adjacent fields are what
+                    // makes iOS treat this as a login form: the QuickType bar
+                    // appears with the key icon, and saved passwords are one
+                    // tap away. Matching a *particular* site's saved login
+                    // would need the Associated Domains entitlement plus an
+                    // apple-app-site-association file on that site naming this
+                    // app - which only MultiSport could publish.
                     TextField("Email", text: $identifier)
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .submitLabel(.next)
+                        .focused($focus, equals: .identifier)
+                        .onSubmit { focus = .secret }
                     SecureField("Password", text: $secret)
                         .textContentType(.password)
+                        .submitLabel(.go)
+                        .focused($focus, equals: .secret)
+                        .onSubmit { Task { await submit() } }
                 } header: {
                     Text("Sign in")
                 } footer: {
-                    Text("Credentials go to the provider and the token is kept in the Keychain. Nothing is sent anywhere else.")
+                    // Only where the address for this region is known: a
+                    // sign-up link that opens another country's portal is worse
+                    // than no link at all.
+                    if let url = signUpURL {
+                        HStack {
+                            Spacer()
+                            Link(destination: url) {
+                                HStack(spacing: 3) {
+                                    Text("Don't have a MultiSport account?")
+                                    Image(systemName: "arrow.up.right")
+                                }
+                                .font(.footnote)
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
                 }
 
                 if let error {
-                    Text(error).foregroundStyle(.red).font(.callout)
+                    // Server bodies can run to five hundred characters of JSON.
+                    // Whatever arrives here is set as a short sentence with an
+                    // icon, in a row the layout can absorb - a red block that
+                    // grows to fill the screen and shoves the button off it is
+                    // not an error message, it is a fault report.
+                    Label {
+                        Text(error)
+                            .font(.callout)
+                            .lineLimit(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle.fill")
+                    }
+                    .foregroundStyle(.red)
+                    .listRowBackground(Color.red.opacity(0.09))
                 }
 
                 Button {
@@ -129,6 +217,10 @@ struct SignInScreen: View {
                     .padding(.vertical, 4)
                 }
                 .buttonStyle(.borderedProminent)
+                // Empty fields are answered here rather than by the server,
+                // which replies to them with `invalid_request` and a link to
+                // OpenIddict's documentation.
+                .disabled(isWorking || identifier.isEmpty || secret.isEmpty)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
                 .disabled(identifier.isEmpty || isWorking)
@@ -159,8 +251,35 @@ struct SignInScreen: View {
     }
 
     private func submit() async {
+        // The keyboard's Go key reaches this too, and it does not know the
+        // button is disabled.
+        guard !identifier.isEmpty, !secret.isEmpty else {
+            error = "Enter your email and password."
+            return
+        }
+        error = nil
         isWorking = true
-        error = await model.signIn(identifier: identifier, secret: secret)
+        error = Self.localizedSignInError(await model.signIn(identifier: identifier, secret: secret))
         isWorking = false
+    }
+
+    /// The provider's sign-in sentences are composed in Kotlin, where the app's
+    /// language switch cannot reach - and they are a fixed, known set. The
+    /// known ones are re-said here in the app's language; anything novel passes
+    /// through verbatim, because a verbatim oddity beats a confident sentence
+    /// about something never seen.
+    private static func localizedSignInError(_ message: String?) -> String? {
+        switch message {
+        case nil: return nil
+        case "That email or password wasn't accepted.":
+            return L("That email or password wasn't accepted.")
+        case "Enter your email and password.":
+            return L("Enter your email and password.")
+        case "Too many attempts. Wait a moment and try again.":
+            return L("Too many attempts. Wait a moment and try again.")
+        case "MultiSport's server had a problem. Try again shortly.":
+            return L("MultiSport's server had a problem. Try again shortly.")
+        default: return message
+        }
     }
 }

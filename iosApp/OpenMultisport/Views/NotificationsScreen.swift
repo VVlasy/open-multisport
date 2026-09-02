@@ -77,7 +77,7 @@ struct NotificationsScreen: View {
         guard let result = try? await model.client.fetchNotifications() else { return }
 
         guard result.isSuccess else {
-            errorMessage = result.failureMessage ?? "Could not reach the server"
+            errorMessage = result.failureMessage ?? L("Could not reach the server")
             return
         }
         notifications = result.notifications
@@ -155,7 +155,7 @@ struct NotificationRow: View {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let date = formatter.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) {
             let cal = Calendar.current
-            if cal.isDateInToday(date) { return "Today" }
+            if cal.isDateInToday(date) { return L("Today") }
             return date.formatted(.dateTime.day().month().year())
         }
         return iso

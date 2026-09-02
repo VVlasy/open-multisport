@@ -99,6 +99,10 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     }
 
     private var session: WCSession?
+
+    /// Whether the current signed-out spell has already been announced to the
+    /// watch. See `serveSnapshotRequest`.
+    private var signOutAnnounced = false
     private var didRequestActivation = false
 
     /// Safe to call more than once; only the first call activates.
@@ -109,6 +113,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         session.delegate = self
         session.activate()
         self.session = session
+        restorePersistedFacts()
     }
 
     /// Pushes the snapshot to the watch (regular sync, no transfer).
@@ -133,11 +138,20 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         )
         // Guaranteed delivery: a transfer command must survive the watch being
         // out of range, and must not be replaced by a later plain sync.
-        let transfer = session.transferUserInfo(payload as [String: Any])
+        var enriched = payload as [String: Any]
+        enriched[WatchLanguage.key] = Localization.effective.code
+        let transfer = session.transferUserInfo(enriched)
         lock.withLock {
             pendingTransfer = transfer
             pendingTransferDeviceId = lastWatchDeviceId
         }
+        // The hand-off is also written down. The commit below happens in
+        // `didFinish`, matched against an in-memory pointer - and a process
+        // that dies between send and delivery loses both, while the system
+        // daemon delivers the queued transfer anyway. The watch then holds the
+        // card, the phone still says PHONE, and both draw codes until someone
+        // notices. The marker lets the next launch finish the sentence.
+        UserDefaults.standard.set(lastWatchDeviceId ?? "", forKey: "pendingTransferMarker")
         // Set synchronously: this is only called from the UI, and the sheet
         // reads it on the very next render - an async hop would show one frame
         // of "done" before the wait had visibly begun.
@@ -180,15 +194,49 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// and goes back to being a mirror; see `WatchSync.encodeReclaim`.
     func sendReclaim() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
-        let transfer = session.transferUserInfo(WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any])
+        let transfer = session.transferUserInfo({ var p = WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]; p[WatchLanguage.key] = Localization.effective.code; return p }())
         lock.withLock { pendingReclaim = transfer }
         isReclaimPending = true // synchronous for the same reason as the transfer
     }
 
     /// Tells the watch the card has been revoked.
-    func sendRevoke() {
+    /// Tells the watch the account is gone, so it keeps nothing.
+    ///
+    /// Not a revoke: that leaves the card on screen so the watch can explain
+    /// why it is dark, which is right when the card was taken away and wrong
+    /// when there is no longer an account for it to belong to.
+    func sendSignOut() {
+        // The connection facts describe this account's watch; they go with it.
+        forgetPersistedFacts()
         guard let session, session.activationState == .activated, session.isPaired else { return }
-        session.transferUserInfo(WatchSync.shared.encodeRevoke(custodyAtMillis: Self.freshCustodyStamp) as [String: Any])
+        var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
+        payload[WatchLanguage.key] = Localization.effective.code
+        session.transferUserInfo(payload)
+        // The retained context too, not only the queued transfer. A transfer
+        // handed over microseconds before `exit(0)` - the factory reset does
+        // exactly that - can die with the process, and then the watch never
+        // hears a thing. The context is the system's own "latest truth" slot,
+        // it is committed on this call, and a sign-out is precisely the latest
+        // truth; the stamp guard on the watch drops whichever copy arrives
+        // second.
+        try? session.updateApplicationContext(payload)
+    }
+
+    /// - Parameter reason: what the watch should say about it. The wording for
+    ///   "the card moved to another device" and "the card was taken back" is
+    ///   not the same sentence, and the watch cannot work out which happened.
+    func sendRevoke(reason: String) {
+        guard let session, session.activationState == .activated, session.isPaired else { return }
+        session.transferUserInfo(
+            {
+                var p = WatchSync.shared.encodeRevoke(
+                    custodyAtMillis: Self.freshCustodyStamp,
+                    reason: reason
+                ) as [String: Any]
+                p[WatchLanguage.key] = Localization.effective.code
+                return p
+            }()
+        )
     }
 
     /// Loads a snapshot with no UI involved.
@@ -215,7 +263,26 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// The whole background round trip: the watch asked, we load, we push.
     func serveSnapshotRequest() {
         Task { [weak self] in
-            guard let self, let snapshot = await self.loadSnapshot(forceRefresh: true) else { return }
+            guard let self else { return }
+            // Answered before anything is loaded: with nobody signed in there is
+            // no snapshot to send and the old code simply returned, which left a
+            // watch that missed the sign-out showing yesterday's code for ever
+            // and a refresh button that changed nothing. Saying it on every ask
+            // makes the two ends converge instead of depending on one message
+            // having been delivered.
+            guard CoreEnvironment.client.isSignedIn else {
+                // Once per signed-out spell, not once per ask: every send
+                // clears the persisted facts and rewrites the retained context,
+                // and a watch that checks in hourly does not need to be told
+                // hourly. The flag resets the moment a signed-in payload goes
+                // out again.
+                if !self.signOutAnnounced {
+                    self.signOutAnnounced = true
+                    self.sendSignOut()
+                }
+                return
+            }
+            guard let snapshot = await self.loadSnapshot(forceRefresh: true) else { return }
             self.reconcile(snapshot)
         }
     }
@@ -237,16 +304,35 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // no code to put on the wrist, and a blank one is worse than none.
         if change == .superseded || client.cardNeedsSetup(snapshot: snapshot) {
             print("[watch-sync] no virtual access on this device; retiring this phone and watch")
-            client.revokeFromWatch()
-            sendRevoke()
+            // Only a watch that is actually holding the card can have it taken
+            // away. Recording REVOKED when custody is already on the phone
+            // invents a hand-off that never happened - and since a fresh
+            // sign-in has no virtual access yet, every signed-out-and-back-in
+            // account arrived at Settings being told its watch had been
+            // revoked, watch or no watch. The instruction still goes out: any
+            // wrist holding a stale copy should drop it either way.
+            if client.cardLocation == .watch { client.revokeFromWatch() }
+            // Two different facts arrive here. Superseded means the card was
+            // activated on some other device; a snapshot with no credential at
+            // all means it is registered nowhere - which is where the phone
+            // sits for the length of the setup wizard, and "card removed" was a
+            // strange thing for a wrist to say about it.
+            sendRevoke(reason: change == .superseded
+                       ? WatchSync.shared.REASON_CARD_ELSEWHERE
+                       : WatchSync.shared.REASON_NOT_SET_UP)
             return false
         }
         guard client.cardLocation == .phone else { return false }
+        // And not while a hand-off is in flight: the retained context must not
+        // be rewritten between sending the transfer and the watch confirming
+        // it, whatever the stamps happen to say.
+        guard !isTransferPending else { return false }
         send(snapshot)
         return true
     }
 
     private func push(_ snapshot: CardSnapshot, on session: WCSession) {
+        signOutAnnounced = false
         let client = CoreEnvironment.client
         var payload: [String: Any] = [
             WatchSync.shared.VERSION_KEY: WatchSync.shared.PROTOCOL_VERSION,
@@ -256,6 +342,10 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             // context set before a hand-off cannot undo it by arriving late.
             WatchSync.shared.CUSTODY_KEY: client.cardLocation.name,
             WatchSync.shared.CUSTODY_AT_KEY: client.custodyChangedAtMillis,
+            // The wrist mirrors the phone's language, not the watch's system
+            // one: the person reading both screens is one person, and a Czech
+            // phone next to an English watch reads as a bug.
+            WatchLanguage.key: Localization.effective.code,
         ]
         if let avatar = avatarData(for: snapshot) {
             payload[WatchAvatar.key] = avatar
@@ -334,7 +424,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     }
 
     private func markSynced() {
-        DispatchQueue.main.async { self.lastSyncedAt = Date() }
+        DispatchQueue.main.async {
+            let now = Date()
+            self.lastSyncedAt = now
+            UserDefaults.standard.set(now, forKey: "lastSyncedAt")
+        }
     }
 
     /// Vets an inbound payload and records the contact. False means ignore it.
@@ -352,12 +446,19 @@ final class PhoneConnectivity: NSObject, ObservableObject {
 
         if let deviceId, client.isForeignWatch(deviceId: deviceId) {
             print("[watch-sync] a second Apple Watch spoke up; revoking its copy")
-            sendRevoke()
+            // Remembered before it is refused: the contact gate asks who is
+            // speaking, and a foreign watch that was never written down looked
+            // exactly like the holder - its every delivery refreshed the
+            // 48-hour clock the missing holder's revoke depends on.
+            DispatchQueue.main.async { self.lastSpeakingWatchDeviceId = deviceId }
             return false
         }
         if let deviceId {
             client.recordWatchDeviceId(deviceId: deviceId)
-            DispatchQueue.main.async { self.lastWatchDeviceId = deviceId }
+            DispatchQueue.main.async {
+                self.lastWatchDeviceId = deviceId
+                self.lastSpeakingWatchDeviceId = deviceId
+            }
         }
         noteContact()
         return true
@@ -368,7 +469,27 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// It goes straight to the shared client rather than through the UI
     /// callback, because a background launch has no UI to install one - and
     /// that is exactly the launch a queued check-in arrives in.
+    /// Whether contact evidence may be credited to the card's holder.
+    ///
+    /// Anonymous signals - a delivery completing, reachability flipping - come
+    /// from whichever watch is actively paired, and while the card is on watch
+    /// A a wearer using watch B kept refreshing the stamp: the 48-hour revoke
+    /// window for the missing holder never opened. When the speaking watch is
+    /// known to be foreign, its activity proves nothing about the holder.
+    private var contactCountsForHolder: Bool {
+        let client = CoreEnvironment.client
+        guard client.cardLocation == .watch else { return true }
+        guard let speaking = lastSpeakingWatchDeviceId else { return true }
+        return !client.isForeignWatch(deviceId: speaking)
+    }
+
+    /// The watch most recently heard from, holder or not. Distinct from
+    /// `lastWatchDeviceId`, which only ever holds an *admitted* watch and is
+    /// what transfers are addressed to.
+    private var lastSpeakingWatchDeviceId: String?
+
     private func noteContact() {
+        guard contactCountsForHolder else { return }
         CoreEnvironment.client.recordWatchContact()
         let callback = onWatchContact
         DispatchQueue.main.async {
@@ -377,8 +498,65 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         }
     }
 
+    /// Restores what this screenful of facts remembers across launches: the
+    /// stored last-contact stamp, and the last successful send to the watch.
+    /// Called on activation, so Settings opens with history rather than blanks.
+    func restorePersistedFacts() {
+        refreshContactState()
+        if lastSyncedAt == nil,
+           let stored = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Date {
+            lastSyncedAt = stored
+        }
+    }
+
+    /// Finishes a hand-off the last process started but did not live to
+    /// commit. If the marker exists and the system no longer holds the
+    /// transfer, it was delivered (or failed after the watch was told) - and
+    /// between "watch may have the card, phone says PHONE" and the reverse,
+    /// committing is the safe side: a phone that wrongly believes WATCH stops
+    /// showing a code and offers Return to iPhone, while the wrong belief the
+    /// other way puts live codes on two devices.
+    private func settleInterruptedTransfer() {
+        guard let marked = UserDefaults.standard.string(forKey: "pendingTransferMarker") else { return }
+        let stillQueued = session?.outstandingUserInfoTransfers.contains { transfer in
+            transfer.userInfo[WatchSync.shared.CUSTODY_KEY] as? String == CardLocation.watch.name
+        } ?? false
+        if stillQueued {
+            // Re-adopt it as this process's pending hand-off so the UI shows it.
+            lock.withLock {
+                pendingTransfer = session?.outstandingUserInfoTransfers.first {
+                    $0.userInfo[WatchSync.shared.CUSTODY_KEY] as? String == CardLocation.watch.name
+                }
+                pendingTransferDeviceId = marked.isEmpty ? nil : marked
+            }
+            DispatchQueue.main.async { self.isTransferPending = true }
+            return
+        }
+        UserDefaults.standard.removeObject(forKey: "pendingTransferMarker")
+        guard CoreEnvironment.client.cardLocation == .phone else { return }
+        print("[watch-sync] committing a hand-off interrupted by process death")
+        CoreEnvironment.client.transferToWatch(watchDeviceId: marked.isEmpty ? nil : marked)
+    }
+
+    /// Forgets them. The facts describe an account's watch relationship, so
+    /// they go when the account does.
+    func forgetPersistedFacts() {
+        UserDefaults.standard.removeObject(forKey: "lastSyncedAt")
+        // A hand-off the account started dies with the account. Left behind,
+        // the marker had the next launch - possibly a different account -
+        // committing a transfer nobody made.
+        UserDefaults.standard.removeObject(forKey: "pendingTransferMarker")
+        lock.withLock {
+            pendingTransfer = nil
+            pendingTransferDeviceId = nil
+        }
+        lastSyncedAt = nil
+        lastWatchContactAt = nil
+        DispatchQueue.main.async { self.isTransferPending = false }
+    }
+
     private func refreshContactState() {
-        let millis = CoreEnvironment.client.readTransferState().lastWatchContactMillis?.int64Value
+        let millis = CoreEnvironment.client.watchLastContactMillis?.int64Value
         lastWatchContactAt = millis.map { Date(timeIntervalSince1970: Double($0) / 1000) }
     }
 }
@@ -388,6 +566,13 @@ extension PhoneConnectivity: WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         if let error {
             print("[watch-sync] activation failed: \(error)")
+        }
+        // Only here are the session's properties trustworthy - read before
+        // activation completes, `outstandingUserInfoTransfers` is empty even
+        // while the daemon still holds a queued hand-off, and settling against
+        // that emptiness committed transfers that had not been delivered.
+        if state == .activated {
+            DispatchQueue.main.async { self.settleInterruptedTransfer() }
         }
         DispatchQueue.main.async {
             self.hasActivatedSession = state == .activated
@@ -422,7 +607,7 @@ extension PhoneConnectivity: WCSessionDelegate {
     func sessionReachabilityDidChange(_ session: WCSession) {
         DispatchQueue.main.async {
             self.isWatchReachable = session.isReachable
-            if session.isReachable {
+            if session.isReachable, self.contactCountsForHolder {
                 self.onWatchContact?()
             }
         }
@@ -491,7 +676,31 @@ extension PhoneConnectivity: WCSessionDelegate {
         didFinish userInfoTransfer: WCSessionUserInfoTransfer,
         error: Error?
     ) {
-        guard error == nil else { return }
+        if error != nil {
+            // A failed hand-off is over, not eternal: the old early return
+            // left `isTransferPending` true for the rest of the run, with the
+            // sheet promising a transfer nobody was making and the button dead.
+            let failedTransfer = lock.withLock { () -> Bool in
+                guard pendingTransfer === userInfoTransfer else { return false }
+                pendingTransfer = nil
+                pendingTransferDeviceId = nil
+                return true
+            }
+            if failedTransfer
+                || userInfoTransfer.userInfo[WatchSync.shared.CUSTODY_KEY] as? String == CardLocation.watch.name {
+                UserDefaults.standard.removeObject(forKey: "pendingTransferMarker")
+                DispatchQueue.main.async { self.isTransferPending = false }
+            }
+            let failedReclaim = lock.withLock { () -> Bool in
+                guard pendingReclaim === userInfoTransfer else { return false }
+                pendingReclaim = nil
+                return true
+            }
+            if failedReclaim {
+                DispatchQueue.main.async { self.isReclaimPending = false }
+            }
+            return
+        }
         noteContact()
 
         let wasReclaim = lock.withLock { () -> Bool in
@@ -513,6 +722,14 @@ extension PhoneConnectivity: WCSessionDelegate {
         if case .some(let watchDeviceId) = deviceId {
             // The watch has it. Only now does the phone let go.
             CoreEnvironment.client.transferToWatch(watchDeviceId: watchDeviceId)
+            UserDefaults.standard.removeObject(forKey: "pendingTransferMarker")
+            DispatchQueue.main.async { self.isTransferPending = false }
+        } else if userInfoTransfer.userInfo[WatchSync.shared.CUSTODY_KEY] as? String == CardLocation.watch.name,
+                  let marked = UserDefaults.standard.string(forKey: "pendingTransferMarker") {
+            // A hand-off from a previous process: the pointer died with it,
+            // but the payload says what this was and the marker says to whom.
+            CoreEnvironment.client.transferToWatch(watchDeviceId: marked.isEmpty ? nil : marked)
+            UserDefaults.standard.removeObject(forKey: "pendingTransferMarker")
             DispatchQueue.main.async { self.isTransferPending = false }
         }
     }

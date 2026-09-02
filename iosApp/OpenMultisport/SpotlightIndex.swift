@@ -16,8 +16,8 @@ enum SpotlightIndex {
 
     static func index() {
         let attributes = CSSearchableItemAttributeSet(contentType: .content)
-        attributes.title = "Multisport card"
-        attributes.contentDescription = "Show your check-in code"
+        attributes.title = L("Multisport card")
+        attributes.contentDescription = L("Show your check-in code")
         attributes.keywords = [
             "multisport", "multi", "sport", "openmultisport",
             "card", "check in", "checkin", "qr", "code",

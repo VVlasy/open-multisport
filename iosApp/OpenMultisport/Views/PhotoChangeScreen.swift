@@ -9,7 +9,7 @@ struct PhotoChangeScreen: View {
     @State private var limitStatus: String = "UNKNOWN"
     @State private var isSubmitting = false
     @State private var showConfirmation = false
-    @State private var faceDetected: Bool?
+    @State private var faceDetected: FaceCheck.Result?
     @State private var submitResult: String?
     @State private var errorMessage: String?
 
@@ -21,7 +21,7 @@ struct PhotoChangeScreen: View {
                 } header: {
                     Text("Status")
                 } footer: {
-                    Text("Changing your photo burns a finite server-side quota and triggers re-verification of your card. Your card status will change to Unverified.")
+                    Text("Your card shows as unverified until this photo is checked — that happens at reception on your next visit. The card keeps working in the meantime.")
                         .foregroundStyle(.orange)
                 }
 
@@ -32,15 +32,20 @@ struct PhotoChangeScreen: View {
 
                     if selectedImage != nil {
                         Section {
-                            Button(role: .destructive) {
+                            Button {
                                 showConfirmation = true
                             } label: {
-                                Label("Submit photo change", systemImage: "arrow.up.circle")
-                                    .frame(maxWidth: .infinity)
+                                Text("Use this photo")
+                                    .frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.orange)
-                            .disabled(isSubmitting || faceDetected == false)
+                            // Not blocked on the face check: it is advisory
+                            // everywhere else, the reader is a human reviewer
+                            // rather than Vision, and setup accepts a photo it
+                            // could not find a face in. Refusing here and
+                            // allowing it there was the app disagreeing with
+                            // itself about the same picture.
+                            .disabled(isSubmitting)
                         }
                     }
                 }
@@ -70,12 +75,12 @@ struct PhotoChangeScreen: View {
                 isPresented: $showConfirmation,
                 titleVisibility: .visible
             ) {
-                Button("Submit photo change", role: .destructive) {
+                Button("Use this photo") {
                     Task { await doSubmit() }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This will burn one of your limited photo-change slots and set your card to Unverified, queuing a human re-verification. This cannot be undone.")
+                Text("The new photo goes on your card straight away, and the card reads as unverified until reception checks it on your next visit. This cannot be undone.")
             }
         }
     }
@@ -110,7 +115,7 @@ struct PhotoChangeScreen: View {
     private func resultView(_ result: String) -> some View {
         switch result {
         case "OK":
-            Label("Photo change submitted. Your card is now Unverified.", systemImage: "checkmark.circle")
+            Label("Photo submitted — reception will check it on your next visit.", systemImage: "checkmark.circle")
                 .foregroundStyle(.green)
         case "LIMIT_EXCEEDED":
             Label("Limit exceeded \u{2014} no more changes allowed.", systemImage: "xmark.circle")
@@ -138,11 +143,11 @@ struct PhotoChangeScreen: View {
         // chosen photo is the "bogus empty call" - and a card with no virtual
         // access has no installation id to submit at all.
         guard let selectedImage else {
-            errorMessage = "Choose a photo first."
+            errorMessage = L("Choose a photo first.")
             return
         }
         guard !model.needsCardSetup else {
-            errorMessage = "Set up your virtual card on this device first."
+            errorMessage = L("Set up your virtual card on this device first.")
             return
         }
 

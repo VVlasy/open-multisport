@@ -12,6 +12,12 @@ struct CustodyProgressSheet: View {
 
     let handoff: Handoff
 
+    /// Set when the hand-off cannot start. The sheet then explains instead of
+    /// offering, which is the point: a disabled button with the reason hidden
+    /// somewhere else left "Transfer to Apple Watch" looking broken to anyone
+    /// without a watch, rather than answered.
+    var blocked: TransferBlock?
+
     /// Runs when the user confirms. The confirmation lives *inside* the sheet:
     /// an alert followed by a separate sheet meant two presentations stacked on
     /// one tap, when the whole thing is a single conversation - what will
@@ -24,7 +30,18 @@ struct CustodyProgressSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            if !confirmed {
+            if let blocked {
+                Image(systemName: blocked.symbol)
+                    .font(.system(size: 40))
+                    .foregroundStyle(blocked.tint)
+                Text(blocked.title).font(.headline)
+                Text(blocked.detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("OK") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+            } else if !confirmed {
                 Group {
                     if handoff == .toWatch {
                         TransferToWatchGlyph(size: 40)
@@ -68,7 +85,7 @@ struct CustodyProgressSheet: View {
             // buttons, and a third one saying "Done" on a step that has not
             // started is an invitation to dismiss the wrong thing.
             if confirmed {
-                Button(isPending ? "Close" : "Done") { dismiss() }
+                Button(isPending ? L("Close") : L("Done")) { dismiss() }
                     .buttonStyle(.borderedProminent)
             }
         }
@@ -78,24 +95,24 @@ struct CustodyProgressSheet: View {
 
     private var confirmTitle: String {
         switch handoff {
-        case .toWatch: return "Transfer card to Apple Watch"
-        case .toPhone: return "Return card to iPhone"
+        case .toWatch: return L("Transfer card to Apple Watch")
+        case .toPhone: return L("Return card to iPhone")
         }
     }
 
     private var confirmDetail: String {
         switch handoff {
         case .toWatch:
-            return "Your watch will show the code instead of this iPhone, and works on its own — no phone needed.\n\nIf the watch is disconnected for over 48 hours, you can revoke the card from here."
+            return L("Your watch will show the code instead of this iPhone, and works on its own — no phone needed.\n\nIf the watch is disconnected for over 48 hours, you can revoke the card from here.")
         case .toPhone:
-            return "The card will return to this iPhone, and the watch will stop showing the code when it next connects."
+            return L("The card will return to this iPhone, and the watch will stop showing the code when it next connects.")
         }
     }
 
     private var confirmAction: String {
         switch handoff {
-        case .toWatch: return "Transfer to Watch"
-        case .toPhone: return "Return to iPhone"
+        case .toWatch: return L("Transfer to Watch")
+        case .toPhone: return L("Return to iPhone")
         }
     }
 
@@ -108,8 +125,8 @@ struct CustodyProgressSheet: View {
 
     private var pendingTitle: String {
         switch handoff {
-        case .toWatch: return "Open the app on your Apple Watch"
-        case .toPhone: return "Returning your card"
+        case .toWatch: return L("Open the app on your Apple Watch")
+        case .toPhone: return L("Returning your card")
         }
     }
 
@@ -119,23 +136,23 @@ struct CustodyProgressSheet: View {
             // The instruction leads, because the button can be pressed with the
             // watch asleep on a shelf: this sheet is the step that tells you
             // what makes it finish.
-            return "The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this iPhone — you can close this and it will finish on its own next time the watch wakes."
+            return L("The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this iPhone — you can close this and it will finish on its own next time the watch wakes.")
         case .toPhone:
-            return "Open OpenMultisport on your Apple Watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch wakes."
+            return L("Open OpenMultisport on your Apple Watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch wakes.")
         }
     }
 
     private var doneTitle: String {
         switch handoff {
-        case .toWatch: return "Card is on your Apple Watch"
-        case .toPhone: return "Card returned"
+        case .toWatch: return L("Card is on your Apple Watch")
+        case .toPhone: return L("Card returned")
         }
     }
 
     private var doneDetail: String {
         switch handoff {
-        case .toWatch: return "Your watch has confirmed it holds the card, and can check you in on its own."
-        case .toPhone: return "Your watch has confirmed it let go of the card."
+        case .toWatch: return L("Your watch has confirmed it holds the card, and can check you in on its own.")
+        case .toPhone: return L("Your watch has confirmed it let go of the card.")
         }
     }
 }

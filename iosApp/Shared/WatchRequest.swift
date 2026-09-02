@@ -46,3 +46,12 @@ enum WatchRequest {
         return payload
     }
 }
+
+/// The app language the phone is speaking, riding along with every payload.
+///
+/// Swift-side rather than in `WatchSync`: only the two Swift ends read it, and
+/// the watch treats it as the phone's standing choice rather than an
+/// instruction - whatever arrived last wins, no stamp needed.
+enum WatchLanguage {
+    static let key = "appLanguage"
+}
