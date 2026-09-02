@@ -967,7 +967,9 @@ struct SettingsScreen: View {
                 case .system: systemConsent = previous
                 }
                 consentsLoaded = true
-                consentError = result?.failureMessage
+                // `Outcome` bridges with `isSuccess` but no message accessor;
+                // the words live on the Failure case.
+                consentError = (result as? OutcomeFailure)?.message
                     ?? L("Could not save that. Check your connection and try again.")
                 return
             }
