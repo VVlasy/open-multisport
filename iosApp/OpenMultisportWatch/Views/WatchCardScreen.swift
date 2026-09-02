@@ -7,17 +7,15 @@ struct WatchCardScreen: View {
     @EnvironmentObject private var model: WatchCardModel
 
     /// Anchors for the two things worth jumping between.
-    private enum Anchor: Hashable { case code, profile }
+    private enum Anchor: Hashable { case top, code, profile }
 
     @State private var showUnavailableSheet = false
     /// Whole turns of the refresh glyph. Counting turns rather than setting an
     /// angle keeps every spin a complete revolution, so it never stops askew.
     @State private var refreshTurns = 0
-    /// Deliberately never reset while the app runs. On the phone the equivalent
-    /// state is rare and sticky, so announcing on every arrival is fine. Here
-    /// "the phone is not nearby" comes and goes all day - re-announcing each
-    /// time would be a nag, so it is said once and then left to the banner.
-    @State private var hasAnnouncedUnavailable = false
+    /// Whether a spin is already running, so a press during one does not start
+    /// a second that fights it.
+    @State private var isSpinning = false
 
     /// The link's type size, and the row height derived from it. Both offsets
     /// below are expressed in these rather than in pixels picked by eye, so
@@ -25,40 +23,21 @@ struct WatchCardScreen: View {
     private static let topRowFontSize: CGFloat = 13
     private static var topRowHeight: CGFloat { topRowFontSize * 1.25 }
 
-    /// The link sits in the strip the clock lives in; the code starts directly
-    /// below it.
+    /// The refresh control sits beside the clock, in the toolbar slot the
+    /// system puts controls in.
     ///
-    /// A toolbar item is not that strip - watchOS gives it a row of its own
-    /// *under* the time, which is what kept leaving a gap. The strip is safe
-    /// area, so the only way in is to ignore it and then pad the content back
-    /// down by exactly the inset that was ignored: the link draws beside the
-    /// clock, the code starts where it always did, and nothing overlaps.
+    /// It used to be drawn *into* that strip by ignoring the top safe area and
+    /// laying the glyph over it. It looked right and could not be pressed: the
+    /// strip belongs to the system, which takes the touch for its own
+    /// scroll-to-top, so the button was a picture of a button. A real toolbar
+    /// item costs no height, sits where the old one appeared to, and works.
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .topLeading) {
-                // Sibling of the button, not a child of it: the two are laid
-                // out independently, so nudging the glyph can never drag the
-                // code with it.
-                content
-                    // The safe-area inset alone leaves the code under the strip
-                    // the clock and the glyph share, so it clears two of those
-                    // rows rather than just the inset.
-                    .padding(.top, geometry.safeAreaInsets.top + Self.topRowHeight * 2)
-
-                Button(action: model.refresh) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: Self.topRowFontSize))
-                        .foregroundStyle(.blue)
-                        .rotationEffect(.degrees(Double(refreshTurns) * 360))
+        NavigationStack {
+            content
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { refreshButton }
                 }
-                .buttonStyle(.plain)
-                // The display curves away at the edge, so the glyph needs a
-                // character's worth of room to survive the corner.
-                .padding(.leading, Self.topRowFontSize * 1.3)
-                .padding(.top, Self.topRowHeight * 0.5)
-            }
         }
-        .ignoresSafeArea(edges: .top)
         .sheet(isPresented: $showUnavailableSheet) { unavailableSheet }
         // A sheet explaining why there is no code must not outlive the reason.
         // The phone coming back while it is open would otherwise leave a
@@ -71,7 +50,7 @@ struct WatchCardScreen: View {
         // showing the old one.
         .onChange(of: model.isRevoked) { _, revoked in
             if revoked {
-                hasAnnouncedUnavailable = false
+                model.hasAnnouncedUnavailable = false
                 announceUnavailableIfNeeded()
             }
         }
@@ -82,6 +61,31 @@ struct WatchCardScreen: View {
         .onChange(of: model.canShowCode) { _, canShow in
             if !canShow { announceUnavailableIfNeeded() }
         }
+    }
+
+    private var refreshButton: some View {
+        Button {
+            // Spun from the press, not from the model's flag. The feedback is
+            // for the tap - it has to happen even when the refresh itself
+            // finishes instantly, or is a fire-and-forget message to a phone
+            // that will answer in its own time.
+            spinRefreshGlyph()
+            model.refresh()
+        } label: {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: Self.topRowFontSize))
+                .foregroundStyle(.blue)
+                .rotationEffect(.degrees(Double(refreshTurns) * 360))
+                .frame(width: 34, height: 22)
+        }
+        .buttonStyle(.plain)
+        // A 13-point glyph is a small thing to hit on a wrist, so the target is
+        // the padded box around it rather than the arrow itself.
+        .contentShape(Rectangle())
+        // Lifted with the content: the toolbar sits the glyph lower in the
+        // strip than the clock, which left it looking like a second row rather
+        // than part of the same one.
+        .offset(y: -Self.topRowHeight * 0.75)
     }
 
     private var content: some View {
@@ -97,11 +101,15 @@ struct WatchCardScreen: View {
                 .simultaneousGesture(
                     SpatialTapGesture(coordinateSpace: .global).onEnded { event in
                         let screenHeight = WKInterfaceDevice.current().screenBounds.height
-                        let wantsCode = event.location.y < screenHeight * 2 / 3
+                        // The upper zone goes to the very top, not to the top
+                        // of the code: the banner explaining why a code is
+                        // withheld lives above it, and stopping short of that
+                        // hid the answer to the question the tap was asking.
+                        let wantsTop = event.location.y < screenHeight * 2 / 3
                         withAnimation {
                             proxy.scrollTo(
-                                wantsCode ? Anchor.code : Anchor.profile,
-                                anchor: wantsCode ? .top : .bottom
+                                wantsTop ? Anchor.top : Anchor.profile,
+                                anchor: wantsTop ? .top : .bottom
                             )
                         }
                     }
@@ -157,7 +165,17 @@ struct WatchCardScreen: View {
                 }
             }
             .padding(.horizontal, 2)
+            // The anchor for a tap up top is the content itself. A zero-height
+            // spacer would have done as well, except that a stack with spacing
+            // still spaces it - which is a row of empty screen above the code,
+            // paid for a view with nothing in it.
+            .id(Anchor.top)
         }
+        // The navigation bar reserves a strip whether or not it draws anything
+        // in it, and with only a toolbar glyph up there most of that strip is
+        // empty. Pulling the content back up through it buys the code real
+        // module size, which is what decides whether a reader locks on.
+        .padding(.top, -Self.topRowHeight * 1.4)
 
     }
 
@@ -175,20 +193,20 @@ struct WatchCardScreen: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.clockwise")
-                    Text("\(refreshCountdown(at: context.date))s")
+                    Text("\(String(refreshCountdown(at: context.date)))s")
                         .monospacedDigit()
 
                     Circle()
                         .frame(width: 5, height: 5)
 
                     Image(systemName: model.isTransferred ? "applewatch" : "iphone")
-                    Text(model.isTransferred ? "Card on this watch" : "Card on iPhone")
+                    model.isTransferred ? Text("Card on this watch") : Text("Card on iPhone")
                 }
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
             }
         } else if let remaining = code.secondsRemaining?.intValue {
-            Text("\(remaining)s")
+            Text("\(String(remaining))s")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.tertiary)
         }
@@ -369,12 +387,27 @@ struct WatchCardScreen: View {
 
     /// One turn, then another if the refresh is still going. Chaining whole
     /// turns rather than looping an animation means it always lands upright.
+    /// One full turn, and more while the refresh is still running.
+    ///
+    /// Counting whole turns rather than setting an angle is what keeps every
+    /// spin a complete revolution: it never stops askew, and a press during a
+    /// spin is ignored rather than starting a second one that fights it.
     private func spinRefreshGlyph() {
+        guard !isSpinning else { return }
+        isSpinning = true
+        turnRefreshGlyph()
+    }
+
+    private func turnRefreshGlyph() {
         withAnimation(.linear(duration: WatchCardModel.minimumSpin)) {
             refreshTurns += 1
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + WatchCardModel.minimumSpin) {
-            if model.isRefreshing { spinRefreshGlyph() }
+            if model.isRefreshing {
+                turnRefreshGlyph()
+            } else {
+                isSpinning = false
+            }
         }
     }
 
@@ -385,8 +418,8 @@ struct WatchCardScreen: View {
         // them and its own wording says which it is.
         guard model.code != nil,
               !model.canShowCode,
-              !hasAnnouncedUnavailable else { return }
-        hasAnnouncedUnavailable = true
+              !model.hasAnnouncedUnavailable else { return }
+        model.hasAnnouncedUnavailable = true
         showUnavailableSheet = true
     }
 
@@ -394,13 +427,22 @@ struct WatchCardScreen: View {
 
     private var noCardView: some View {
         VStack(spacing: 8) {
-            Image(systemName: "iphone.radiowaves.left.and.right")
+            Image(systemName: model.isSignedOut
+                  ? "person.crop.circle.badge.questionmark"
+                  : "iphone.radiowaves.left.and.right")
                 .font(.title2)
-            Text("Open the app on your iPhone to send your card here.")
+            (model.isSignedOut
+                 ? Text("Signed out. Sign in on your iPhone to use your card here.")
+                 : Text("Open the app on your iPhone to send your card here."))
                 .font(.caption2)
                 .multilineTextAlignment(.center)
-            Button("Try again", action: model.refresh)
-                .font(.caption2)
+            // Nothing to retry while there is no account: a refresh would ask
+            // a signed-out phone for a card it does not have, and answer with
+            // the same screen.
+            if !model.isSignedOut {
+                Button("Try again", action: model.refresh)
+                    .font(.caption2)
+            }
         }
         .padding(.top, 12)
     }
@@ -415,7 +457,7 @@ struct UsageCaption: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         } else {
-            Text("\(usage.visitsUsed) visits")
+            Text("\(Int(usage.visitsUsed)) visits")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

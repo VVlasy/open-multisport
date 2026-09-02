@@ -1,6 +1,7 @@
 import Foundation
 import Shared
 import WatchConnectivity
+import WidgetKit
 import WatchKit
 
 /// Watch side of the link.
@@ -24,6 +25,17 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     @Published private(set) var isTransferred = false
     @Published private(set) var isRevoked = false
     @Published private(set) var isRevokeAcknowledged = false
+    /// True once the phone has said the account is gone. Nothing is kept in
+    /// this state, so there is nothing for the screen to explain - only
+    /// somewhere to point.
+    @Published private(set) var isSignedOut = false
+    /// True when the revoke arrived because the card was activated somewhere
+    /// else, rather than because someone took it back from this watch. Two
+    /// different sentences; the watch cannot tell them apart on its own.
+    @Published private(set) var isRevokedForCardElsewhere = false
+    /// True when the revoke said the card is not registered on any device yet -
+    /// which is where the phone stands for the length of the setup wizard.
+    @Published private(set) var isRevokedForNotSetUp = false
 
     /// Called on the main actor whenever a newer snapshot arrives.
     var onSnapshot: ((CardSnapshot) -> Void)?
@@ -277,10 +289,29 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     }
 
     private func processOnMain(_ payload: [String: Any]) {
-        applyCustody(from: payload)
+        adoptLanguage(from: payload)
+        let custodyAccepted = applyCustody(from: payload)
 
-        // The photo rides along with the card and is kept whether or not the
-        // rest of the payload turns out to be usable.
+
+
+        // The snapshot half is guarded the way the custody half is. The
+        // retained application context is replayed on every activation, and
+        // while the card is transferred the phone never rewrites it - so the
+        // replay is the *pre-transfer* sync, and applying its snapshot as
+        // phone-sourced re-pinned the device baseline and wiped the
+        // card-elsewhere detection an independent watch relies on. A snapshot
+        // is trusted when its payload's custody was fresh (a transfer's own
+        // card), or when this watch is a plain mirror, for which phone
+        // snapshots are the entire point.
+        let isMirror = !isTransferred && !isRevoked && !isSignedOut
+        guard custodyAccepted || isMirror else {
+            drainHeldTasks()
+            return
+        }
+        // The face rides with the card - and only as far as the card goes. It
+        // used to be kept "whether or not the rest was usable", which let a
+        // stale queued mirror payload repaint the previous account's photo
+        // onto a signed-out watch.
         if let avatar = payload[WatchAvatar.key] as? Data, !avatar.isEmpty {
             WatchAvatar.Cache.save(avatar, for: avatarProviderId)
             onAvatar?(avatar)
@@ -290,7 +321,6 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             onCardArt?(art)
         }
 
-        // Process snapshot.
         guard let text = payload[WatchSync.shared.SNAPSHOT_KEY] as? String else { return }
         let version = (payload[WatchSync.shared.VERSION_KEY] as? Int) ?? Int(WatchSync.shared.PROTOCOL_VERSION)
         guard version <= Int(WatchSync.shared.PROTOCOL_VERSION) else { return }
@@ -311,10 +341,14 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     /// whenever the watch next wakes, so a context written *before* a transfer
     /// is routinely delivered *after* it. The phone now states custody outright
     /// and stamps it, and anything stale is dropped on the floor.
-    private func applyCustody(from payload: [String: Any]) {
+    /// - Returns: whether the payload's custody was fresh and applied; stale
+    ///   or absent custody returns false, and the caller treats the rest of
+    ///   that payload with matching suspicion.
+    @discardableResult
+    private func applyCustody(from payload: [String: Any]) -> Bool {
         guard let custody = WatchSync.shared.custody(payload: payload),
               let stamp = WatchSync.shared.custodyAt(payload: payload)?.int64Value,
-              stamp > lastCustodyAtMillis else { return }
+              stamp > lastCustodyAtMillis else { return false }
 
         lastCustodyAtMillis = stamp
         try? String(stamp).write(to: custodyStampURL, atomically: true, encoding: .utf8)
@@ -327,10 +361,28 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             if let region = WatchSync.shared.region(payload: payload), !region.isEmpty {
                 try? region.write(to: regionURL, atomically: true, encoding: .utf8)
             }
-            persistState(transferred: true, revoked: false, acknowledged: false)
+            persistState(transferred: true, revoked: false, acknowledged: false, signedOut: false, cardElsewhere: false, notSetUp: false)
             isTransferred = true
             isRevoked = false
             isRevokeAcknowledged = false
+            isSignedOut = false
+
+        case WatchSync.shared.SIGNED_OUT:
+            // Everything goes. A revoke keeps the card so the watch can say
+            // what happened to it; a sign-out has no account behind it, so the
+            // face, the number and the code would all be claims about somebody
+            // who is no longer signed in on the phone.
+            clearCredentials()
+            try? FileManager.default.removeItem(at: cacheURL)
+            try? FileManager.default.removeItem(at: regionURL)
+            try? FileManager.default.removeItem(at: cardDeviceURL)
+            WatchAvatar.Cache.delete(for: avatarProviderId)
+            WatchAvatar.Cache.delete(for: WatchCardArt.cacheKey)
+            persistState(transferred: false, revoked: false, acknowledged: false, signedOut: true, cardElsewhere: false, notSetUp: false)
+            isTransferred = false
+            isRevoked = false
+            isRevokeAcknowledged = false
+            isSignedOut = true
 
         case "REVOKED":
             // A repeat revoke must not re-open a notice that has been read.
@@ -342,7 +394,17 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             // is gone, dismiss, ask again, get told again. The news has not
             // changed, so neither should the screen.
             let acknowledged = isRevoked && isRevokeAcknowledged
-            persistState(transferred: false, revoked: true, acknowledged: acknowledged)
+            let reason = WatchSync.shared.reason(payload: payload)
+            let elsewhere = reason == WatchSync.shared.REASON_CARD_ELSEWHERE
+            let notSetUp = reason == WatchSync.shared.REASON_NOT_SET_UP
+            persistState(
+                transferred: false,
+                revoked: true,
+                acknowledged: acknowledged,
+                signedOut: false,
+                cardElsewhere: elsewhere,
+                notSetUp: notSetUp
+            )
             // Credentials go - a revoked watch must not reach the API on its
             // own. The card itself stays: `canShowCode` refuses to draw a
             // usable code while revoked, and keeping the photo and number
@@ -353,24 +415,46 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             isTransferred = false
             isRevoked = true
             isRevokeAcknowledged = acknowledged
+            isRevokedForCardElsewhere = elsewhere
+            // A revoke is account news, not account loss: whoever was signed
+            // out is signed in again to be sending it.
+            isSignedOut = false
+            isRevokedForNotSetUp = notSetUp
 
         default: // PHONE - the card is a mirror again, and stays on disk.
-            guard isTransferred || isRevoked else { return }
+            guard isTransferred || isRevoked || isSignedOut else { return true }
             clearCredentials()
-            persistState(transferred: false, revoked: false, acknowledged: false)
+            persistState(transferred: false, revoked: false, acknowledged: false, signedOut: false, cardElsewhere: false, notSetUp: false)
             isTransferred = false
             isRevoked = false
             isRevokeAcknowledged = false
+            isSignedOut = false
         }
 
         onCustodyChange?()
+        // The complication renders from the files this switch just rewrote,
+        // and a custody change delivered by a background task never passes
+        // through the app-launch reload - so a revoked or signed-out card kept
+        // smiling from the watch face until the app was next opened.
+        WidgetCenter.shared.reloadAllTimelines()
+        return true
     }
 
-    private func persistState(transferred: Bool, revoked: Bool, acknowledged: Bool) {
+    private func persistState(
+        transferred: Bool,
+        revoked: Bool,
+        acknowledged: Bool,
+        signedOut: Bool,
+        cardElsewhere: Bool,
+        notSetUp: Bool
+    ) {
         let flags = [
             transferred ? "transferred" : "",
             revoked ? "revoked" : "",
             acknowledged ? "acknowledged" : "",
+            signedOut ? "signedout" : "",
+            cardElsewhere ? "elsewhere" : "",
+            notSetUp ? "notsetup" : "",
         ]
         try? flags.joined(separator: "|").write(to: stateURL, atomically: true, encoding: .utf8)
     }
@@ -379,7 +463,14 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     /// shown once rather than at every launch for as long as the state lasts.
     func acknowledgeRevoke() {
         isRevokeAcknowledged = true
-        persistState(transferred: isTransferred, revoked: isRevoked, acknowledged: true)
+        persistState(
+            transferred: isTransferred,
+            revoked: isRevoked,
+            acknowledged: true,
+            signedOut: isSignedOut,
+            cardElsewhere: isRevokedForCardElsewhere,
+            notSetUp: isRevokedForNotSetUp
+        )
     }
 
     private func loadPersistedState() {
@@ -392,6 +483,23 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         isTransferred = state.contains("transferred")
         isRevoked = state.contains("revoked")
         isRevokeAcknowledged = state.contains("acknowledged")
+        isSignedOut = state.contains("signedout")
+        isRevokedForCardElsewhere = state.contains("elsewhere")
+        isRevokedForNotSetUp = state.contains("notsetup")
+    }
+
+    /// The phone's language choice, adopted as this watch's own.
+    ///
+    /// Applied and persisted the moment it changes, and the UI is rebuilt via
+    /// the same revision key the phone uses - a language is not custody, so
+    /// last-in wins and nothing is stamped.
+    private func adoptLanguage(from payload: [String: Any]) {
+        guard let code = payload[WatchLanguage.key] as? String, !code.isEmpty,
+              Localization.preference != code else { return }
+        Localization.preference = code
+        Localization.apply()
+        let defaults = UserDefaults.standard
+        defaults.set(defaults.integer(forKey: "languageRevision") + 1, forKey: "languageRevision")
     }
 
     private func clearCredentials() {

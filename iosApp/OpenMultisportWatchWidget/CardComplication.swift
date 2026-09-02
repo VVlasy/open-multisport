@@ -50,7 +50,7 @@ struct CardComplicationView: View {
                 mark(side: 24)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("OpenMultisport").font(.headline)
-                    Text("Open your card").font(.caption2)
+                    Text("Open your card", bundle: .main).font(.caption2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -8,11 +8,18 @@ struct OpenMultisportWatchApp: App {
     @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var appDelegate
     @StateObject private var model = WatchCardModel()
     @Environment(\.scenePhase) private var scenePhase
+    /// Bumped by the receiver when the phone's language arrives; the tree is
+    /// rebuilt so already-resolved strings pick the new one up.
+    @AppStorage("languageRevision") private var languageRevision = 0
+
+    init() { Localization.apply() }
 
     var body: some Scene {
         WindowGroup {
             WatchCardScreen()
                 .environmentObject(model)
+                .environment(\.locale, Localization.locale)
+                .id(languageRevision)
                 .task { model.start() }
                 // `.task` runs once, when the view first appears. Coming back
                 // from a wrist-down sleep does not re-run it, so without this
@@ -36,6 +43,13 @@ final class WatchCardModel: ObservableObject {
     @Published private(set) var code: RenderedCode?
     @Published private(set) var isPhoneReachable = false
     @Published private(set) var isRevoked = false
+    /// True once the phone has signed out. Distinct from revoked: there is no
+    /// account, so there is nothing to keep and nothing to explain.
+    @Published private(set) var isSignedOut = false
+    /// True when the revoke said the card had been activated on another device.
+    @Published private(set) var isRevokedForCardElsewhere = false
+    /// True when the revoke said the card is not set up on any device yet.
+    @Published private(set) var isRevokedForNotSetUp = false
 
     /// The revoke notice is a one-time message, not a permanent state of the
     /// screen: once the wearer has read it there is nothing to do on the watch,
@@ -64,9 +78,13 @@ final class WatchCardModel: ObservableObject {
     /// or it is a conversation, and a "verified" line every time would train
     /// people to stop reading it.
     var photoWarning: String? {
+        // Nothing when the banner over the code is already saying it, which it
+        // is whenever the photo is the reason the code is withheld. Twice on
+        // one small screen reads as two problems.
+        if isPhotoUnvalidated, !isRevoked, !isCardElsewhere { return nil }
         switch snapshot?.photoVerificationStatus?.name {
-        case "REJECTED": return "Photo rejected — fix it on your iPhone"
-        case "UNVERIFIED", "REVERIFICATION": return "Photo awaiting verification"
+        case "REJECTED": return L("Photo rejected — fix it on your iPhone")
+        case "UNVERIFIED", "REVERIFICATION": return L("Photo awaiting verification")
         default: return nil
         }
     }
@@ -102,12 +120,42 @@ final class WatchCardModel: ObservableObject {
         // notice means "I have read this", not "give it back" - and the code
         // is the one thing revocation exists to withdraw.
         if isRevoked { return false }
+        // Belt to the sign-out's braces. The model clears the snapshot when a
+        // sign-out lands, but a snapshot can arrive in the same breath as the
+        // custody that should have cleared it - and for that window this is
+        // what keeps a signed-out wrist from flashing a code.
+        if isSignedOut { return false }
         // Checked before the transfer shortcut: a card registered to some other
         // device is refused at the reader no matter who holds it, and holding
         // it is exactly the case where nobody else is around to say so.
         if isCardElsewhere { return false }
+        // Stricter than the phone, deliberately. A rejected photo is withheld
+        // in both places, but a photo still *awaiting* validation is only
+        // withheld here: on a phone the holder can show the reader a face, a
+        // document, the official app - a wrist at a turnstile has none of that,
+        // and a code the desk then queries is worse than no code at all.
+        if isPhotoUnvalidated { return false }
         if isTransferred { return true }
         return phonePresence != .away
+    }
+
+    /// True while the server has said something unfinished about the photo.
+    ///
+    /// Only the three states it actually reports count. A provider that says
+    /// nothing about photos, or says UNKNOWN, is not evidence of a problem, and
+    /// blanking the code on an absent answer would take the card away from
+    /// every backend that has no such concept.
+    var isPhotoUnvalidated: Bool {
+        switch snapshot?.photoVerificationStatus?.name {
+        case "REJECTED", "UNVERIFIED", "REVERIFICATION": return true
+        default: return false
+        }
+    }
+
+    /// Rejected specifically - the half of [isPhotoUnvalidated] that needs
+    /// doing something about rather than waiting out.
+    var isPhotoRejected: Bool {
+        snapshot?.photoVerificationStatus?.name == "REJECTED"
     }
 
     /// True when this watch's own refresh found the card registered to a
@@ -126,26 +174,60 @@ final class WatchCardModel: ObservableObject {
     /// refresh is fire-and-forget anyway, so there is no completion to wait for
     /// and nothing honest to report beyond "asked".
     @Published private(set) var isRefreshing = false
+
+    /// Once per run, and on the model so the language-switch rebuild (the
+    /// tree is keyed on the language revision) cannot re-present the sheet.
+    var hasAnnouncedUnavailable = false
     private var refreshStartedAt: Date?
     static let minimumSpin: TimeInterval = 0.8
 
     var unavailableTitle: String {
-        if isRevoked { return "Card removed" }
-        return isCardElsewhere ? "Card is on another device" : "Card is available on iPhone"
+        // The state the guard exists for gets its own words: without this, the
+        // signed-out window bannered "Card is available on iPhone" and advised
+        // transferring a card that no account holds.
+        if isSignedOut { return L("Signed out") }
+        // The same words the phone uses for the same fact. "Card removed" reads
+        // as something this watch did wrong; the card was activated elsewhere,
+        // and the phone is just as dark as the wrist is.
+        if isRevoked {
+            if isRevokedForCardElsewhere { return L("Card is on another device") }
+            if isRevokedForNotSetUp { return L("Card not set up yet") }
+            return L("Card removed")
+        }
+        if isCardElsewhere { return L("Card is on another device") }
+        if isPhotoRejected { return L("Photo rejected") }
+        if isPhotoUnvalidated { return L("Pending photo validation") }
+        return L("Card is available on iPhone")
     }
 
     var unavailableDetail: String {
-        if isRevoked {
-            return "This card is no longer active on this watch. Send it from your iPhone to use it here again."
+        if isSignedOut {
+            return L("Signed out. Sign in on your iPhone to use your card here.")
         }
-        return isCardElsewhere
-            ? "The card was activated on a different device, so a code from this watch would be refused. Set it up again from your iPhone."
-            : "Only available when your iPhone is nearby. Transfer the card to this watch to use it on its own."
+        if isRevoked {
+            if isRevokedForCardElsewhere {
+                return L("The card was activated on a different device, so this watch and your iPhone are both the old one. Set it up again on your iPhone.")
+            }
+            if isRevokedForNotSetUp {
+                return L("The card is not set up on any device yet. Finish setting it up on your iPhone and it comes back here.")
+            }
+            return L("This card is no longer active on this watch. Send it from your iPhone to use it here again.")
+        }
+        if isCardElsewhere {
+            return L("The card was activated on a different device, so a code from this watch would be refused. Set it up again from your iPhone.")
+        }
+        if isPhotoRejected {
+            return L("The photo on your card was turned down. Change it on your iPhone, and the code comes back here as soon as the new one is in.")
+        }
+        if isPhotoUnvalidated {
+            return L("Your photo has not been checked yet. Use the card on your iPhone until it has been.")
+        }
+        return L("Only available when your iPhone is nearby. Transfer the card to this watch to use it on its own.")
     }
 
-    /// Red for the states needing action; yellow for a phone that is merely
-    /// elsewhere and will come back on its own.
-    var unavailableIsSerious: Bool { isRevoked || isCardElsewhere }
+    /// Red for the states needing action; yellow for the ones that resolve on
+    /// their own - a phone that is merely elsewhere, a photo merely waiting.
+    var unavailableIsSerious: Bool { isRevoked || isCardElsewhere || isPhotoRejected || isSignedOut }
 
     /// Whether the phone is around, with a deliberate hesitation in the middle.
     ///
@@ -199,6 +281,12 @@ final class WatchCardModel: ObservableObject {
         isTransferred = receiver.isTransferred
         isRevoked = receiver.isRevoked
         isRevokeAcknowledged = receiver.isRevokeAcknowledged
+        // The whole custody hand, not most of it: launching without the
+        // sign-out flag let a snapshot cached during a signed-out spell put a
+        // scannable code on a signed-out wrist until the first syncCustody.
+        isSignedOut = receiver.isSignedOut
+        isRevokedForCardElsewhere = receiver.isRevokedForCardElsewhere
+        isRevokedForNotSetUp = receiver.isRevokedForNotSetUp
 
         if let cached = receiver.cachedSnapshot() {
             apply(cached, source: .cache)
@@ -274,6 +362,21 @@ final class WatchCardModel: ObservableObject {
         isTransferred = receiver.isTransferred
         isRevoked = receiver.isRevoked
         isRevokeAcknowledged = receiver.isRevokeAcknowledged
+        isSignedOut = receiver.isSignedOut
+        isRevokedForCardElsewhere = receiver.isRevokedForCardElsewhere
+        isRevokedForNotSetUp = receiver.isRevokedForNotSetUp
+
+        if isSignedOut {
+            // Nothing survives a sign-out. The receiver has already deleted the
+            // files; this drops what is still in memory, or the screen would go
+            // on drawing the last account's face and its photo status from a
+            // snapshot that no longer exists on disk.
+            snapshot = nil
+            code = nil
+            avatar = nil
+            cardArt = nil
+            isCardElsewhere = false
+        }
 
         if becameRevoked {
             // The card is kept, not dropped. `canShowCode` already refuses to
