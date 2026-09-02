@@ -50,6 +50,17 @@ object DemoBackend {
     private var smsOutstanding = false
 
     /**
+     * When the pending photo was submitted, so the demo can approve it on its
+     * own after a minute - the way a reviewer at a desk eventually would.
+     * `null` when nothing is waiting.
+     */
+    var photoSubmittedAtMillis: Long? = null
+        private set
+
+    /** Milliseconds a submitted photo waits in review before it self-approves. */
+    const val PHOTO_REVIEW_MILLIS: Long = 60_000
+
+    /**
      * Makes the next photo change come back refused.
      *
      * Worth having because a refused photo is not a cosmetic failure: the
@@ -96,6 +107,7 @@ object DemoBackend {
     /** Mimics the reviewer approving the submitted photo. */
     fun approvePhoto() {
         photoStatus = PhotoVerificationStatus.VERIFIED
+        photoSubmittedAtMillis = null
     }
 
     /** Mimics a photo sitting in review. */
@@ -116,6 +128,7 @@ object DemoBackend {
         photoStatus = PhotoVerificationStatus.VERIFIED
         smsOutstanding = false
         refusePhotoChange = false
+        photoSubmittedAtMillis = null
     }
 
     /** One line for the developer screen, so the state is never a guess. */
@@ -154,10 +167,28 @@ object DemoBackend {
      * A photo change puts the card back in review, the way the real one does.
      * Use [approvePhoto] to play the reviewer.
      */
-    fun submitPhotoChange(): PhotoChangeResult {
+    fun submitPhotoChange(submittedAtMillis: Long): PhotoChangeResult {
         if (refusePhotoChange) return PhotoChangeResult.LIMIT_EXCEEDED
         photoStatus = PhotoVerificationStatus.UNVERIFIED
+        photoSubmittedAtMillis = submittedAtMillis
         return PhotoChangeResult.OK
+    }
+
+    /**
+     * The photo status as of [nowMillis], self-approving a pending one that has
+     * waited out [PHOTO_REVIEW_MILLIS]. So a photo submitted in the demo (or by
+     * a reviewer) comes back approved a minute later without anyone pressing a
+     * developer button.
+     */
+    fun photoStatusAt(nowMillis: Long): PhotoVerificationStatus {
+        val submitted = photoSubmittedAtMillis
+        if (photoStatus == PhotoVerificationStatus.UNVERIFIED && submitted != null &&
+            nowMillis - submitted >= PHOTO_REVIEW_MILLIS
+        ) {
+            photoStatus = PhotoVerificationStatus.VERIFIED
+            photoSubmittedAtMillis = null
+        }
+        return photoStatus
     }
 
     fun isRegistered(installationId: String): Boolean = installationId in registeredInstallations

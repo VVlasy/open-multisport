@@ -78,11 +78,10 @@ class DemoProvider(
     override suspend fun loadCard(session: Session) = Card(
         id = "demo-card",
         holderName = "Kristýna Nováková",
-        displayNumber = "•••• •••• •••• 3140",
+        displayNumber = "83494289",
         status = CardStatus.ACTIVE,
-        planName = "Demo Plus",
-        validUntilMillis = clock.nowMillis() + 90L * 24 * 3_600_000,
-        activatedAtMillis = clock.nowMillis() - 365L * 24 * 3_600_000,
+        planName = "Silver",
+                activatedAtMillis = clock.nowMillis() - 365L * 24 * 3_600_000,
         loyaltyEnabled = true,
         productCode = "DEMO_PLUS",
         isVirtualOnly = false,
@@ -105,12 +104,9 @@ class DemoProvider(
         )
     }
 
-    override suspend fun loadUsage(session: Session) = UsageSummary(
-        periodStartMillis = clock.nowMillis() - 20L * 24 * 3_600_000,
-        periodEndMillis = clock.nowMillis() + 10L * 24 * 3_600_000,
-        visitsUsed = 7,
-        visitsAllowed = 12,
-    )
+    // No usage in the demo: the card face stays about the card itself, not a
+    // visit counter that would only ever show made-up numbers.
+    override suspend fun loadUsage(session: Session): UsageSummary? = null
 
     override suspend fun loadVisits(session: Session, page: Int, pageSize: Int): List<Visit> {
         if (page > 0) return emptyList()
@@ -131,7 +127,7 @@ class DemoProvider(
         // No virtual card, no face to verify - matches the real provider, which
         // has no installation id to ask about.
         if (DemoBackend.virtualAccessInstallationId == null) return null
-        return DemoBackend.photoStatus
+        return DemoBackend.photoStatusAt(clock.nowMillis())
     }
 
     // ── M5: Notifications ───────────────────────────────────────────
@@ -166,7 +162,7 @@ class DemoProvider(
     override suspend fun checkPhotoChangeLimit(session: Session) = PhotoChangeLimitStatus.OK
 
     override suspend fun submitPhotoChange(session: Session, installationId: String?) =
-        DemoBackend.submitPhotoChange()
+        DemoBackend.submitPhotoChange(clock.nowMillis())
 
     // ── M7: Device registration (read-only) ─────────────────────────
 

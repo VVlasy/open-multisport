@@ -59,6 +59,10 @@ struct CardSetupScreen: View {
     /// the warnings, which would be false, and the code, which is fixed.
     private var isDemo: Bool { CoreEnvironment.provider == .demo }
 
+    /// Demo underneath, but presented as production - App Review's path. The
+    /// code hints and demo callouts are hidden while this is on.
+    private var showsDemoHints: Bool { isDemo && !CoreEnvironment.isReviewMode }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -237,7 +241,7 @@ struct CardSetupScreen: View {
                     RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator))
                 }
 
-            Text(isDemo ? "The demo code is \(String(DemoBackend.shared.SMS_CODE))." : "Sent to \(phoneNumber).")
+            Text(showsDemoHints ? "The demo code is \(String(DemoBackend.shared.SMS_CODE))." : "Sent to \(phoneNumber).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             inlineMessage
@@ -384,7 +388,7 @@ struct CardSetupScreen: View {
     /// nobody is told they still have a way back that they may not have.
     @ViewBuilder
     private var warning: some View {
-        if isDemo {
+        if showsDemoHints {
             if stage == .intro {
                 SetupCallout(
                     symbol: "info.circle.fill",

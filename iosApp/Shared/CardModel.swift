@@ -235,6 +235,24 @@ final class CardModel: ObservableObject {
 
     func signIn(identifier: String, secret: String) async -> String? {
         status = .loading
+
+        // The App Review door. These exact credentials switch the app onto its
+        // own Demo backend before authenticating, so a reviewer needs no real
+        // account and no SMS - and the demo, unlike developer mode, is dressed
+        // to look like production while they are in it.
+        if CoreEnvironment.isReviewLogin(email: identifier, password: secret) {
+            CoreEnvironment.provider = .demo
+            CoreEnvironment.isReviewMode = true
+            replaceClient(CoreEnvironment.rebuildClient())
+            DemoBackend.shared.reset()
+        } else if CoreEnvironment.isReviewMode {
+            // A normal sign-in after a review session takes the app back to the
+            // real backend, so a shared simulator is not stuck in demo.
+            CoreEnvironment.isReviewMode = false
+            CoreEnvironment.provider = .multisport
+            replaceClient(CoreEnvironment.rebuildClient())
+        }
+
         let result = try? await client.authenticate(
             identifier: identifier,
             secret: secret,
@@ -288,6 +306,10 @@ final class CardModel: ObservableObject {
 
     func signOut() async {
         willSignOut?()
+        if CoreEnvironment.isReviewMode {
+            CoreEnvironment.isReviewMode = false
+            CoreEnvironment.provider = .multisport
+        }
         // A load still in flight belongs to the session being torn down;
         // bumping the generation makes its result land in the bin instead of
         // republishing a card the account no longer has.

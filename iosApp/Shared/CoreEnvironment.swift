@@ -49,6 +49,30 @@ enum CoreEnvironment {
 
     static var hasSelectedRegion: Bool { region != nil }
 
+    // MARK: - App Review access
+
+    /// The credentials App Review signs in with. Entering exactly these on the
+    /// sign-in screen quietly switches the app to its own Demo backend, so a
+    /// reviewer can walk the entire flow - SMS, photo, the card on the watch -
+    /// without a real membership account or a real SMS. Put these in App Store
+    /// Connect under App Review Information.
+    static let reviewEmail = "appreview@openmultisport.app"
+    static let reviewPassword = "Turnstile-9241"
+
+    static func isReviewLogin(email: String, password: String) -> Bool {
+        email.caseInsensitiveCompare(reviewEmail) == .orderedSame && password == reviewPassword
+    }
+
+    /// True while the app is standing in the Demo backend for App Review.
+    ///
+    /// It is Demo underneath, but must not *look* like the developer demo: no
+    /// "the code is 123456" hints, no demo callouts. This flag is what the
+    /// setup screen reads to keep the reviewer's flow looking like production.
+    static var isReviewMode: Bool {
+        get { UserDefaults.standard.bool(forKey: "reviewMode") }
+        set { UserDefaults.standard.set(newValue, forKey: "reviewMode") }
+    }
+
     /// The regions the app supports, from the shared core (single source).
     static var regions: [MultisportRegion] { MultisportEndpoints.companion.REGIONS }
 

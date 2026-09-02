@@ -16,6 +16,35 @@ import WidgetKit
 /// away and always current.
 struct CardEntry: TimelineEntry {
     let date: Date
+    var summary: SharedCardFace.Summary?
+    var art: UIImage?
+}
+
+/// Reads the shared card face and downsizes its art once, so the archiver only
+/// ever sees a thumbnail. WidgetKit archives the bitmap, not the view - a
+/// full-size card image would blow the per-family budget and blank the whole
+/// complication, the same trap the app mark had.
+private func loadEntry() -> CardEntry {
+    guard let (summary, art) = SharedCardFace.read(), summary.hasCard else {
+        return CardEntry(date: .now)
+    }
+    return CardEntry(date: .now, summary: summary, art: art.map { thumbnail($0, maxSide: 48) })
+}
+
+private func thumbnail(_ image: UIImage, maxSide: CGFloat) -> UIImage {
+    guard let cg = image.cgImage else { return image }
+    let scale: CGFloat = 2
+    let w = image.size.width, h = image.size.height
+    let ratio = min(maxSide / max(w, h), 1)
+    let pxW = Int(w * ratio * scale), pxH = Int(h * ratio * scale)
+    guard pxW > 0, pxH > 0, let ctx = CGContext(
+        data: nil, width: pxW, height: pxH, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { return image }
+    ctx.interpolationQuality = .high
+    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: pxW, height: pxH))
+    guard let out = ctx.makeImage() else { return image }
+    return UIImage(cgImage: out, scale: scale, orientation: .up)
 }
 
 struct CardProvider: TimelineProvider {
@@ -24,19 +53,21 @@ struct CardProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (CardEntry) -> Void) {
-        completion(CardEntry(date: .now))
+        completion(loadEntry())
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<CardEntry>) -> Void) {
-        // Nothing here changes with time, so never ask to be woken again. That
-        // leaves the app's whole background budget for the check-in that keeps
-        // the 48-hour window honest.
-        completion(Timeline(entries: [CardEntry(date: .now)], policy: .never))
+        // Content changes only when the card does, and the watch app reloads the
+        // timeline itself then - so never ask to be woken on a clock, leaving
+        // the whole background budget for the check-in that keeps the 48-hour
+        // window honest.
+        completion(Timeline(entries: [loadEntry()], policy: .never))
     }
 }
 
 struct CardComplicationView: View {
     @Environment(\.widgetFamily) private var family
+    let entry: CardEntry
 
     var body: some View {
         switch family {
@@ -46,14 +77,35 @@ struct CardComplicationView: View {
             Text("OpenMultisport")
 
         case .accessoryRectangular:
-            HStack(spacing: 8) {
-                mark(side: 24)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("OpenMultisport").font(.headline)
-                    Text("Open your card", bundle: .main).font(.caption2)
+            if let card = entry.summary {
+                HStack(spacing: 7) {
+                    cardArt(side: 40)
+                    VStack(alignment: .leading, spacing: 1) {
+                        if !card.plan.isEmpty {
+                            Text(card.plan).font(.headline).lineLimit(1)
+                        }
+                        Text(SharedCardFace.shortNumber(card.number))
+                            .font(.caption2).monospacedDigit()
+                            .foregroundStyle(.secondary).lineLimit(1)
+                        if card.active {
+                            Label("Active", systemImage: "checkmark.seal.fill")
+                                .font(.caption2).labelStyle(.titleAndIcon)
+                                .foregroundStyle(.green).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 8) {
+                    mark(side: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("OpenMultisport").font(.headline)
+                        Text("Open your card", bundle: .main).font(.caption2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
         case .accessoryCorner:
             mark(side: 22)
@@ -64,6 +116,23 @@ struct CardComplicationView: View {
                 AccessoryWidgetBackground()
                 mark(side: 40)
             }
+        }
+    }
+
+    /// The card's artwork on the face, or a neutral card when none has arrived.
+    @ViewBuilder
+    private func cardArt(side: CGFloat) -> some View {
+        if let art = entry.art {
+            Image(uiImage: art)
+                .resizable()
+                .scaledToFill()
+                .frame(width: side * 1.5, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+        } else {
+            RoundedRectangle(cornerRadius: 5)
+                .fill(.tertiary)
+                .frame(width: side * 1.5, height: side)
+                .overlay(Image(systemName: "creditcard").font(.caption2).foregroundStyle(.secondary))
         }
     }
 
@@ -123,8 +192,8 @@ struct CardComplicationView: View {
 
 struct CardComplication: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "app.openmultisport.card", provider: CardProvider()) { _ in
-            CardComplicationView()
+        StaticConfiguration(kind: "app.openmultisport.card", provider: CardProvider()) { entry in
+            CardComplicationView(entry: entry)
                 // Required on watchOS 10+; accessory widgets are tinted by the
                 // face, so the container itself stays out of the way.
                 .containerBackground(.clear, for: .widget)

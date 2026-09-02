@@ -1,5 +1,6 @@
 import Shared
 import SwiftUI
+import WidgetKit
 import UIKit
 
 @main
@@ -314,6 +315,7 @@ final class WatchCardModel: ObservableObject {
         }
         receiver.onCardArt = { [weak self] data in
             self?.cardArt = WatchAvatar.decode(data)
+            self?.publishCardFace()
         }
         receiver.onCustodyChange = { [weak self] in
             self?.syncCustody()
@@ -376,6 +378,8 @@ final class WatchCardModel: ObservableObject {
             avatar = nil
             cardArt = nil
             isCardElsewhere = false
+            SharedCardFace.clear()
+            WidgetCenter.shared.reloadAllTimelines()
         }
 
         if becameRevoked {
@@ -582,7 +586,30 @@ final class WatchCardModel: ObservableObject {
         self.snapshot = snapshot
         reconcileDeviceBinding(snapshot, source: source)
         recompute()
+        publishCardFace()
         startTicking() // the interval depends on which credential arrived
+    }
+
+    /// Hands the complication its glanceable summary - the card art, the masked
+    /// number, the plan and whether it is active - or clears it when there is no
+    /// account. Reloads the timeline so the face updates without waiting for the
+    /// system's own budget.
+    private func publishCardFace() {
+        guard !isSignedOut, let snapshot else {
+            SharedCardFace.clear()
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+        SharedCardFace.write(
+            SharedCardFace.Summary(
+                hasCard: true,
+                number: snapshot.card.displayNumber ?? "",
+                plan: snapshot.card.planName ?? "",
+                active: snapshot.card.status.name == "ACTIVE"
+            ),
+            art: cardArt
+        )
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// The device a MultiSport credential is bound to, if it has one.

@@ -502,24 +502,20 @@ struct CardSummary: View {
             // The artwork is decoration; the facts beside it are what matters,
             // so it shrinks to a thumbnail and the details get the width.
             HStack(alignment: .center, spacing: 12) {
-                if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
-                    CachedRemoteImage(url: url) {
-                        // Reads as "a card we have not drawn yet" rather than
-                        // as a broken rectangle.
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8).fill(.quaternary)
-                            Image(systemName: "creditcard")
-                                .font(.title2)
-                                .foregroundStyle(.tertiary)
-                        }
+                Group {
+                    if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
+                        CachedRemoteImage(url: url) { cardArtPlaceholder }
+                    } else {
+                        // No artwork from the provider (the demo has none): a
+                        // neutral card stands in where the real one would be,
+                        // so the layout does not collapse to just text.
+                        cardArtPlaceholder
                     }
-                    // Tall enough to stand shoulder to shoulder with the four
-                    // text rows beside it, not a thumbnail. Width follows from
-                    // the card's own aspect ratio, capped so the text keeps room.
-                    .frame(height: 92)
-                    .frame(maxWidth: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
+                // Tall enough to stand shoulder to shoulder with the text rows
+                // beside it, not a thumbnail; width capped so the text keeps room.
+                .frame(width: 138, height: 92)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 // Two full-width rows instead of a stack of narrow ones: each
                 // pairs a left-aligned fact with a right-aligned one, so the
@@ -640,6 +636,18 @@ struct CardSummary: View {
                         .offset(x: -2, y: -2)
                 }
             }
+    }
+
+    /// A neutral card, for when the provider sends no artwork.
+    private var cardArtPlaceholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(LinearGradient(colors: [Color(.systemGray3), Color(.systemGray5)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            Image(systemName: "creditcard.fill")
+                .font(.title2)
+                .foregroundStyle(.white.opacity(0.7))
+        }
     }
 
     /// Matched on the Kotlin enum's `name` for the same reason `CodeRenderer`
