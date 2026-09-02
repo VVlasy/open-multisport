@@ -121,8 +121,17 @@ Four differences, all now fixed:
 4. **`Content-Type`** lacked `; charset=utf-8`. Almost certainly irrelevant,
    listed for completeness.
 
-Not verified against the live endpoint yet: each attempt spends an SMS code and
-the endpoint is rate-limited, so the next real run is the test. If it still
-500s, difference 1 is the one to instrument first — capture again and diff the
-confirm body field by field, it should now be a superset of the app's.
+Verified live, four captures later. The setup flow now sends exactly what the
+official app sends: every shared request is byte-identical apart from the
+installation id and the verification code, which are meant to differ, and
+every response is 200. Two further wire bugs surfaced on the way and are in
+the log — `explicitNulls` dropping a null the server requires, and a half-set
+consent pair the app never produces — both caught by
+`tools/sniff/compare.py` against the same capture of the official app. The
+lesson generalises: the Kotlin can read correctly while the bytes are wrong,
+so `ConsentBodyTest` and `NotificationConsentShapeTest` now assert the bytes.
+
+The two calls only this app makes are deliberate: `GetUserPhotoVerificationStatus`
+(the app caches the answer locally for 24 hours; asking is how the venue
+question got settled) and `/UtcNow` (clock alignment for the rotating code).
 
