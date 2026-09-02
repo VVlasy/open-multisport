@@ -2,8 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "claude/**"]
-  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -35,7 +34,7 @@ jobs:
 
       - name: Shell scripts parse
         run: |
-          for script in tools/sniff/*.sh scripts/*.sh; do
+          for script in tools/sniff/*.sh scripts/*.sh iosApp/ci_scripts/*.sh; do
             bash -n "$script"
           done
 
