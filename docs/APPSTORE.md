@@ -67,7 +67,16 @@ Setting it up (all of this is UI, none of it scriptable):
    - **Actions**: Archive - iOS, with TestFlight (internal) as the
      post-action once the app record exists.
    - Signing is managed by Xcode Cloud itself (cloud signing); nothing to
-     upload.
+     upload. Cloud signing requires the targets to stay on **Automatic**
+     signing - a manual Release config once broke every export flavour, which
+     is also why TestFlight uploads live here and not in a GitHub runner: one
+     upload path, one build-number authority. Xcode Cloud auto-increments the
+     build number when distributing to TestFlight.
+   - The watch app and widget declare the App Group
+     `group.app.openmultisport`. The APP_GROUPS capability is enabled on both
+     App IDs; if a Cloud build still fails on the group, register
+     `group.app.openmultisport` once under Identifiers → App Groups and tick
+     it for both App IDs.
 5. Every build environment is ephemeral; Xcode Cloud keeps only DerivedData
    between builds, and none of the slow Kotlin work lives there. The
    `ci_scripts` therefore stash `~/.konan` and the Gradle wrapper inside

@@ -5,6 +5,8 @@ import app.openmultisport.core.model.PhotoChangeResult
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.SmsCodeResult
 import app.openmultisport.core.model.SmsConfirmResult
+import app.openmultisport.core.store.SecureStore
+import app.openmultisport.core.store.StoreKeys
 
 /**
  * The demo provider's stand-in for the MultiSport backend.
@@ -37,6 +39,54 @@ object DemoBackend {
      * Where the virtual card lives. Null means it was never set up anywhere,
      * which is the state a brand-new MultiSport card is in.
      */
+    /**
+     * Durable storage, so the demo behaves like the server it stands in for:
+     * a real registration survives the app being killed, and so does this one.
+     * Without it, every relaunch was a fresh account - the card vanished and
+     * the photo status reset, on the phone only, while the watch (which keeps
+     * its own files) still remembered. Attached by whoever builds the client;
+     * tests that never attach get the old in-memory behaviour.
+     */
+    private var backing: SecureStore? = null
+
+    fun attach(store: SecureStore) {
+        backing = store
+        val saved = store.read(StoreKeys.DEMO_BACKEND) ?: return
+        val parts = saved.split("|")
+        if (parts.size < 4) return
+        virtualAccessInstallationId = parts[0].ifEmpty { null }
+        registeredInstallations.clear()
+        registeredInstallations += parts[1].split(",").filter { it.isNotEmpty() }
+        photoStatus = PhotoVerificationStatus.entries.firstOrNull { it.name == parts[2] }
+            ?: PhotoVerificationStatus.VERIFIED
+        photoSubmittedAtMillis = parts[3].toLongOrNull()
+    }
+
+    private fun persist() {
+        backing?.write(
+            StoreKeys.DEMO_BACKEND,
+            listOf(
+                virtualAccessInstallationId ?: "",
+                registeredInstallations.joinToString(","),
+                photoStatus.name,
+                photoSubmittedAtMillis?.toString() ?: "",
+            ).joinToString("|"),
+        )
+    }
+
+    /** Test-only: drops the memory but not the store, like a process death. */
+    fun simulateRelaunchForTest() {
+        virtualAccessInstallationId = null
+        registeredInstallations.clear()
+        photoStatus = PhotoVerificationStatus.VERIFIED
+        photoSubmittedAtMillis = null
+    }
+
+    /** Test-only: back to the unattached, purely in-memory behaviour. */
+    fun detachForTest() {
+        backing = null
+    }
+
     var virtualAccessInstallationId: String? = null
         private set
 
@@ -76,28 +126,33 @@ object DemoBackend {
         virtualAccessInstallationId = OTHER_DEVICE_ID
         registeredInstallations.clear()
         registeredInstallations += OTHER_DEVICE_ID
+        persist()
     }
 
     /** Mimics a card that has never been virtualised - the skip / new-card state. */
     fun clearVirtualAccess() {
         virtualAccessInstallationId = null
         registeredInstallations.clear()
+        persist()
     }
 
     /** Mimics the reviewer approving the submitted photo. */
     fun approvePhoto() {
         photoStatus = PhotoVerificationStatus.VERIFIED
         photoSubmittedAtMillis = null
+        persist()
     }
 
     /** Mimics a photo sitting in review. */
     fun holdPhotoForReview() {
         photoStatus = PhotoVerificationStatus.UNVERIFIED
+        persist()
     }
 
     /** Mimics the reviewer turning the photo down. */
     fun rejectPhoto() {
         photoStatus = PhotoVerificationStatus.REJECTED
+        persist()
     }
 
     /** Back to a fresh, unseeded account. */
@@ -108,6 +163,7 @@ object DemoBackend {
         smsOutstanding = false
         refusePhotoChange = false
         photoSubmittedAtMillis = null
+        backing?.delete(StoreKeys.DEMO_BACKEND)
     }
 
     /** One line for the developer screen, so the state is never a guess. */
@@ -131,6 +187,7 @@ object DemoBackend {
         if (code != SMS_CODE) return SmsConfirmResult.INVALID_CODE
         smsOutstanding = false
         registeredInstallations += installationId
+        persist()
         return SmsConfirmResult.OK
     }
 
@@ -138,6 +195,7 @@ object DemoBackend {
     fun assignVirtualAccess(installationId: String): AssignAccessResult {
         if (installationId !in registeredInstallations) return AssignAccessResult.INSTALLATION_NOT_ACTIVE
         virtualAccessInstallationId = installationId
+        persist()
         return AssignAccessResult.OK
     }
 
@@ -149,6 +207,7 @@ object DemoBackend {
         if (refusePhotoChange) return PhotoChangeResult.LIMIT_EXCEEDED
         photoStatus = PhotoVerificationStatus.UNVERIFIED
         photoSubmittedAtMillis = submittedAtMillis
+        persist()
         return PhotoChangeResult.OK
     }
 
@@ -165,6 +224,7 @@ object DemoBackend {
         ) {
             photoStatus = PhotoVerificationStatus.VERIFIED
             photoSubmittedAtMillis = null
+            persist()
         }
         return photoStatus
     }

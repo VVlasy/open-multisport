@@ -30,6 +30,14 @@ class InMemorySecureStore(initial: Map<String, String> = emptyMap()) : SecureSto
 
 object StoreKeys {
     const val SESSION = "session.v1"
+
+    /**
+     * The demo backend's whole "server side", so a demo registration survives
+     * the app being killed the way a real one does. Deliberately NOT wiped on
+     * sign-out - the server does not forget you when you sign out - only by
+     * the demo's own reset controls and the factory reset.
+     */
+    const val DEMO_BACKEND = "demo_backend.v1"
     const val SNAPSHOT = "snapshot.v1"
 
     /**

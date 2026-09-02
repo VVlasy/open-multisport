@@ -287,6 +287,27 @@ class DemoBackendTest {
         assertNull(DemoBackend.virtualAccessInstallationId)
     }
 
+    @Test
+    fun theDemoServerSurvivesARelaunchLikeARealOne() = runTest {
+        val store = app.openmultisport.core.store.InMemorySecureStore()
+        DemoBackend.attach(store)
+        try {
+            DemoBackend.requestSms("+420777123456")
+            DemoBackend.confirmSms(DemoBackend.SMS_CODE, thisDevice)
+            DemoBackend.assignVirtualAccess(thisDevice)
+            DemoBackend.holdPhotoForReview()
+
+            // The app is killed: memory gone, Keychain not.
+            DemoBackend.simulateRelaunchForTest()
+            DemoBackend.attach(store)
+
+            assertEquals(thisDevice, DemoBackend.virtualAccessInstallationId)
+            assertEquals(PhotoVerificationStatus.UNVERIFIED, DemoBackend.photoStatus)
+        } finally {
+            DemoBackend.detachForTest()
+        }
+    }
+
     private companion object {
         val DEVICE = app.openmultisport.core.model.DeviceInfo()
     }

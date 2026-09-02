@@ -134,9 +134,14 @@ enum CoreEnvironment {
         // own registered install, so generate mode behaves there exactly as it
         // does against MultiSport - which is the point of having a demo.
         let localId: String? = loginDeviceMode == "generate" ? deviceId : nil
+        let store = KeychainSecureStore()
+        // The demo's "server side" lives in the same Keychain, attached here so
+        // a demo registration survives a relaunch the way a real one does. The
+        // watch kept its own files and remembered; the phone forgot everything.
+        DemoBackend.shared.attach(store: store)
         return OpenMultisportClient(
             provider: sportsProvider,
-            secureStore: KeychainSecureStore(),
+            secureStore: store,
             clock: SystemClock.shared,
             localInstallationId: localId,
             deviceInfo: deviceInfo
