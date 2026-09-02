@@ -25,6 +25,14 @@ final class PhoneConnectivity: NSObject, ObservableObject {
 
     static let shared = PhoneConnectivity()
 
+    /// False until WCSession finishes activating.
+    ///
+    /// Every flag below starts false, so before activation "no watch paired"
+    /// and "watch paired" are indistinguishable - and the settings screen used
+    /// that window to tell someone wearing an Apple Watch that they had none.
+    /// Nothing may draw a conclusion from those flags until this is true.
+    @Published private(set) var hasActivatedSession = false
+
     @Published private(set) var isWatchPaired = false
     @Published private(set) var isWatchAppInstalled = false
 
@@ -382,6 +390,7 @@ extension PhoneConnectivity: WCSessionDelegate {
             print("[watch-sync] activation failed: \(error)")
         }
         DispatchQueue.main.async {
+            self.hasActivatedSession = state == .activated
             self.isWatchPaired = session.isPaired
             self.isWatchAppInstalled = session.isWatchAppInstalled
             self.isWatchReachable = session.isReachable

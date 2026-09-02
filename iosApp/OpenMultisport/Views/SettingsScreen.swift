@@ -15,8 +15,9 @@ struct SettingsScreen: View {
     @State private var showReclaimProgress = false
     @State private var showTransferProgress = false
     @State private var deviceMatching: String?
-    @State private var currentInstallation: String?
     @State private var smsViaEmail: String?
+    @State private var showWatchDetails = false
+    @State private var showRegistrationDetails = false
 
     /// Ten taps on the installation id, the usual way in. Sticky once found,
     /// because making someone tap ten times twice is a joke that stops being
@@ -101,55 +102,7 @@ struct SettingsScreen: View {
                     watchSection
                 }
 
-                Section {
-                    LabeledContent("Device matching") {
-                        Text(deviceMatching ?? "…")
-                    }
-                    LabeledContent("This install") {
-                        Text(CoreEnvironment.deviceId)
-                            .font(.system(.caption2, design: .monospaced))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: countDeveloperTap)
-                    LabeledContent("Card registered to") {
-                        Text(currentInstallation ?? "…")
-                            .font(.system(.caption2, design: .monospaced))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    LabeledContent("SMS via email") {
-                        Text(smsViaEmail ?? "…")
-                    }
-                    LabeledContent("This device") {
-                        if model.isRegisteredElsewhere {
-                            Text("Card is elsewhere").foregroundStyle(.red)
-                        } else if model.needsCardSetup {
-                            Text("Not set up").foregroundStyle(.orange)
-                        } else if model.client.readDeviceBinding().installationId != nil {
-                            Text("Holds the card").foregroundStyle(.green)
-                        } else {
-                            Text("Not yet seen").foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if model.needsCardSetup, model.isSignedIn {
-                        Button {
-                            showCardSetup = true
-                        } label: {
-                            Label("Set up card on this iPhone", systemImage: "iphone.badge.exclamationmark")
-                        }
-                    }
-                } header: {
-                    Text("Device registration")
-                } footer: {
-                    if model.isRegisteredElsewhere {
-                        Text("The card is registered to another device, so this iPhone and its Apple Watch both stay dark. Setting it up here moves it, and the other device stops working.")
-                    } else if model.needsCardSetup {
-                        Text("This card has no virtual access on any device yet. Set it up here to get a code.")
-                    }
-                }
+                registrationSection
 
                 if developerMode {
                     developerSection
@@ -187,92 +140,489 @@ struct SettingsScreen: View {
         }
     }
 
+    // MARK: - Apple Watch
+
     @ViewBuilder
     private var watchSection: some View {
         Section {
-            LabeledContent("Watch app") {
-                Text(connectivity.isWatchAppInstalled ? "Installed" : "Not installed")
-            }
-            LabeledContent("Watch app open") {
-                Text(connectivity.isWatchReachable ? "Yes" : "No")
-                    .foregroundStyle(connectivity.isWatchReachable ? .green : .secondary)
-            }
-            LabeledContent("Last checked in") {
-                if let seen = connectivity.lastWatchContactAt {
-                    Text(seen, format: .relative(presentation: .named))
-                } else {
-                    Text("Never")
-                }
-            }
+            watchStatusPanel
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
 
-            switch model.cardLocation {
-            case .phone:
-                LabeledContent("Card location") {
-                    Text("iPhone")
-                }
-                Button {
-                    showTransferProgress = true
-                } label: {
-                    Label {
-                        Text("Transfer card to Watch")
-                    } icon: {
-                        TransferToWatchGlyph(size: 17)
-                    }
-                }
-                .disabled(transferBlockedReason != nil)
+            watchActions
 
-            case .watch:
-                LabeledContent("Card location") {
-                    Text("Apple Watch").foregroundStyle(Color.accentColor)
-                }
-                LabeledContent("Last synced") {
-                    if let synced = connectivity.lastSyncedAt {
-                        Text(synced, format: .dateTime.hour().minute().second())
-                    } else {
-                        Text("Never")
-                    }
-                }
-
-                Button {
-                    showReclaimProgress = true
-                } label: {
-                    Label("Return card to phone", systemImage: "iphone")
-                }
-
-                if model.canRevokeFromWatch {
-                    Button(role: .destructive) {
-                        showRevokeConfirm = true
-                    } label: {
-                        Label("Revoke from watch (48h disconnected)", systemImage: "xmark.circle")
-                    }
-                }
-
-            case .revoked:
-                LabeledContent("Card location") {
-                    Text("Revoked from Watch").foregroundStyle(.red)
-                }
-                Button {
-                    model.reclaimToPhone()
-                } label: {
-                    Label("Return card to phone", systemImage: "iphone")
-                }
-
-            default:
-                LabeledContent("Card location") {
-                    Text("Unknown")
-                }
+            DisclosureGroup("Connection details", isExpanded: $showWatchDetails) {
+                watchDetails
             }
         } header: {
             Text("Apple Watch")
         } footer: {
-            // A greyed-out button with no explanation is a dead end - but the
-            // explanation belongs where a Form puts explanations, not floating
-            // inside the button's own label.
-            if let reason = transferBlockedReason, model.cardLocation == .phone {
-                Text(reason)
+            // The explanation still belongs where a Form puts explanations, not
+            // floating inside a disabled button's label. What changed is that it
+            // now comes from the same value the panel reads, so it can no longer
+            // be dropped: the old one was gated on `cardLocation == .phone`,
+            // which silently swallowed the reason in the `.watch` branch - the
+            // one branch where a missing watch app actually strands the card.
+            Text(watchStatus.explanation)
+        }
+    }
+
+    /// The one fact this section leads with: where the card is, and whether
+    /// anything needs doing about it.
+    private struct WatchStatus {
+        enum Symbol { case transferToWatch, system(String) }
+        let symbol: Symbol
+        let tint: Color
+        let title: String
+        var caption: String?
+        var captionSymbol: String?
+        var busy: Bool = false
+        let explanation: String
+    }
+
+    /// Computed on every render, never cached in `@State`: `cardLocation`,
+    /// `isDeviceSuperseded` and `canRevokeFromWatch` are computed reads that
+    /// change without anything publishing, so a stored copy would sit there
+    /// being wrong.
+    private var watchStatus: WatchStatus {
+        // The order is the design. Both in-flight hand-offs come before custody
+        // because custody lies during both - a transfer leaves it on the phone
+        // until the watch confirms, a reclaim flips it to the phone before the
+        // watch has heard anything - and the supersede comes before everything,
+        // because a card that has moved makes the rest of the section moot.
+        if model.cardLocation == .watch, model.isDeviceSuperseded {
+            return WatchStatus(
+                symbol: .system("exclamationmark.triangle.fill"),
+                tint: .red,
+                title: "The card has moved to another device",
+                explanation: "Your watch is still showing a code that no longer works. Setting the card up on this iPhone brings it back, and the other device stops working."
+            )
+        }
+
+        if connectivity.isTransferPending {
+            return WatchStatus(
+                symbol: .transferToWatch,
+                tint: .accentColor,
+                title: "Handing the card to your Apple Watch",
+                caption: "Open the app on your watch to finish",
+                captionSymbol: "applewatch.radiowaves.left.and.right",
+                busy: true,
+                explanation: "The card stays on this iPhone until the watch confirms it has taken it, so nothing is lost if the watch is asleep."
+            )
+        }
+
+        if connectivity.isReclaimPending {
+            return WatchStatus(
+                symbol: .system("iphone"),
+                tint: .accentColor,
+                title: "Returning the card to this iPhone",
+                busy: true,
+                explanation: "The card works here again already. Your watch stops showing the code the next time it wakes."
+            )
+        }
+
+        switch model.cardLocation {
+        case .phone:
+            if let block = transferBlock {
+                return WatchStatus(
+                    symbol: .system(block.symbol),
+                    tint: block.tint,
+                    title: block.title,
+                    explanation: block.detail
+                )
+            }
+            return WatchStatus(
+                symbol: .transferToWatch,
+                tint: .accentColor,
+                title: "Card is on this iPhone",
+                explanation: "Transfer it and your watch checks you in on its own — the code leaves this iPhone until you bring it back."
+            )
+
+        case .watch:
+            // Guarded on `hasActivatedSession` as well: every flag starts false,
+            // so the bare check flashed an orange warning for the first moments
+            // after every launch.
+            if connectivity.hasActivatedSession,
+               connectivity.isWatchPaired,
+               !connectivity.isWatchAppInstalled {
+                return WatchStatus(
+                    symbol: .system("applewatch.slash"),
+                    tint: .orange,
+                    title: "Card is on your Apple Watch",
+                    caption: watchContactCaption,
+                    captionSymbol: "applewatch.radiowaves.left.and.right",
+                    explanation: "The watch app is no longer installed, so the card cannot be reached there. Return it to this iPhone to use it again."
+                )
+            }
+            return WatchStatus(
+                symbol: .system("applewatch"),
+                tint: .accentColor,
+                title: "Card is on your Apple Watch",
+                caption: watchContactCaption,
+                captionSymbol: "applewatch.radiowaves.left.and.right",
+                explanation: "Your watch checks you in on its own, with or without this phone. If it stays disconnected for over 48 hours you can revoke the card from here."
+            )
+
+        case .revoked:
+            return WatchStatus(
+                symbol: .system("xmark.circle.fill"),
+                tint: .red,
+                title: "Card was revoked from your Apple Watch",
+                explanation: "Your watch stops showing the code the next time it connects. Bring the card back to this iPhone to use it here."
+            )
+
+        default:
+            // `CardLocation` bridges from Kotlin as a non-frozen enum, so this
+            // arm has to exist even though only the three above occur.
+            return WatchStatus(
+                symbol: .system("questionmark.circle"),
+                tint: .secondary,
+                title: "The card's location is unclear",
+                explanation: "This iPhone cannot tell where the card ended up. Bringing it back here is safe — it only changes what this iPhone believes, and sends nothing to the watch."
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var watchStatusPanel: some View {
+        let status = watchStatus
+        SectionStatusPanel(
+            tint: status.tint,
+            title: status.title,
+            caption: status.caption,
+            captionSymbol: status.captionSymbol,
+            busy: status.busy
+        ) {
+            switch status.symbol {
+            case .transferToWatch: TransferToWatchGlyph(size: 28)
+            case .system(let name): Image(systemName: name)
             }
         }
     }
+
+    /// The same fact the card screen shows, in the same words - and, like there,
+    /// only when there is a date. "Never" was the honest answer to the wrong
+    /// question: the stamp only accrues while the card is on the watch, so it
+    /// read "Never" forever for someone who wears one daily.
+    private var watchContactCaption: String? {
+        guard let seen = connectivity.lastWatchContactAt else { return nil }
+        return "Checked in \(seen.formatted(.relative(presentation: .named)))"
+    }
+
+    @ViewBuilder
+    private var watchActions: some View {
+        switch model.cardLocation {
+        case .phone:
+            Button {
+                showTransferProgress = true
+            } label: {
+                Label {
+                    Text("Transfer card to Watch")
+                } icon: {
+                    TransferToWatchGlyph(size: 17)
+                }
+            }
+            // Also disabled while a hand-off is in flight either way. The button
+            // used to stay live during both, so a second `transferUserInfo`
+            // could be queued behind the first, or a transfer started while a
+            // reclaim the watch had not seen yet was still on its way.
+            .disabled(transferBlock != nil
+                      || connectivity.isTransferPending
+                      || connectivity.isReclaimPending)
+
+        case .watch:
+            Button {
+                showReclaimProgress = true
+            } label: {
+                Label("Return card to phone", systemImage: "iphone")
+            }
+
+            if model.canRevokeFromWatch {
+                Button(role: .destructive) {
+                    showRevokeConfirm = true
+                } label: {
+                    Label("Revoke from watch (48h disconnected)", systemImage: "xmark.circle")
+                }
+            }
+
+        case .revoked:
+            // Deliberately not the same call as the `.watch` button above: the
+            // watch has already been sent the revoke, so there is nothing to
+            // wait for and a `sendReclaim()` would ship a second, contradictory
+            // instruction. Two identical-looking buttons doing materially
+            // different things was the trap, so this one says the smaller thing
+            // it actually does.
+            Button {
+                model.reclaimToPhone()
+            } label: {
+                Label("Use the card on this iPhone again", systemImage: "iphone")
+            }
+
+        default:
+            // Used to be a dead end - a row saying "Unknown" and no way out.
+            // The reclaim is the safe reset: it writes PHONE locally and sends
+            // nothing to anyone.
+            Button {
+                model.reclaimToPhone()
+            } label: {
+                Label("Use the card on this iPhone again", systemImage: "iphone")
+            }
+        }
+    }
+
+    /// The diagnostics, behind a disclosure. None of it is a health signal and
+    /// none of it is presented as one.
+    @ViewBuilder
+    private var watchDetails: some View {
+        LabeledContent("Watch app") {
+            if !connectivity.hasActivatedSession {
+                StatusPill(text: "Checking", color: .secondary)
+            } else if !connectivity.isWatchPaired {
+                StatusPill(text: "No watch paired", systemImage: "applewatch.slash", color: .secondary)
+            } else if connectivity.isWatchAppInstalled {
+                StatusPill(text: "Installed", systemImage: "applewatch", color: .green)
+            } else {
+                StatusPill(text: "Not installed", systemImage: "applewatch.slash", color: .orange)
+            }
+        }
+
+        LabeledContent("Watch app open now") {
+            // No colour. "No" is the normal, healthy reading for a watch on a
+            // wrist - reachability is only true while the watch app is
+            // frontmost - and the old green/grey pair dressed the ordinary case
+            // up as a fault.
+            Text(connectivity.isWatchReachable ? "Yes" : "No")
+                .foregroundStyle(.secondary)
+        }
+
+        LabeledContent("Last watch contact") {
+            if let seen = connectivity.lastWatchContactAt {
+                Text(seen, format: .relative(presentation: .named))
+            } else if model.cardLocation == .watch {
+                Text("Not yet").foregroundStyle(.secondary)
+            } else {
+                Text("Only while the card is there").foregroundStyle(.secondary)
+            }
+        }
+
+        LabeledContent("Card sent to watch") {
+            // In memory only, and the phone sends nothing at all while the card
+            // is on the watch - so this is a fact about this app session, not
+            // about the watch's health, and it is labelled as one.
+            if let synced = connectivity.lastSyncedAt {
+                Text(synced, format: .dateTime.hour().minute().second())
+            } else {
+                Text("Not since this app started").foregroundStyle(.secondary)
+            }
+        }
+
+        Text("\"Watch app open now\" is only yes while OpenMultisport is on screen on the watch. Checking in from your wrist does not need it.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+
+    /// Why the transfer is unavailable, or nil when it is fine.
+    ///
+    /// Still the one place the precedence lives; it returns the four things the
+    /// section needs to draw the state rather than one string, so the blocked
+    /// cases stop looking identical to each other.
+    private struct TransferBlock {
+        let title: String
+        let detail: String
+        let symbol: String
+        let tint: Color
+    }
+
+    private var transferBlock: TransferBlock? {
+        if !connectivity.isWatchAppInstalled {
+            // "Paired but no app" and "no watch at all" had one sentence between
+            // them, which told half the audience to install an app on a watch
+            // they do not own. `isWatchPaired` was published and rendered
+            // nowhere.
+            guard connectivity.hasActivatedSession, connectivity.isWatchPaired else {
+                return TransferBlock(
+                    title: "No Apple Watch yet",
+                    detail: "Pair an Apple Watch with this iPhone and install OpenMultisport on it to check in from your wrist.",
+                    symbol: "applewatch.slash",
+                    tint: .secondary
+                )
+            }
+            return TransferBlock(
+                title: "Watch app not installed",
+                detail: "Install the watch app first: open the Watch app on this iPhone and turn on OpenMultisport.",
+                symbol: "applewatch.slash",
+                tint: .orange
+            )
+        }
+        // Deliberately no reachability requirement. The hand-off is queued and
+        // guaranteed, and custody only moves when the watch confirms - so
+        // starting it with the watch asleep is safe, and the progress sheet is
+        // where the "open the app on your watch" prompt lives.
+        if model.snapshot == nil {
+            return TransferBlock(
+                title: "No card loaded yet",
+                detail: "Pull to refresh on the Card tab and the transfer becomes available.",
+                symbol: "creditcard",
+                tint: .orange
+            )
+        }
+        if model.needsCardSetup {
+            return model.isRegisteredElsewhere
+                ? TransferBlock(
+                    title: "The card is on another device",
+                    detail: "The card is registered to another device, so there is no code to put on the watch. Set it up on this iPhone first.",
+                    symbol: "iphone.badge.exclamationmark",
+                    tint: .red)
+                : TransferBlock(
+                    title: "The card is not set up yet",
+                    detail: "The card is not set up on this iPhone yet, so there is no code to transfer. Set it up and the transfer becomes available.",
+                    symbol: "creditcard.trianglebadge.exclamationmark",
+                    tint: .orange)
+        }
+        return nil
+    }
+
+    // MARK: - Device registration
+
+    @ViewBuilder
+    private var registrationSection: some View {
+        Section {
+            // No tinted panel here, on purpose. The watch section is a filled
+            // card and this one is a bare row with a coloured glyph, so two
+            // sections that used to be indistinguishable grey lists now read as
+            // two different kinds of thing at a glance.
+            Label {
+                Text(registrationStatus.title)
+                    .font(.subheadline.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: registrationStatus.symbol)
+                    .font(.system(size: 22))
+                    .foregroundStyle(registrationStatus.tint)
+                    .frame(width: 26)
+            }
+            .padding(.vertical, 2)
+
+            // `isRegisteredElsewhere` is also true with no snapshot, where
+            // `needsCardSetup` is false - which left the red row and its footer
+            // on screen with no button underneath at all.
+            if model.isSignedIn, model.needsCardSetup || model.isRegisteredElsewhere {
+                Button {
+                    showCardSetup = true
+                } label: {
+                    Label("Set up card on this iPhone", systemImage: "iphone.badge.exclamationmark")
+                }
+            }
+
+            // The verdict, not the puzzle. Both ids were already here; asking
+            // someone to compare two middle-truncated GUIDs by eye was asking
+            // them to do the one piece of work the code can do.
+            LabeledContent("Registration") {
+                if let registered = registeredInstallationId {
+                    if registered.caseInsensitiveCompare(CoreEnvironment.deviceId) == .orderedSame {
+                        StatusPill(text: "This install", systemImage: "checkmark.circle.fill", color: .green)
+                    } else {
+                        StatusPill(text: "Another install", systemImage: "iphone.badge.exclamationmark", color: .red)
+                    }
+                } else {
+                    StatusPill(text: "Nowhere", systemImage: "circle.dashed", color: .secondary)
+                }
+            }
+
+            IdentityRow(label: "This install", value: .id(CoreEnvironment.deviceId))
+                // Ten taps here is the only way into the developer section, and
+                // `contentShape` is what makes the whole row a target rather
+                // than the glyphs of the text.
+                .contentShape(Rectangle())
+                .onTapGesture(perform: countDeveloperTap)
+
+            IdentityRow(
+                label: "Card registered to",
+                value: registeredInstallationId.map { IdentityRow.Value.id($0) }
+                    ?? .prose("Not registered on any device")
+            )
+
+            // The two server-side answers, behind a disclosure: they are the
+            // jargon in this section, and the row above already gives the
+            // verdict they are evidence for.
+            DisclosureGroup("Diagnostics", isExpanded: $showRegistrationDetails) {
+                LabeledContent("Device matching") {
+                    if let matching = deviceMatching {
+                        // "Active, not matching" used to be set exactly like
+                        // "Matching" - same weight, same colour, opposite
+                        // meaning.
+                        Text(matching)
+                            .foregroundStyle(matching == "Matching" ? Color.green : .secondary)
+                    } else {
+                        Text("…").foregroundStyle(.secondary)
+                    }
+                }
+
+                LabeledContent("SMS via email") {
+                    if let allowed = smsViaEmail {
+                        Text(allowed).foregroundStyle(.secondary)
+                    } else {
+                        Text("…").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("Device registration")
+        } footer: {
+            if let explanation = registrationStatus.explanation {
+                Text(explanation)
+            }
+        }
+    }
+
+    private struct RegistrationStatus {
+        let symbol: String
+        let tint: Color
+        let title: String
+        var explanation: String?
+    }
+
+    private var registrationStatus: RegistrationStatus {
+        // The same branches and precedence the old "This device" row had -
+        // elsewhere beats not-set-up, and both beat a stored binding - with the
+        // signed-out case named rather than falling through to "Not yet seen",
+        // which was true and useless.
+        guard model.isSignedIn else {
+            return RegistrationStatus(
+                symbol: "person.crop.circle.badge.questionmark",
+                tint: .secondary,
+                title: "Sign in to see where the card is registered"
+            )
+        }
+        if model.isRegisteredElsewhere {
+            return RegistrationStatus(
+                symbol: "iphone.badge.exclamationmark",
+                tint: .red,
+                title: "The card is registered to another device",
+                explanation: "This iPhone and its Apple Watch both stay dark while it is. Setting it up here moves it, and the other device stops working."
+            )
+        }
+        if model.needsCardSetup {
+            return RegistrationStatus(
+                symbol: "creditcard.trianglebadge.exclamationmark",
+                tint: .orange,
+                title: "The card is not set up on any device",
+                explanation: "This card has no virtual access anywhere yet. Set it up here to get a code."
+            )
+        }
+        if model.client.readDeviceBinding().installationId != nil {
+            return RegistrationStatus(
+                symbol: "checkmark.circle.fill",
+                tint: .green,
+                title: "This iPhone holds the card"
+            )
+        }
+        return RegistrationStatus(
+            symbol: "iphone",
+            tint: .secondary,
+            title: "This iPhone has not claimed the card yet"
+        )
+    }
+
 
     @ViewBuilder
     private var developerSection: some View {
@@ -545,10 +895,6 @@ struct SettingsScreen: View {
     }
 
     private func loadDeviceInfo() async {
-        // From what the device already holds. Asking the server for this only
-        // added a timeout and a caption explaining the fallback.
-        currentInstallation = registeredInstallationId ?? "Not registered anywhere"
-
         guard model.isSignedIn else {
             deviceMatching = "Sign in required"
             smsViaEmail = "Sign in required"
