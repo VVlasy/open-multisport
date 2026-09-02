@@ -152,6 +152,14 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // card, the phone still says PHONE, and both draw codes until someone
         // notices. The marker lets the next launch finish the sentence.
         UserDefaults.standard.set(lastWatchDeviceId ?? "", forKey: "pendingTransferMarker")
+        // The retained context as well, the way the sign-out already travels:
+        // the queue survives the watch being far away, the context survives
+        // this process dying before delivery - and on the simulator, where the
+        // daemon "completes" queued transfers without delivering them, the
+        // context is the only copy that actually arrives. The stamp guard on
+        // the watch makes the duplicate harmless; the context always holds the
+        // newest instruction, so replays re-apply only what is already true.
+        try? session.updateApplicationContext(enriched)
         // Set synchronously: this is only called from the UI, and the sheet
         // reads it on the very next render - an async hop would show one frame
         // of "done" before the wait had visibly begun.
@@ -194,8 +202,12 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// and goes back to being a mirror; see `WatchSync.encodeReclaim`.
     func sendReclaim() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
-        let transfer = session.transferUserInfo({ var p = WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]; p[WatchLanguage.key] = Localization.effective.code; return p }())
+        var payload = WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
+        payload[WatchLanguage.key] = Localization.effective.code
+        let transfer = session.transferUserInfo(payload)
         lock.withLock { pendingReclaim = transfer }
+        // Both channels, like the transfer and the sign-out. See sendTransfer.
+        try? session.updateApplicationContext(payload)
         isReclaimPending = true // synchronous for the same reason as the transfer
     }
 
@@ -233,6 +245,8 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         payload[WatchLanguage.key] = Localization.effective.code
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
+        // Both channels, like every other custody instruction. See sendTransfer.
+        try? session.updateApplicationContext(payload)
     }
 
     /// Loads a snapshot with no UI involved.
