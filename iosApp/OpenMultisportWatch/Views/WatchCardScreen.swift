@@ -152,6 +152,12 @@ struct WatchCardScreen: View {
                             // reason the app exists, and module size is what
                             // decides whether a reader locks on at arm's length.
                             CheckInCodeView(code: code, maxHeight: 150)
+                        } else if model.isPhoneAwayState {
+                            // No blurred code here: a blur reads as "almost
+                            // usable", and with the phone gone the mirror has
+                            // nothing to almost show. The banner above says
+                            // why; this slot just holds the shape.
+                            phoneAwayView
                         } else {
                             blurredCode(code)
                         }
@@ -331,6 +337,17 @@ struct WatchCardScreen: View {
     /// Stands in for the code while the watch is still deciding whether the
     /// phone is around. Sized to the code exactly, so settling either way
     /// leaves everything below it where it was.
+    /// The settled "phone is gone" slot: same footprint as the code, calm
+    /// glyph, no blur. The spinner belongs to *looking*; this is *found gone*.
+    private var phoneAwayView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "iphone.slash")
+                .font(.system(size: 40))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 150)
+    }
+
     private var checkingView: some View {
         VStack(spacing: 8) {
             ProgressView()

@@ -243,6 +243,12 @@ final class WatchCardModel: ObservableObject {
     /// their own - a phone that is merely elsewhere, a photo merely waiting.
     var unavailableIsSerious: Bool { isRevoked || isCardElsewhere || isPhotoRejected || isSignedOut }
 
+    /// The mirror's phone is settled-away and nothing graver is going on: the
+    /// state that draws the phone-gone slot instead of a blurred code.
+    var isPhoneAwayState: Bool {
+        !isTransferred && phonePresence == .away && !unavailableIsSerious
+    }
+
     /// Whether the phone is around, with a deliberate hesitation in the middle.
     ///
     /// `WCSession.isReachable` is false for the first beat after the app wakes,
