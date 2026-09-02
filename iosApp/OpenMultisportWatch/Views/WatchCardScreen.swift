@@ -75,6 +75,11 @@ struct WatchCardScreen: View {
             Image(systemName: "arrow.clockwise")
                 .font(.system(size: Self.topRowFontSize))
                 .foregroundStyle(.blue)
+                // Framed to a square *before* rotating: rotating the glyph at
+                // its intrinsic size spins it around the font's line-metric
+                // centre, not the arrow's, which is the wobble. A square frame
+                // centres the glyph so the rotation axis is the arrow's middle.
+                .frame(width: 22, height: 22)
                 .rotationEffect(.degrees(Double(refreshTurns) * 360))
                 .frame(width: 34, height: 22)
         }

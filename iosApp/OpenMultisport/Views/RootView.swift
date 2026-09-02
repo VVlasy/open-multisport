@@ -205,14 +205,19 @@ struct SignInScreen: View {
                 Button {
                     Task { await submit() }
                 } label: {
-                    Group {
+                    // An explicit image + text, not a Label: a Label inside a
+                    // width-filling prominent button drops its icon under
+                    // layout pressure on some devices, which is where the
+                    // arrow went missing.
+                    HStack(spacing: 6) {
                         if isWorking {
                             ProgressView()
                         } else {
-                            Label("Sign in", systemImage: "arrow.right.circle.fill")
-                                .font(.headline)
+                            Image(systemName: "arrow.right.circle.fill")
+                            Text("Sign in")
                         }
                     }
+                    .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
                 }

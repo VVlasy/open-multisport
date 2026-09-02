@@ -84,9 +84,13 @@ struct CardComplicationView: View {
                         if !card.plan.isEmpty {
                             Text(card.plan).font(.headline).lineLimit(1)
                         }
-                        Text(SharedCardFace.shortNumber(card.number))
+                        // The whole number, not a masked tail: on the card
+                        // face it is the thing you glance at, and the provider
+                        // already masks it if it wants to.
+                        Text(card.number)
                             .font(.caption2).monospacedDigit()
-                            .foregroundStyle(.secondary).lineLimit(1)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.6)
                         if card.active {
                             Label("Active", systemImage: "checkmark.seal.fill")
                                 .font(.caption2).labelStyle(.titleAndIcon)

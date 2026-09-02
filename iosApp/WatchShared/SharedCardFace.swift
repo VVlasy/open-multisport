@@ -51,11 +51,4 @@ enum SharedCardFace {
         return (summary, art)
     }
 
-    /// The number, shortened to a dot group plus the last four - all a face
-    /// needs, and all it should show.
-    static func shortNumber(_ full: String) -> String {
-        let digits = full.filter(\.isNumber)
-        guard digits.count >= 4 else { return full }
-        return "•••• " + String(digits.suffix(4))
-    }
 }
