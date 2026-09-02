@@ -125,6 +125,7 @@
 "Photo change available" = "Fotoğraf değişikliği yapılabilir";
 "Photo change limit exceeded" = "Fotoğraf değişikliği sınırı aşıldı";
 "Photo needed" = "Fotoğraf gerekli";
+"Could not save that. Check your connection and try again." = "Kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.";
 "Photo rejected" = "Fotoğraf reddedildi";
 "Photo verification required" = "Fotoğraf doğrulaması gerekli";
 "Show your ID on your first visit with the virtual card" = "Sanal kartla ilk ziyaretinizde kimlik kartınızı göstermeniz istenebilir.";

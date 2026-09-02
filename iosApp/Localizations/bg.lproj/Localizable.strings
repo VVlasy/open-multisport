@@ -125,6 +125,7 @@
 "Photo change available" = "Смяната на снимката е възможна";
 "Photo change limit exceeded" = "Лимитът за смени на снимката е изчерпан";
 "Photo needed" = "Нужна е снимка";
+"Could not save that. Check your connection and try again." = "Запазването не бе успешно. Провери връзката и опитай отново.";
 "Photo rejected" = "Снимката е отхвърлена";
 "Photo verification required" = "Необходима е проверка на снимката";
 "Show your ID on your first visit with the virtual card" = "При първото си посещение с дигиталната карта покажи документ за самоличност.";

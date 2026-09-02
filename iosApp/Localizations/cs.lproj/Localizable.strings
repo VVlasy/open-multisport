@@ -125,6 +125,7 @@
 "Photo change available" = "Změna fotografie je možná";
 "Photo change limit exceeded" = "Limit změn fotografie vyčerpán";
 "Photo needed" = "Chybí fotografie";
+"Could not save that. Check your connection and try again." = "Nepodařilo se uložit. Zkontrolujte připojení a zkuste to znovu.";
 "Photo rejected" = "Fotografie zamítnuta";
 "Photo verification required" = "Je nutné ověření fotografie";
 "Show your ID on your first visit with the virtual card" = "Při první návštěvě s virtuální kartou budete požádáni o předložení dokladu totožnosti.";

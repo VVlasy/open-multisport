@@ -125,6 +125,7 @@
 "Photo change available" = "Promjena fotografije je moguća";
 "Photo change limit exceeded" = "Limit promjena fotografije iscrpljen";
 "Photo needed" = "Potrebna fotografija";
+"Could not save that. Check your connection and try again." = "Spremanje nije uspjelo. Provjerite vezu i pokušajte ponovno.";
 "Photo rejected" = "Fotografija odbijena";
 "Photo verification required" = "Potrebna potvrda identiteta";
 "Show your ID on your first visit with the virtual card" = "Prilikom prvog posjeta virtualnom karticom pokažite osobnu iskaznicu.";

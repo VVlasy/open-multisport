@@ -34,6 +34,7 @@ import app.openmultisport.core.provider.SignInRequest
 import app.openmultisport.core.provider.SportsProvider
 import app.openmultisport.core.runCatchingCancellable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -487,8 +488,8 @@ class MultisportProvider(
                 // and the change never sticks. The push itself still reaches the
                 // registered device, not this clone.
                 deviceToken = details.deviceToken ?: "*******",
-                marketingConsent = marketing,
-                systemConsent = system,
+                marketingConsent = marketing?.let { JsonPrimitive(it) } ?: JsonNull,
+                systemConsent = system?.let { JsonPrimitive(it) } ?: JsonNull,
                 mobileAppLanguage = endpoints.lang,
             ),
             token = session.accessToken,

@@ -10,6 +10,7 @@ struct SettingsScreen: View {
     @State private var marketingConsent = false
     @State private var systemConsent = false
     @State private var consentsLoaded = false
+    @State private var consentError: String?
     @State private var showPhotoChange = false
     @State private var showRevokeConfirm = false
     @State private var showReclaimProgress = false
@@ -88,13 +89,17 @@ struct SettingsScreen: View {
                 if model.isSignedIn {
                     Section {
                         Toggle("Marketing", isOn: $marketingConsent)
-                            .onChange(of: marketingConsent) { _, _ in saveConsents() }
+                            .onChange(of: marketingConsent) { old, _ in saveConsents(revertingTo: old, .marketing) }
                         Toggle("System", isOn: $systemConsent)
-                            .onChange(of: systemConsent) { _, _ in saveConsents() }
+                            .onChange(of: systemConsent) { old, _ in saveConsents(revertingTo: old, .system) }
                     } header: {
                         Text("Notifications")
                     } footer: {
-                        Text("Controls which push notifications the backend sends.")
+                        if let consentError {
+                            Text(consentError).foregroundStyle(.red)
+                        } else {
+                            Text("Controls which push notifications the backend sends.")
+                        }
                     }
 
                     // No card on this device, no face to change - the call
@@ -935,17 +940,37 @@ struct SettingsScreen: View {
         consentsLoaded = true
     }
 
-    private func saveConsents() {
+    private enum Consent { case marketing, system }
+
+    /// Writes the consents, and puts the switch back if the server refused.
+    ///
+    /// It used to be `_ = try? await ...`, which discarded the result twice
+    /// over: the client turns a failure into an `Outcome` rather than a throw,
+    /// so `try?` catches nothing and `_ =` drops the value. A 500 left the
+    /// switch showing a decision the account never took - which is worse than
+    /// no switch, because it reads as saved.
+    private func saveConsents(revertingTo previous: Bool, _ which: Consent) {
         guard consentsLoaded else { return }
         Task {
-            // Boxed: the parameters are Kotlin `Boolean?` now, so that a caller
-            // which is not recording a decision can pass nil and leave the
-            // stored consent alone. This screen is recording one, so it sends
-            // both values.
-            _ = try? await model.client.setNotificationConsents(
+            consentError = nil
+            // Boxed: the parameters are Kotlin `Boolean?`, so a caller that is
+            // not recording a decision can pass nil and leave the stored
+            // consent alone. This screen is recording one, so it sends both.
+            let result = try? await model.client.setNotificationConsents(
                 marketing: KotlinBoolean(bool: marketingConsent),
                 system: KotlinBoolean(bool: systemConsent)
             )
+            guard let result, result.isSuccess else {
+                consentsLoaded = false
+                switch which {
+                case .marketing: marketingConsent = previous
+                case .system: systemConsent = previous
+                }
+                consentsLoaded = true
+                consentError = result?.failureMessage
+                    ?? L("Could not save that. Check your connection and try again.")
+                return
+            }
         }
     }
 

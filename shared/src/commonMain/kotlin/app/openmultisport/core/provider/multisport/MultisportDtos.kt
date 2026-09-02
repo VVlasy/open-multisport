@@ -3,6 +3,7 @@ package app.openmultisport.core.provider.multisport
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 
 /**
  * Wire types for the MultiSport API, matched to captured responses
@@ -100,13 +101,16 @@ internal data class UpsertNotificationConsentsRequestDto(
     val endUserAccountId: Int,
     val deviceToken: String = "*******",
     /**
-     * Null leaves the stored consent alone - which is what the official app
-     * sends on every one of these it makes at login, because that call exists
-     * to register the device token and the app language, not to change what
-     * the member agreed to. Only a deliberate change sends a boolean.
+     * A null *value*, not an absent field.
+     *
+     * The official app sends `"marketingConsent": null` to mean "leave the
+     * stored consent alone", and the server needs the key: omitting it is a
+     * 500. This client's `Json` has `explicitNulls = false`, so a Kotlin
+     * `Boolean?` of null would be dropped from the body entirely - hence
+     * `JsonNull`, which is a value and survives.
      */
-    val marketingConsent: Boolean? = null,
-    val systemConsent: Boolean? = null,
+    val marketingConsent: JsonElement = JsonNull,
+    val systemConsent: JsonElement = JsonNull,
     val mobileAppLanguage: String = "en",
 )
 
