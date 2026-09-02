@@ -73,12 +73,12 @@ class DemoProvider(
         session.copy(expiresAtMillis = clock.nowMillis() + 3_600_000)
 
     override suspend fun loadMember(session: Session) =
-        Member(id = "demo-1", firstName = "Demo", lastName = "User")
+        Member(id = "demo-1", firstName = "Kristýna", lastName = "Nováková")
 
     override suspend fun loadCard(session: Session) = Card(
         id = "demo-card",
-        holderName = "Demo User",
-        displayNumber = "•••• •••• •••• 4821",
+        holderName = "Kristýna Nováková",
+        displayNumber = "•••• •••• •••• 3140",
         status = CardStatus.ACTIVE,
         planName = "Demo Plus",
         validUntilMillis = clock.nowMillis() + 90L * 24 * 3_600_000,

@@ -1,0 +1,6 @@
+První verze.
+
+• Karta na iPhonu i Apple Watch, každé zvlášť a nezávisle
+• Přesun karty mezi zařízeními, hodinky fungují samy
+• Karta s fotkou, číslem, tarifem a využitými vstupy v období
+• Šest jazyků, přepínatelných v Nastavení
