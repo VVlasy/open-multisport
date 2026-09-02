@@ -155,9 +155,10 @@ class DemoProvider(
     override suspend fun loadNotificationConsents(session: Session) =
         NotificationConsents(marketing = demoMarketingConsent, system = demoSystemConsent)
 
-    override suspend fun setNotificationConsents(session: Session, marketing: Boolean, system: Boolean) {
-        demoMarketingConsent = marketing
-        demoSystemConsent = system
+    override suspend fun setNotificationConsents(session: Session, marketing: Boolean?, system: Boolean?) {
+        // Null leaves it alone, as on the real one.
+        marketing?.let { demoMarketingConsent = it }
+        system?.let { demoSystemConsent = it }
     }
 
     // ── M6: Photo change ────────────────────────────────────────────

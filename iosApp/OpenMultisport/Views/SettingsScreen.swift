@@ -938,9 +938,13 @@ struct SettingsScreen: View {
     private func saveConsents() {
         guard consentsLoaded else { return }
         Task {
+            // Boxed: the parameters are Kotlin `Boolean?` now, so that a caller
+            // which is not recording a decision can pass nil and leave the
+            // stored consent alone. This screen is recording one, so it sends
+            // both values.
             _ = try? await model.client.setNotificationConsents(
-                marketing: marketingConsent,
-                system: systemConsent
+                marketing: KotlinBoolean(bool: marketingConsent),
+                system: KotlinBoolean(bool: systemConsent)
             )
         }
     }

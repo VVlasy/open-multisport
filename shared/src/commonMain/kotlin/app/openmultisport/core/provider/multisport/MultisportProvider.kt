@@ -472,7 +472,7 @@ class MultisportProvider(
         return NotificationConsents(marketing = marketing, system = system)
     }
 
-    override suspend fun setNotificationConsents(session: Session, marketing: Boolean, system: Boolean) {
+    override suspend fun setNotificationConsents(session: Session, marketing: Boolean?, system: Boolean?) {
         requireConfigured()
         val details = cardDetails(session)
         val accountId = details.euzAccountId

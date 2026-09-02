@@ -99,8 +99,14 @@ internal data class NotificationStatusUpdateRequestDto(
 internal data class UpsertNotificationConsentsRequestDto(
     val endUserAccountId: Int,
     val deviceToken: String = "*******",
-    val marketingConsent: Boolean,
-    val systemConsent: Boolean,
+    /**
+     * Null leaves the stored consent alone - which is what the official app
+     * sends on every one of these it makes at login, because that call exists
+     * to register the device token and the app language, not to change what
+     * the member agreed to. Only a deliberate change sends a boolean.
+     */
+    val marketingConsent: Boolean? = null,
+    val systemConsent: Boolean? = null,
     val mobileAppLanguage: String = "en",
 )
 

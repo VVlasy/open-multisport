@@ -120,7 +120,12 @@ interface SportsProvider {
     suspend fun unseenNotificationCount(session: Session): Int = 0
     suspend fun markNotificationsRead(session: Session, ids: List<Int>) {}
     suspend fun loadNotificationConsents(session: Session): NotificationConsents? = null
-    suspend fun setNotificationConsents(session: Session, marketing: Boolean, system: Boolean) {}
+    /**
+     * @param marketing / @param system null leaves that consent as it is, which
+     * is what the official app sends when it is registering a device token
+     * rather than recording a decision the member made.
+     */
+    suspend fun setNotificationConsents(session: Session, marketing: Boolean?, system: Boolean?) {}
 }
 
 data class ProviderCapabilities(

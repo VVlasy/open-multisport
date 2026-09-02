@@ -469,7 +469,12 @@ class OpenMultisportClient(
     suspend fun fetchUnseenCount(): Int =
         unseenNotificationCount().successOrNull ?: 0
 
-    suspend fun setNotificationConsents(marketing: Boolean, system: Boolean): Outcome<Unit> = guard {
+    /**
+     * @param marketing / @param system null leaves that consent untouched. A
+     * screen recording a decision passes booleans; anything else passes null,
+     * so registering a device token cannot quietly revoke a consent.
+     */
+    suspend fun setNotificationConsents(marketing: Boolean?, system: Boolean?): Outcome<Unit> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
         provider.setNotificationConsents(session, marketing, system)
         Outcome.Success(Unit)
