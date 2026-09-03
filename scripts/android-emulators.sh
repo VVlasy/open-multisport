@@ -30,11 +30,16 @@ PACKAGE="app.openmultisport.android"
 
 WHICH="${1:-both}"
 
+# The command-line tools must be a current build: an older sdkmanager writes
+# package metadata a newer avdmanager cannot read, and vice versa, and the
+# symptom is "Package path is not valid" for an image that is plainly there.
 need() { [ -x "$1" ] || { echo "missing: $1 (install the SDK command-line tools, or set ANDROID_HOME)"; exit 1; }; }
 need "$SDKMANAGER"; need "$AVDMANAGER"; need "$EMULATOR"; need "$ADB"
 
 ensure_image() {
-  if [ ! -d "$SDK/system-images/$(echo "$1" | cut -d';' -f2)/$(echo "$1" | cut -d';' -f3)/$(echo "$1" | cut -d';' -f4)" ]; then
+  # The image itself, not its folder: an interrupted install leaves an empty
+  # folder behind, and avdmanager then refuses the package path.
+  if [ ! -f "$SDK/system-images/$(echo "$1" | cut -d';' -f2)/$(echo "$1" | cut -d';' -f3)/$(echo "$1" | cut -d';' -f4)/system.img" ]; then
     echo "== installing $1"
     yes 2>/dev/null | "$SDKMANAGER" --install "$1" | grep -vE '^\[=' || true
   fi
