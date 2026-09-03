@@ -55,6 +55,9 @@ ensure_avd() { # name image device
     # avdmanager writes hw.keyboard=no, which makes the host keyboard useless
     # in the emulator: every field then wants the on-screen keyboard.
     sed -i '' 's/^hw.keyboard=no/hw.keyboard=yes/' "$HOME/.android/avd/$1.avd/config.ini"
+    # And it leaves PlayStore.enabled=no even on a Play image; Android Studio's
+    # pairing assistant reads that flag to decide whether the phone qualifies.
+    case "$2" in *playstore*) sed -i '' 's/^PlayStore.enabled=no/PlayStore.enabled=yes/' "$HOME/.android/avd/$1.avd/config.ini" ;; esac
   fi
 }
 
