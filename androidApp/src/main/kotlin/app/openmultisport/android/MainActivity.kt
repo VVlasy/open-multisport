@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openmultisport.android.ui.CardSetupFlow
 import app.openmultisport.android.ui.SettingsScreen
@@ -160,8 +162,30 @@ private fun CardScreen(
     val code by viewModel.code.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val setupState by viewModel.setupState.collectAsStateWithLifecycle()
+    val failedVisit by viewModel.failedVisit.collectAsStateWithLifecycle()
 
     val heldHere = setupState == CardViewModel.SetupState.HELD
+
+    // Polls only while this screen is in front and the app is resumed, the
+    // way the official app's loop runs only while its code page is open.
+    LifecycleResumeEffect(Unit) {
+        viewModel.startFailedVisitPolling()
+        onPauseOrDispose { viewModel.stopFailedVisitPolling() }
+    }
+
+    failedVisit?.let { refused ->
+        // A dialog over the code, not instead of it: the official app swaps
+        // its QR for a red box, but a code that is gone cannot be tried again
+        // at the desk while the reason is read.
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFailedVisit,
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissFailedVisit) { Text("OK") }
+            },
+            title = { Text(refused.title.ifBlank { "Check-in refused" }) },
+            text = { Text(refused.content) },
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),

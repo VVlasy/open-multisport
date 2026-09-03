@@ -739,6 +739,14 @@ struct SettingsScreen: View {
                 Task { await model.load(forceRefresh: true) }
             }
 
+            Picker("Photo status override", selection: photoStatusOverrideSelection) {
+                Text("Server's answer").tag("")
+                Text("Approved").tag("VERIFIED")
+                Text("In review").tag("UNVERIFIED")
+                Text("Re-verification").tag("REVERIFICATION")
+                Text("Rejected").tag("REJECTED")
+            }
+
             Button {
                 showCardSetup = true
             } label: {
@@ -753,6 +761,8 @@ struct SettingsScreen: View {
             }
         } header: {
             Text("Developer")
+        } footer: {
+            Text("The photo status override applies to every screen and the watch until it is set back to the server's answer.")
         }
         .confirmationDialog(
             "Reset app to first install",
@@ -837,6 +847,12 @@ struct SettingsScreen: View {
                     )
                 }
 
+                Button {
+                    runDemo { DemoBackend.shared.refuseNextVisit() }
+                } label: {
+                    Label("Refuse the next visit", systemImage: "hand.raised")
+                }
+
                 Button(role: .destructive) {
                     runDemo { DemoBackend.shared.reset() }
                 } label: {
@@ -849,6 +865,16 @@ struct SettingsScreen: View {
             }
             .id(demoRevision)
         }
+    }
+
+    /// Forces the photo status through the core, so every reader of the
+    /// snapshot - the card's notice, the hand-off gate, the watch - sees the
+    /// same thing. Empty means the server's answer stands.
+    private var photoStatusOverrideSelection: Binding<String> {
+        Binding(
+            get: { model.photoStatusOverrideName ?? "" },
+            set: { name in model.setPhotoStatusOverride(name: name.isEmpty ? nil : name) }
+        )
     }
 
     /// Every demo control does the same two things: change the fake server,

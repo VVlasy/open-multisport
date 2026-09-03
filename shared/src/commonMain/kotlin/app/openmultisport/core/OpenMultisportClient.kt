@@ -13,6 +13,7 @@ import app.openmultisport.core.model.AssignAccessResult
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.DeviceInstallationInfo
 import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.SmsCodeResult
 import app.openmultisport.core.model.SmsConfirmResult
 import app.openmultisport.core.model.FailureReason
@@ -149,8 +150,14 @@ class OpenMultisportClient(
     }
 
     // -------------------------------------------------------------- snapshot
-    /** The last snapshot written to storage, if any. Never hits the network. */
-    fun cachedSnapshot(): CardSnapshot? =
+    /**
+     * The last snapshot written to storage, if any, read through the photo
+     * status override. Never hits the network.
+     */
+    fun cachedSnapshot(): CardSnapshot? = storedSnapshot()?.let(::withPhotoOverride)
+
+    /** The snapshot exactly as stored - the server's photo status, no override. */
+    private fun storedSnapshot(): CardSnapshot? =
         secureStore.read(StoreKeys.SNAPSHOT)?.let { SnapshotCodec.decode(it) }
 
     /**
@@ -179,7 +186,7 @@ class OpenMultisportClient(
             return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Signed out during refresh")
         }
         secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(snapshot))
-        Outcome.Success(snapshot)
+        Outcome.Success(withPhotoOverride(snapshot))
     }
 
     /** Builds the snapshot, retrying once from stored credentials on a 401. */
@@ -280,9 +287,13 @@ class OpenMultisportClient(
      * trip - so the banner is right immediately and stays right offline.
      */
     fun markPhotoPending(snapshot: CardSnapshot): CardSnapshot {
-        val updated = snapshot.copy(photoVerificationStatus = PhotoVerificationStatus.UNVERIFIED)
+        // Written from the stored copy, not the argument: what the caller
+        // holds may carry the developer override, which must not be saved as
+        // fact.
+        val updated = (storedSnapshot() ?: snapshot)
+            .copy(photoVerificationStatus = PhotoVerificationStatus.UNVERIFIED)
         secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(updated))
-        return updated
+        return withPhotoOverride(updated)
     }
 
     /**
@@ -300,7 +311,9 @@ class OpenMultisportClient(
      * rather than a full refresh of a card that has not changed.
      */
     suspend fun refreshPhotoStatusIfUnresolved(): CardSnapshot? {
-        val cached = cachedSnapshot() ?: return null
+        // The server's own status decides whether there is anything to
+        // resolve; an override on top changes what is shown, not what is asked.
+        val cached = storedSnapshot() ?: return null
         val current = cached.photoVerificationStatus
         val unresolved = current == PhotoVerificationStatus.UNVERIFIED ||
             current == PhotoVerificationStatus.REJECTED ||
@@ -315,8 +328,74 @@ class OpenMultisportClient(
 
         val updated = cached.copy(photoVerificationStatus = fresh)
         secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(updated))
-        return updated
+        return withPhotoOverride(updated)
     }
+
+    // ------------------------------------------------- photo status override
+    /**
+     * The developer override of the photo verification status, or null when
+     * the server's answer stands. A setting rather than account data: it
+     * survives sign-out like the login mode does.
+     */
+    val photoStatusOverride: PhotoVerificationStatus?
+        get() = secureStore.read(StoreKeys.PHOTO_STATUS_OVERRIDE)
+            ?.let { stored -> PhotoVerificationStatus.entries.firstOrNull { it.name == stored } }
+
+    /** [photoStatusOverride] by enum name, for Swift. */
+    val photoStatusOverrideName: String? get() = photoStatusOverride?.name
+
+    /**
+     * Forces the photo status every consumer sees - the card screen's notice,
+     * the setup and hand-off gates, the watch payload - whatever the server
+     * says. Null lifts it.
+     *
+     * A lens over the snapshot, not a write into it: the stored snapshot keeps
+     * the server's own answer and the override is applied on every read. So
+     * lifting it shows the last real status at once, offline included, and a
+     * refresh under the override cannot mistake the override for the truth.
+     *
+     * @return the cached snapshot as it now reads, for the caller to apply.
+     */
+    fun setPhotoStatusOverride(status: PhotoVerificationStatus?): CardSnapshot? {
+        if (status == null) {
+            secureStore.delete(StoreKeys.PHOTO_STATUS_OVERRIDE)
+        } else {
+            secureStore.write(StoreKeys.PHOTO_STATUS_OVERRIDE, status.name)
+        }
+        return cachedSnapshot()
+    }
+
+    /** [setPhotoStatusOverride] by enum name, for Swift; an unknown name lifts it. */
+    fun setPhotoStatusOverrideNamed(name: String?): CardSnapshot? =
+        setPhotoStatusOverride(
+            name?.let { wanted -> PhotoVerificationStatus.entries.firstOrNull { it.name == wanted } },
+        )
+
+    private fun withPhotoOverride(snapshot: CardSnapshot): CardSnapshot {
+        val override = photoStatusOverride ?: return snapshot
+        return if (snapshot.photoVerificationStatus == override) snapshot
+        else snapshot.copy(photoVerificationStatus = override)
+    }
+
+    // ---------------------------------------------------------- failed visits
+    /**
+     * Whether a reader has just refused this card, and why.
+     *
+     * Meant to be polled while the code is on screen - see
+     * [FAILED_VISIT_POLL_MILLIS] - so it is quiet: null is the usual answer,
+     * and a failure is reported, not thrown, like everything else here.
+     */
+    suspend fun checkFailedVisit(): Outcome<FailedVisit?> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        Outcome.Success(provider.checkFailedVisit(session))
+    }
+
+    /**
+     * Non-generic bridge for Swift and Compose: the refused visit, or null for
+     * both "nothing to report" and "could not ask". A poll that fires every
+     * few seconds has no use for the difference - the next one will tell.
+     */
+    suspend fun fetchFailedVisit(): FailedVisit? = checkFailedVisit().successOrNull
 
     suspend fun fetchSubmitPhotoChange(): String {
         return when (val result = submitPhotoChange()) {
@@ -770,6 +849,16 @@ class OpenMultisportClient(
     }
 
     fun storedCredentialsJson(): String? = secureStore.read(StoreKeys.CREDENTIALS)
+
+    companion object {
+        /**
+         * How often the card screen asks about a refused check-in, in millis.
+         * The official app's `FailedVisitCallLoop` re-arms at three seconds; a
+         * reader tuned to that cadence has its reason on screen within the
+         * same beat.
+         */
+        const val FAILED_VISIT_POLL_MILLIS: Long = 3_000L
+    }
 
     // --------------------------------------------------------------- private
     private fun readSession(): Session? =

@@ -171,6 +171,32 @@ the snapshot fields above plus a clock. This is the strongest possible version
 of the offline design in [WATCH.md](WATCH.md): a plain generator, not a TOTP/HMAC
 engine. (It also means the rotation provides no real anti-sharing protection.)
 
+## Failed-visit poll and photo status — what the official app does (decompile, 2026-09-03)
+
+`POST /api/v2/{country}/{lang}/Notification/GetFailedVisitError` is sent by
+`ScanCardViewModel.FailedVisitCallLoop` with an **empty urlencoded body**
+(`EmptyBodyUrlEncoded`), every **3 s** for as long as the QR page is open,
+paused when the app sleeps. `204` means nothing to report. Anything else is a
+`FailedVisitErrorResponse { Title, Content, RegistrationStatus }` — a body has
+never been captured, so the wire casing is unconfirmed and the clone's DTO
+accepts both. On a body the official app **stops both loops, hides the QR and
+draws a red box** with `Title` and `Content` in its place until the page is
+reopened or the app resumes, and logs `qr_error` with `RegistrationStatus`.
+The clone polls on the same cadence and stop rule (`OpenMultisportClient
+.fetchFailedVisit`) but shows the answer as a **dismissable dialog and leaves
+the code on screen**.
+
+Photo verification, for the record: `GetUserPhotoVerificationStatus` is a GET
+keyed on the local installation id, cached for **24 h**
+(`UserPhotoVerificationState`) and re-asked while the answer is not Verified.
+It drives one infobox on the card page and an analytics event for Rejected;
+it **gates nothing** — the card screen's state and the QR generator both look
+only at whether the registered installation matches the local one — and the
+app never writes it except optimistically to Unverified after
+`SubmitPhotoChange`. The QR carries no photo state (side-by-side photos of
+the official app and the clone at the same second decoded to identical
+payloads). Whether a desk asks for ID is the facility's process.
+
 ## History and limits
 
 - **Visits endpoint:** none seen. No history call appeared in the captured

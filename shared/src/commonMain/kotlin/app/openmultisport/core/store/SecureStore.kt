@@ -55,6 +55,13 @@ object StoreKeys {
     const val DEVICE_BINDING = "device_binding.v1"
 
     /**
+     * The developer override of the photo verification status, by enum name.
+     * A setting, not account data: it survives sign-out like the login mode
+     * does, and only the factory reset clears it.
+     */
+    const val PHOTO_STATUS_OVERRIDE = "photo_status_override.v1"
+
+    /**
      * The phone number card setup was confirmed with.
      *
      * Kept because it is the one thing about the registration a member can

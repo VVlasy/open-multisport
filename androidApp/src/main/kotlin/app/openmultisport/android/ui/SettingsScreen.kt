@@ -43,6 +43,7 @@ fun SettingsScreen(viewModel: CardViewModel, onBack: () -> Unit, onSetUpCard: ()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(CoreEnvironment.providerChoice(context)) }
     var deviceMode by remember { mutableStateOf(CoreEnvironment.loginDeviceMode(context)) }
+    var photoOverride by remember { mutableStateOf(viewModel.photoStatusOverrideName) }
     // The demo backend is a plain object, so nothing recomposes on its own.
     var demoRevision by remember { mutableIntStateOf(0) }
     var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
@@ -79,6 +80,20 @@ fun SettingsScreen(viewModel: CardViewModel, onBack: () -> Unit, onSetUpCard: ()
                 }
             }
 
+            SectionTitle("Photo status override")
+            Column(Modifier.selectableGroup()) {
+                PHOTO_OVERRIDE_CHOICES.forEach { (label, name) ->
+                    ChoiceRow(label, photoOverride == name) {
+                        photoOverride = name
+                        viewModel.setPhotoStatusOverride(name)
+                    }
+                }
+            }
+            Text(
+                "Applies to every screen and the watch until set back to the server's answer.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+
             OutlinedButton(onClick = onSetUpCard, modifier = Modifier.fillMaxWidth()) {
                 Text("Run card setup again")
             }
@@ -109,6 +124,10 @@ fun SettingsScreen(viewModel: CardViewModel, onBack: () -> Unit, onSetUpCard: ()
                 onClick = { runDemo { DemoBackend.clearVirtualAccess() } },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Remove card from all devices") }
+            OutlinedButton(
+                onClick = { runDemo { DemoBackend.refuseNextVisit() } },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Refuse the next visit") }
             OutlinedButton(
                 onClick = { runDemo { DemoBackend.approvePhoto() } },
                 modifier = Modifier.fillMaxWidth(),
@@ -175,6 +194,15 @@ fun SettingsScreen(viewModel: CardViewModel, onBack: () -> Unit, onSetUpCard: ()
         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
     }
 }
+
+/** Label to enum name; null is the server's own answer. */
+private val PHOTO_OVERRIDE_CHOICES = listOf(
+    "Server's answer" to null,
+    "Approved" to "VERIFIED",
+    "In review" to "UNVERIFIED",
+    "Re-verification" to "REVERIFICATION",
+    "Rejected" to "REJECTED",
+)
 
 private fun demoPhotoLabel(): String = when (DemoBackend.photoStatus.name) {
     "VERIFIED" -> "Approved"

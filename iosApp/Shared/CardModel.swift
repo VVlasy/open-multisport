@@ -42,6 +42,7 @@ final class CardModel: ObservableObject {
 
     deinit {
         ticker?.invalidate()
+        failedVisitPoller?.invalidate()
     }
 
     var isSignedIn: Bool { client.isSignedIn }
@@ -150,6 +151,81 @@ final class CardModel: ObservableObject {
         apply(client.markPhotoPending(snapshot: snapshot))
     }
 
+    // MARK: - Photo status override
+
+    /// The developer override of the photo status, by the Kotlin enum's name,
+    /// or nil when the server's answer stands.
+    var photoStatusOverrideName: String? { client.photoStatusOverrideName }
+
+    /// Forces the photo status every screen and the watch see; nil lifts it.
+    /// The snapshot is re-read through the override and re-applied, so the
+    /// notice, the gates and the next watch sync all change together.
+    func setPhotoStatusOverride(name: String?) {
+        if let updated = client.setPhotoStatusOverrideNamed(name: name) {
+            apply(updated)
+        }
+        objectWillChange.send()
+    }
+
+    // MARK: - Refused visits
+
+    /// A check-in a reader has just turned away, in the operator's words. Set
+    /// by the poll below and cleared when the person dismisses it.
+    @Published private(set) var failedVisit: FailedVisit?
+
+    private var failedVisitPoller: Timer?
+    private var isCheckingFailedVisit = false
+    /// The poll runs only while the card screen is in front.
+    private var isCardScreenVisible = false
+
+    /// The official app's `FailedVisitCallLoop` runs for exactly as long as its
+    /// code page is open, asks every three seconds, and stops at the first
+    /// answer - which it then draws in place of the code. Ours keeps the same
+    /// cadence and stop rule but shows the answer as a dialog and leaves the
+    /// code alone: a code that vanished would leave nothing to try again with
+    /// at the desk.
+    func cardScreenAppeared() {
+        isCardScreenVisible = true
+        startFailedVisitPolling()
+    }
+
+    func cardScreenDisappeared() {
+        isCardScreenVisible = false
+        stopFailedVisitPolling()
+    }
+
+    func dismissFailedVisit() {
+        failedVisit = nil
+    }
+
+    private func startFailedVisitPolling() {
+        stopFailedVisitPolling()
+        guard isCardScreenVisible, isSignedIn else { return }
+        let interval = TimeInterval(OpenMultisportClient.companion.FAILED_VISIT_POLL_MILLIS) / 1000
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.checkFailedVisit() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        failedVisitPoller = timer
+    }
+
+    private func stopFailedVisitPolling() {
+        failedVisitPoller?.invalidate()
+        failedVisitPoller = nil
+    }
+
+    private func checkFailedVisit() async {
+        // Only while there is a code here a reader could have refused, and
+        // never two requests in flight at once.
+        guard !isCheckingFailedVisit, failedVisit == nil, code != nil,
+              !needsCardSetup, !isDeviceSuperseded, !isCardOnWatch else { return }
+        isCheckingFailedVisit = true
+        defer { isCheckingFailedVisit = false }
+        guard let refused = try? await client.fetchFailedVisit() else { return }
+        failedVisit = refused
+        stopFailedVisitPolling()
+    }
+
     func apply(_ snapshot: CardSnapshot) {
         // Settle the device binding before the view reads it, so a card that
         // now lives on another device blocks the code instead of showing a
@@ -191,6 +267,7 @@ final class CardModel: ObservableObject {
         tick()
         startTicking()
         startForegroundRefresh()
+        startFailedVisitPolling()
     }
 
     func suspend() {
@@ -198,6 +275,7 @@ final class CardModel: ObservableObject {
         ticker = nil
         foregroundRefresher?.invalidate()
         foregroundRefresher = nil
+        stopFailedVisitPolling()
     }
 
     /// How often a foregrounded app re-asks the server on its own. Five

@@ -87,6 +87,8 @@ data class MultisportEndpoints(
         "/api/v2/$country/$lang/Notification/GetUnseenNotificationCount?lookbackDays=$lookbackDays"
     fun updateNotificationStatusPath(): String = "/api/v2/$country/$lang/Notification/UpdatePushNotificationStatus"
     fun upsertConsentsPath(): String = "/api/v2/$country/$lang/Notification/UpsertUserNotificationConsents"
+    /** Polled while the code is on screen; `204` unless a reader just refused the card. */
+    fun failedVisitErrorPath(): String = "/api/v2/$country/$lang/Notification/GetFailedVisitError"
 
     // ── Photo change (v1, Register) ──────────────────────────────────
     fun checkPhotoChangeLimitPath(): String = "/api/v1/$country/$lang/Register/CheckIfPhotoChangeLimitHasBeenExceeded"

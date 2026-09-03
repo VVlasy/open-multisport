@@ -2,6 +2,7 @@ package app.openmultisport.core
 
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceBindingChange
+import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Outcome
 import app.openmultisport.core.model.PhotoVerificationStatus
@@ -10,6 +11,7 @@ import app.openmultisport.core.provider.FakeProvider
 import app.openmultisport.core.provider.ProviderAuthException
 import app.openmultisport.core.model.Card
 import app.openmultisport.core.model.Session
+import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.store.InMemorySecureStore
 import app.openmultisport.core.store.StoreKeys
 import kotlin.coroutines.cancellation.CancellationException
@@ -479,5 +481,114 @@ class OpenMultisportClientTest {
         client.signIn("me@example.test", "secret")
 
         assertFailsWith<CancellationException> { client.refreshSnapshot() }
+    }
+
+    // ------------------------------------------------------ failed visits
+
+    @Test
+    fun aRefusedVisitIsPassedThroughAndNothingIsAskedWhenSignedOut() = runTest {
+        val provider = FakeProvider().apply {
+            failedVisit = FailedVisit("Entry refused", "Already used here today", "2")
+        }
+        val (client, _, _) = client(provider)
+
+        // Signed out: quiet, and the provider is never bothered.
+        assertNull(client.fetchFailedVisit())
+        assertEquals(0, provider.failedVisitChecks)
+
+        client.signIn("me@example.test", "secret")
+        assertEquals("Entry refused", client.fetchFailedVisit()?.title)
+
+        provider.failedVisit = null
+        assertNull(client.fetchFailedVisit())
+        assertEquals(2, provider.failedVisitChecks)
+    }
+
+    @Test
+    fun aProviderFailureWhilePollingIsNullNotAThrow() = runTest {
+        val provider = object : FakeProvider() {
+            override suspend fun checkFailedVisit(session: Session): FailedVisit? = throw FakeProvider.networkFailure()
+        }
+        val (client, _, _) = client(provider)
+        client.signIn("me@example.test", "secret")
+
+        assertNull(client.fetchFailedVisit())
+        assertEquals(FailureReason.NETWORK, client.checkFailedVisit().failureOrNull?.reason)
+    }
+
+    // ------------------------------------------------ photo status override
+
+    @Test
+    fun thePhotoStatusOverrideIsALensOverTheStoredSnapshot() = runTest {
+        val provider = FakeProvider().apply { photoStatus = PhotoVerificationStatus.VERIFIED }
+        val (client, _, store) = client(provider)
+        client.signIn("me@example.test", "secret")
+        client.refreshSnapshot()
+        assertEquals(PhotoVerificationStatus.VERIFIED, client.cachedSnapshot()?.photoVerificationStatus)
+        assertNull(client.photoStatusOverride)
+
+        val overridden = client.setPhotoStatusOverride(PhotoVerificationStatus.REJECTED)
+
+        assertEquals(PhotoVerificationStatus.REJECTED, overridden?.photoVerificationStatus)
+        assertEquals(PhotoVerificationStatus.REJECTED, client.cachedSnapshot()?.photoVerificationStatus)
+        assertEquals("REJECTED", client.photoStatusOverrideName)
+        // A refresh under the override still reads the override...
+        val refreshed = (client.refreshSnapshot() as Outcome.Success).value
+        assertEquals(PhotoVerificationStatus.REJECTED, refreshed.photoVerificationStatus)
+        // ...but stores the server's answer, untouched.
+        val stored = SnapshotCodec.decode(store.read(StoreKeys.SNAPSHOT)!!)!!
+        assertEquals(PhotoVerificationStatus.VERIFIED, stored.photoVerificationStatus)
+        // Lifting it shows the real status at once, with no network involved.
+        provider.failCard = FakeProvider.networkFailure()
+        assertEquals(PhotoVerificationStatus.VERIFIED, client.setPhotoStatusOverride(null)?.photoVerificationStatus)
+        assertNull(client.photoStatusOverride)
+    }
+
+    @Test
+    fun theOverrideByNameAcceptsEnumNamesAndLiftsOnAnythingElse() = runTest {
+        val (client, _, _) = client()
+        client.signIn("me@example.test", "secret")
+        client.refreshSnapshot()
+
+        assertEquals(PhotoVerificationStatus.UNVERIFIED, client.setPhotoStatusOverrideNamed("UNVERIFIED")?.photoVerificationStatus)
+        assertEquals(PhotoVerificationStatus.UNVERIFIED, client.photoStatusOverride)
+        client.setPhotoStatusOverrideNamed("not a status")
+        assertNull(client.photoStatusOverride)
+        client.setPhotoStatusOverrideNamed("REJECTED")
+        client.setPhotoStatusOverrideNamed(null)
+        assertNull(client.photoStatusOverride)
+    }
+
+    @Test
+    fun markingThePhotoPendingUnderAnOverrideKeepsTheStoredStatusHonest() = runTest {
+        val provider = FakeProvider().apply { photoStatus = PhotoVerificationStatus.VERIFIED }
+        val (client, _, store) = client(provider)
+        client.signIn("me@example.test", "secret")
+        client.refreshSnapshot()
+        client.setPhotoStatusOverride(PhotoVerificationStatus.VERIFIED)
+        provider.photoStatus = PhotoVerificationStatus.UNVERIFIED
+
+        val shown = client.markPhotoPending(client.cachedSnapshot()!!)
+
+        // The override still wins on screen, and the store says what really happened.
+        assertEquals(PhotoVerificationStatus.VERIFIED, shown.photoVerificationStatus)
+        val stored = SnapshotCodec.decode(store.read(StoreKeys.SNAPSHOT)!!)!!
+        assertEquals(PhotoVerificationStatus.UNVERIFIED, stored.photoVerificationStatus)
+        // The stored status is the one judged unresolved, so a visit can still resolve it.
+        provider.photoStatus = PhotoVerificationStatus.VERIFIED
+        assertNotNull(client.refreshPhotoStatusIfUnresolved())
+        assertEquals(PhotoVerificationStatus.VERIFIED, SnapshotCodec.decode(store.read(StoreKeys.SNAPSHOT)!!)?.photoVerificationStatus)
+    }
+
+    @Test
+    fun theOverrideSurvivesSignOutLikeASetting() = runTest {
+        val (client, _, _) = client()
+        client.signIn("me@example.test", "secret")
+        client.setPhotoStatusOverride(PhotoVerificationStatus.REJECTED)
+
+        client.signOut()
+
+        assertEquals(PhotoVerificationStatus.REJECTED, client.photoStatusOverride)
+        assertNull(client.cachedSnapshot())
     }
 }

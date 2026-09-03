@@ -1,6 +1,7 @@
 package app.openmultisport.core.provider.demo
 
 import app.openmultisport.core.model.AssignAccessResult
+import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.PhotoChangeResult
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.SmsCodeResult
@@ -119,7 +120,28 @@ object DemoBackend {
      */
     var refusePhotoChange: Boolean = false
 
+    /**
+     * What the demo's readers say the next time the card screen asks. One
+     * shot, and in memory only: the server's own semantics are uncaptured,
+     * and the official app stops asking after the first answer anyway.
+     */
+    var pendingFailedVisit: FailedVisit? = null
+        private set
+
     // ── Developer controls ────────────────────────────────────────────
+
+    /** Mimics a reader turning the member away, in the words a real one uses. */
+    fun refuseNextVisit() {
+        pendingFailedVisit = FailedVisit(
+            title = "Entry refused",
+            content = "This card has already been used at this facility today. " +
+                "One visit per facility per day.",
+            registrationStatus = "DEMO",
+        )
+    }
+
+    /** What the demo provider hands the poll: the pending refusal, once. */
+    fun takeFailedVisit(): FailedVisit? = pendingFailedVisit.also { pendingFailedVisit = null }
 
     /** Mimics the member setting the card up on a different phone. */
     fun moveCardToAnotherDevice() {
@@ -162,6 +184,7 @@ object DemoBackend {
         photoStatus = PhotoVerificationStatus.VERIFIED
         smsOutstanding = false
         refusePhotoChange = false
+        pendingFailedVisit = null
         photoSubmittedAtMillis = null
         backing?.delete(StoreKeys.DEMO_BACKEND)
     }

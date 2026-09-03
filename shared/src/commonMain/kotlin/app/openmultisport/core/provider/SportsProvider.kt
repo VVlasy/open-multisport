@@ -10,6 +10,7 @@ import app.openmultisport.core.model.AssignAccessResult
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.DeviceInstallationInfo
 import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.SmsCodeResult
 import app.openmultisport.core.model.SmsConfirmResult
 import app.openmultisport.core.model.PhotoChangeLimitStatus
@@ -82,6 +83,17 @@ interface SportsProvider {
     suspend fun serverTimeMillis(): Long? = null
 
     suspend fun loadPhotoVerificationStatus(session: Session): PhotoVerificationStatus? = null
+
+    // ── Failed visits ────────────────────────────────────────────────
+    /**
+     * A check-in a reader has just refused, or null - the normal answer.
+     *
+     * The official app asks every three seconds for as long as the code is on
+     * screen, which is the only way a member learns why a turnstile said no:
+     * the code itself looks the same either way. Providers with no such
+     * signal keep the default.
+     */
+    suspend fun checkFailedVisit(session: Session): FailedVisit? = null
 
     // ── Photo change ─────────────────────────────────────────────────
     suspend fun checkPhotoChangeLimit(session: Session): PhotoChangeLimitStatus = PhotoChangeLimitStatus.UNKNOWN

@@ -314,3 +314,9 @@
 "Privacy policy" = "Ochrana osobních údajů";
 "Terms of use" = "Podmínky užívání";
 "iPhone not nearby" = "iPhone není poblíž";
+/* cs — failed-visit dialog and developer photo override, machine translation, needs native review */
+"Photo status override" = "Vynucený stav fotografie";
+"Server's answer" = "Podle serveru";
+"Check-in refused" = "Vstup odmítnut";
+"The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Vynucený stav fotografie platí pro všechny obrazovky i hodinky, dokud ho nevrátíte na odpověď serveru.";
+"Refuse the next visit" = "Odmítnout příští vstup";
