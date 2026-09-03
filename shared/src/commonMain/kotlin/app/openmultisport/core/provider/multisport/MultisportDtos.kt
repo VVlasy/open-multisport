@@ -1,7 +1,9 @@
 package app.openmultisport.core.provider.multisport
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
@@ -53,6 +55,23 @@ internal data class GetUserCardDetailsDto(
     val deviceToken: String? = null,
     val notificationMarketingConsent: Boolean? = null,
     val notificationSystemConsent: Boolean? = null,
+)
+
+/**
+ * `POST /api/v2/{c}/{l}/Notification/GetFailedVisitError`.
+ *
+ * Answers `204` with no body when there is nothing to say, which is nearly
+ * always; this is the shape of the rest, from the app's
+ * `FailedVisitErrorResponse`. A body has never been captured, so both casings
+ * are accepted: the wire has been camelCase everywhere else, the C# is
+ * PascalCase, and a guess that is wrong here shows up as an empty dialog.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class FailedVisitErrorDto(
+    @JsonNames("Title") val title: String? = null,
+    @JsonNames("Content") val content: String? = null,
+    @JsonNames("RegistrationStatus") val registrationStatus: String? = null,
 )
 
 /** `GET /api/v1/{c}/{l}/Card/GetUserPhotoVerificationStatus`. */

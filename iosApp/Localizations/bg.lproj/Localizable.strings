@@ -314,3 +314,9 @@
 "Privacy policy" = "Политика за поверителност";
 "Terms of use" = "Условия за ползване";
 "iPhone not nearby" = "iPhone не е наблизо";
+/* bg — failed-visit dialog and developer photo override, machine translation, needs native review */
+"Photo status override" = "Принудителен статус на снимката";
+"Server's answer" = "Според сървъра";
+"Check-in refused" = "Отказан вход";
+"The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Принудителният статус на снимката важи за всички екрани и часовника, докато не го върнете към отговора на сървъра.";
+"Refuse the next visit" = "Откажи следващия вход";

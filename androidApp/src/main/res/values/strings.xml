@@ -315,4 +315,10 @@
     <string name="about_terms">Terms of use</string>
     <string name="about_privacy">Privacy policy</string>
     <string name="settings_sign_out_footer">Signing out also revokes the card on your watch.</string>
+    <!-- Failed-visit dialog and the developer photo-status override -->
+    <string name="settings_photo_override">Photo status override</string>
+    <string name="photo_override_server">Server\'s answer</string>
+    <string name="settings_photo_override_footer">The photo status override applies to every screen and the watch until it is set back to the server\'s answer.</string>
+    <string name="demo_refuse_next_visit">Refuse the next visit</string>
+    <string name="failed_visit_title_fallback">Check-in refused</string>
 </resources>

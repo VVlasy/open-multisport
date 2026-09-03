@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openmultisport.android.AvatarStore
 import app.openmultisport.android.CachedRemoteImage
@@ -99,6 +101,7 @@ fun CardScreen(viewModel: CardViewModel) {
     val lastContact by viewModel.link.lastWatchContactAt.collectAsStateWithLifecycle()
     val isTransferPending by viewModel.link.isTransferPending.collectAsStateWithLifecycle()
     val isReclaimPending by viewModel.link.isReclaimPending.collectAsStateWithLifecycle()
+    val failedVisit by viewModel.failedVisit.collectAsStateWithLifecycle()
 
     var showTransferSheet by remember { mutableStateOf(false) }
     var showReclaimSheet by remember { mutableStateOf(false) }
@@ -125,6 +128,27 @@ fun CardScreen(viewModel: CardViewModel) {
             }
             viewModel.refreshPhotoStatusIfUnresolved()
         }
+    }
+
+    // Polls only while this screen is in front and the app is resumed, the
+    // way the official app's loop runs only while its code page is open.
+    LifecycleResumeEffect(Unit) {
+        viewModel.startFailedVisitPolling()
+        onPauseOrDispose { viewModel.stopFailedVisitPolling() }
+    }
+
+    failedVisit?.let { refused ->
+        // A dialog over the code, not instead of it: the official app swaps
+        // its QR for a red box, but a code that is gone cannot be tried again
+        // at the desk while the reason is read.
+        AlertDialog(
+            onDismissRequest = viewModel::dismissFailedVisit,
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissFailedVisit) { Text(stringResource(R.string.common_ok)) }
+            },
+            title = { Text(refused.title.ifBlank { stringResource(R.string.failed_visit_title_fallback) }) },
+            text = { Text(refused.content) },
+        )
     }
 
     // Shown on arrival at the state, and on returning to a screen that is

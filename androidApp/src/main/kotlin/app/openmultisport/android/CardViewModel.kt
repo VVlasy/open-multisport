@@ -10,6 +10,7 @@ import app.openmultisport.core.model.CardSetupOutcome
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.NotificationConsents
 import app.openmultisport.core.model.NotificationsResult
 import app.openmultisport.core.model.Outcome
@@ -101,6 +102,14 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _status = MutableStateFlow<Status>(Status.Idle)
     val status: StateFlow<Status> = _status.asStateFlow()
+
+    /**
+     * A check-in a reader has just turned away, in the operator's words. Set
+     * by the poll below and cleared when the person dismisses the dialog.
+     */
+    private val _failedVisit = MutableStateFlow<FailedVisit?>(null)
+    val failedVisit: StateFlow<FailedVisit?> = _failedVisit.asStateFlow()
+    private var failedVisitPoll: Job? = null
 
     private val _isSignedIn = MutableStateFlow(false)
     val isSignedIn: StateFlow<Boolean> = _isSignedIn.asStateFlow()
@@ -301,6 +310,8 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         // is *this* one when it is constructed, so a client left over from
         // before the sign-out still answers with the id just thrown away.
         replaceClient(CoreEnvironment.rebuildClient(app))
+        stopFailedVisitPolling()
+        _failedVisit.value = null
         _status.value = Status.NeedsSignIn
         _isSignedIn.value = false
         _unseenCount.value = 0
@@ -538,6 +549,54 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     fun runDemo(change: () -> Unit) {
         change()
         load(forceRefresh = true)
+    }
+
+    // ── Refused visits ────────────────────────────────────────────────
+
+    /**
+     * Asks every few seconds whether a reader has refused the card, for as
+     * long as the card screen is in front and the app is resumed. Same
+     * cadence and stop rule as the official app's `FailedVisitCallLoop`, which
+     * runs only while its code page is open and quits at the first answer.
+     * The answer becomes a dialog the person dismisses; the code stays put,
+     * because a code that vanished could not be tried again at the desk.
+     */
+    fun startFailedVisitPolling() {
+        if (failedVisitPoll?.isActive == true) return
+        failedVisitPoll = viewModelScope.launch {
+            while (isActive) {
+                delay(OpenMultisportClient.FAILED_VISIT_POLL_MILLIS)
+                // Only while there is a code here a reader could have refused.
+                val facts = _facts.value
+                if (!client.isSignedIn || facts.needsCardSetup || facts.isCardOnWatch || _code.value == null) continue
+                val refused = client.fetchFailedVisit() ?: continue
+                _failedVisit.value = refused
+                break
+            }
+        }
+    }
+
+    fun stopFailedVisitPolling() {
+        failedVisitPoll?.cancel()
+        failedVisitPoll = null
+    }
+
+    fun dismissFailedVisit() {
+        _failedVisit.value = null
+    }
+
+    // ── Photo status override ─────────────────────────────────────────
+
+    /** The developer override by enum name; null means the server's answer stands. */
+    val photoStatusOverrideName: String? get() = client.photoStatusOverrideName
+
+    /**
+     * Forces the photo status through the core, so the notice here and the
+     * watch's warning change together: the re-read snapshot goes through
+     * [apply], which is also what reconciles the wrist.
+     */
+    fun setPhotoStatusOverride(name: String?) {
+        client.setPhotoStatusOverrideNamed(name)?.let { apply(it) }
     }
 
     // ── Internals ─────────────────────────────────────────────────────

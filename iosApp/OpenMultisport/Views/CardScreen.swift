@@ -172,19 +172,42 @@ struct CardScreen: View {
                 CardSetupScreen()
             }
             .refreshable { await model.load(forceRefresh: true) }
+            .alert(failedVisitTitle, isPresented: failedVisitShown) {
+                Button("OK", role: .cancel) { model.dismissFailedVisit() }
+            } message: {
+                Text(model.failedVisit?.content ?? "")
+            }
             .onAppear {
                 raiseBrightness()
                 announceElsewhereIfNeeded()
                 offerSetupIfNeeded()
+                model.cardScreenAppeared()
             }
             .onDisappear {
                 restoreBrightness()
+                model.cardScreenDisappeared()
                 // The moment after a reader has seen the code is when the photo
                 // status can legitimately flip, so this is where the official
                 // app re-reads it. Nothing happens unless it was unresolved.
                 Task { await model.refreshPhotoStatusIfUnresolved() }
             }
         }
+    }
+
+    /// The reader's reason, as a dialog over the code rather than instead of
+    /// it: the official app swaps its QR for a red box, but a code that is
+    /// gone cannot be tried again at the desk while the message is read.
+    private var failedVisitShown: Binding<Bool> {
+        Binding(
+            get: { model.failedVisit != nil },
+            set: { shown in if !shown { model.dismissFailedVisit() } }
+        )
+    }
+
+    /// The server's own title where it gave one; the words are the operator's.
+    private var failedVisitTitle: String {
+        let title = model.failedVisit?.title ?? ""
+        return title.isEmpty ? L("Check-in refused") : title
     }
 
     /// How much room the check-in code takes. Whatever stands in for it uses

@@ -294,4 +294,10 @@
     <string name="about_terms">Uvjeti korištenja</string>
     <string name="about_privacy">Politika privatnosti</string>
     <string name="settings_sign_out_footer">Odjava opoziva karticu i na vašem satu.</string>
+    <!-- Failed-visit dialog and the developer photo-status override -->
+    <string name="settings_photo_override">Prisilni status fotografije</string>
+    <string name="photo_override_server">Odgovor poslužitelja</string>
+    <string name="settings_photo_override_footer">Prisilni status fotografije vrijedi za sve zaslone i sat dok ga ne vratite na odgovor poslužitelja.</string>
+    <string name="demo_refuse_next_visit">Odbij sljedeći ulaz</string>
+    <string name="failed_visit_title_fallback">Ulaz odbijen</string>
 </resources>

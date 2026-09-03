@@ -18,6 +18,7 @@ import app.openmultisport.core.model.SmsCodeResult
 import app.openmultisport.core.model.SmsConfirmResult
 import app.openmultisport.core.model.PhotoChangeLimitStatus
 import app.openmultisport.core.model.PhotoChangeResult
+import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.Session
 import app.openmultisport.core.model.Symbology
@@ -225,6 +226,27 @@ class MultisportProvider(
             "3", "Reverification" -> PhotoVerificationStatus.REVERIFICATION
             else -> PhotoVerificationStatus.UNKNOWN
         }
+    }
+
+    // ── Failed visits ──────────────────────────────────────────────
+    /**
+     * `POST Notification/GetFailedVisitError` with an empty form body, the way
+     * the official app's `ScanCardViewModel.FailedVisitCallLoop` sends it
+     * every three seconds while the code is on screen. `204` is the normal
+     * answer; a body means a reader turned the member away and says why.
+     */
+    override suspend fun checkFailedVisit(session: Session): FailedVisit? {
+        requireConfigured()
+        val dto = api.postFormOrNull<FailedVisitErrorDto>(
+            path = endpoints.failedVisitErrorPath(),
+            form = emptyMap(),
+            token = session.accessToken,
+        ) ?: return null
+        val title = dto.title?.trim().orEmpty()
+        val content = dto.content?.trim().orEmpty()
+        // A 200 with nothing in it is still nothing to show.
+        if (title.isEmpty() && content.isEmpty()) return null
+        return FailedVisit(title = title, content = content, registrationStatus = dto.registrationStatus)
     }
 
     // ── Photo change ───────────────────────────────────────────────

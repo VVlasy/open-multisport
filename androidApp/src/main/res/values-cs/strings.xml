@@ -294,4 +294,10 @@
     <string name="about_terms">Podmínky užívání</string>
     <string name="about_privacy">Ochrana osobních údajů</string>
     <string name="settings_sign_out_footer">Odhlášením se karta odvolá i z vašich hodinek.</string>
+    <!-- Failed-visit dialog and the developer photo-status override -->
+    <string name="settings_photo_override">Vynucený stav fotografie</string>
+    <string name="photo_override_server">Podle serveru</string>
+    <string name="settings_photo_override_footer">Vynucený stav fotografie platí pro všechny obrazovky i hodinky, dokud ho nevrátíte na odpověď serveru.</string>
+    <string name="demo_refuse_next_visit">Odmítnout příští vstup</string>
+    <string name="failed_visit_title_fallback">Vstup odmítnut</string>
 </resources>

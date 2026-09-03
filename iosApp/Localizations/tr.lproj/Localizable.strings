@@ -314,3 +314,9 @@
 "Privacy policy" = "Gizlilik politikası";
 "Terms of use" = "Kullanım koşulları";
 "iPhone not nearby" = "iPhone yakında değil";
+/* tr — failed-visit dialog and developer photo override, machine translation, needs native review */
+"Photo status override" = "Fotoğraf durumu geçersiz kılma";
+"Server's answer" = "Sunucunun yanıtı";
+"Check-in refused" = "Giriş reddedildi";
+"The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlar ve saat için geçerlidir.";
+"Refuse the next visit" = "Bir sonraki girişi reddet";

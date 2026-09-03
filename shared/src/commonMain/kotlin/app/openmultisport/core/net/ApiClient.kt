@@ -22,6 +22,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.request
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.coroutines.cancellation.CancellationException
@@ -128,6 +129,26 @@ class ApiClient(
         }
     }
 
+    /**
+     * [postForm] for an endpoint that answers `204` when it has nothing to
+     * say - null then. An empty [form] sends an empty urlencoded body, which
+     * is exactly the official app's `EmptyBodyUrlEncoded`.
+     */
+    suspend inline fun <reified Res> postFormOrNull(
+        path: String,
+        form: Map<String, String>,
+        token: String? = null,
+    ): Res? = callOrNull {
+        http.post(baseUrl + path) {
+            applyCommonHeaders(token)
+            setBody(
+                FormDataContent(
+                    Parameters.build { form.forEach { (key, value) -> append(key, value) } },
+                ),
+            )
+        }
+    }
+
     suspend fun postEmpty(path: String, token: String? = null) {
         val response = http.post(baseUrl + path) { applyCommonHeaders(token) }
         ensureSuccess(response)
@@ -143,7 +164,23 @@ class ApiClient(
 
     /** Runs a request, turning transport and status failures into provider errors. */
     @PublishedApi
-    internal suspend inline fun <reified T> call(request: () -> HttpResponse): T {
+    internal suspend inline fun <reified T> call(request: () -> HttpResponse): T = decode(perform(request))
+
+    /**
+     * [call] for an endpoint whose "nothing to report" is `204 No Content`:
+     * null then, the decoded body otherwise. The official app's client maps
+     * NoContent to `default(T)` the same way; the failed-visit poll is the one
+     * caller, and it asks every few seconds.
+     */
+    @PublishedApi
+    internal suspend inline fun <reified T> callOrNull(request: () -> HttpResponse): T? {
+        val response = perform(request)
+        if (response.status == HttpStatusCode.NoContent) return null
+        return decode(response)
+    }
+
+    @PublishedApi
+    internal suspend inline fun perform(request: () -> HttpResponse): HttpResponse {
         val response = try {
             request()
         } catch (cancellation: CancellationException) {
@@ -154,7 +191,12 @@ class ApiClient(
             throw ProviderException(FailureReason.NETWORK, failure.message ?: "network request failed", failure)
         }
         ensureSuccess(response)
-        return try {
+        return response
+    }
+
+    @PublishedApi
+    internal suspend inline fun <reified T> decode(response: HttpResponse): T =
+        try {
             response.body()
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -165,7 +207,6 @@ class ApiClient(
                 failure,
             )
         }
-    }
 
     @PublishedApi
     internal suspend fun ensureSuccess(response: HttpResponse) {

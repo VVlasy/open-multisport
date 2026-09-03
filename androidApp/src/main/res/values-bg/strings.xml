@@ -294,4 +294,10 @@
     <string name="about_terms">Условия за ползване</string>
     <string name="about_privacy">Политика за поверителност</string>
     <string name="settings_sign_out_footer">Излизането отменя картата и на вашия часовника.</string>
+    <!-- Failed-visit dialog and the developer photo-status override -->
+    <string name="settings_photo_override">Принудителен статус на снимката</string>
+    <string name="photo_override_server">Според сървъра</string>
+    <string name="settings_photo_override_footer">Принудителният статус на снимката важи за всички екрани и часовника, докато не го върнете към отговора на сървъра.</string>
+    <string name="demo_refuse_next_visit">Откажи следващия вход</string>
+    <string name="failed_visit_title_fallback">Отказан вход</string>
 </resources>

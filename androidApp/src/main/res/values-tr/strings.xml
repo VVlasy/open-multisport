@@ -294,4 +294,10 @@
     <string name="about_terms">Kullanım koşulları</string>
     <string name="about_privacy">Gizlilik politikası</string>
     <string name="settings_sign_out_footer">Çıkış yapmak kartı saatinizden da geri alır.</string>
+    <!-- Failed-visit dialog and the developer photo-status override -->
+    <string name="settings_photo_override">Fotoğraf durumu geçersiz kılma</string>
+    <string name="photo_override_server">Sunucunun yanıtı</string>
+    <string name="settings_photo_override_footer">Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlar ve saat için geçerlidir.</string>
+    <string name="demo_refuse_next_visit">Bir sonraki girişi reddet</string>
+    <string name="failed_visit_title_fallback">Giriş reddedildi</string>
 </resources>

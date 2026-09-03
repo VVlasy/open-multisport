@@ -3,8 +3,10 @@ package app.openmultisport.core.provider
 import app.openmultisport.core.model.Card
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.CheckInCredential
+import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Member
+import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.Session
 import app.openmultisport.core.model.Symbology
 import app.openmultisport.core.model.UsageSummary
@@ -70,6 +72,20 @@ open class FakeProvider(
 
     override suspend fun signOut(session: Session) {
         signOuts++
+    }
+
+    var photoStatus: PhotoVerificationStatus? = null
+
+    override suspend fun loadPhotoVerificationStatus(session: Session): PhotoVerificationStatus? = photoStatus
+
+    /** What the reader says when asked; null is the quiet answer. */
+    var failedVisit: FailedVisit? = null
+    var failedVisitChecks = 0
+        private set
+
+    override suspend fun checkFailedVisit(session: Session): FailedVisit? {
+        failedVisitChecks++
+        return failedVisit
     }
 
     companion object {

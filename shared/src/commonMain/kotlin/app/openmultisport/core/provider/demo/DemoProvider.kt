@@ -9,6 +9,7 @@ import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.DeviceInstallationInfo
 import app.openmultisport.core.model.DeviceRegistrationInfo
+import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.Member
 import app.openmultisport.core.model.Notification
 import app.openmultisport.core.model.NotificationConsents
@@ -129,6 +130,8 @@ class DemoProvider(
         if (DemoBackend.virtualAccessInstallationId == null) return null
         return DemoBackend.photoStatusAt(clock.nowMillis())
     }
+
+    override suspend fun checkFailedVisit(session: Session): FailedVisit? = DemoBackend.takeFailedVisit()
 
     // ── M5: Notifications ───────────────────────────────────────────
 

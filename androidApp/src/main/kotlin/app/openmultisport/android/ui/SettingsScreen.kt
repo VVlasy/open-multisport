@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhonelinkErase
 import androidx.compose.material.icons.filled.PrivacyTip
@@ -128,6 +129,8 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     var showRegionPicker by remember { mutableStateOf(false) }
     var showProviderPicker by remember { mutableStateOf(false) }
     var showDeviceModePicker by remember { mutableStateOf(false) }
+    var showPhotoOverridePicker by remember { mutableStateOf(false) }
+    var photoOverride by remember { mutableStateOf(viewModel.photoStatusOverrideName) }
     // The demo backend is a plain object and cannot notify anyone; bumped by
     // every demo control to redraw the state lines above them.
     var demoRevision by remember { mutableIntStateOf(0) }
@@ -401,10 +404,15 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
 
             // ── Developer ────────────────────────────────────────────
             if (developerMode) {
-                SettingsSection(title = stringResource(R.string.settings_developer)) {
+                SettingsSection(
+                    title = stringResource(R.string.settings_developer),
+                    footer = stringResource(R.string.settings_photo_override_footer),
+                ) {
                     PickerRow(stringResource(R.string.settings_backend), facts.providerChoice.displayName) { showProviderPicker = true }
                     RowDivider()
                     PickerRow(stringResource(R.string.settings_login_device_id), deviceModeLabel(facts.loginDeviceMode)) { showDeviceModePicker = true }
+                    RowDivider()
+                    PickerRow(stringResource(R.string.settings_photo_override), photoOverrideLabel(photoOverride)) { showPhotoOverridePicker = true }
                     RowDivider()
                     ActionRow(Icons.Default.RestartAlt, stringResource(R.string.settings_run_setup_again), tint = Tone.orange) { showCardSetup = true }
                     RowDivider()
@@ -436,6 +444,8 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                         ActionRow(Icons.Default.PhonelinkErase, stringResource(R.string.demo_register_elsewhere)) { runDemo { DemoBackend.moveCardToAnotherDevice() } }
                         RowDivider()
                         ActionRow(Icons.Default.CreditCard, stringResource(R.string.demo_remove_all)) { runDemo { DemoBackend.clearVirtualAccess() } }
+                        RowDivider()
+                        ActionRow(Icons.Default.PanTool, stringResource(R.string.demo_refuse_next_visit)) { runDemo { DemoBackend.refuseNextVisit() } }
                         RowDivider()
                         ActionRow(Icons.Default.Verified, stringResource(R.string.demo_approve_photo)) { runDemo { DemoBackend.approvePhoto() } }
                         RowDivider()
@@ -528,6 +538,22 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
         ) { name ->
             showDeviceModePicker = false
             LoginDeviceMode.entries.firstOrNull { it.name == name }?.let { viewModel.setLoginDeviceMode(it) }
+        }
+    }
+    if (showPhotoOverridePicker) {
+        // Forces the photo status through the core, so the card's notice and
+        // the watch's warning see the same thing. Empty means the server's
+        // answer stands.
+        ChoiceDialog(
+            title = stringResource(R.string.settings_photo_override),
+            options = PHOTO_OVERRIDE_CHOICES.map { it to photoOverrideLabel(it.ifEmpty { null }) },
+            selected = photoOverride ?: "",
+            onDismiss = { showPhotoOverridePicker = false },
+        ) { name ->
+            showPhotoOverridePicker = false
+            val chosen = name?.takeIf { it.isNotEmpty() }
+            photoOverride = chosen
+            viewModel.setPhotoStatusOverride(chosen)
         }
     }
     if (showPhotoChange) PhotoChangeDialog(viewModel) { showPhotoChange = false }
@@ -660,6 +686,15 @@ private fun diagnosticLabel(raw: String): String = when (raw) {
 private fun deviceModeLabel(mode: LoginDeviceMode): String = when (mode) {
     LoginDeviceMode.GENERATE -> stringResource(R.string.device_mode_generate)
     LoginDeviceMode.COPY -> stringResource(R.string.device_mode_copy)
+}
+
+/** Enum names the override picker offers; the empty key is the server's own answer. */
+private val PHOTO_OVERRIDE_CHOICES = listOf("", "VERIFIED", "UNVERIFIED", "REVERIFICATION", "REJECTED")
+
+@Composable
+private fun photoOverrideLabel(name: String?): String = when (name) {
+    null -> stringResource(R.string.photo_override_server)
+    else -> demoPhotoLabel(PhotoVerificationStatus.entries.firstOrNull { it.name == name } ?: PhotoVerificationStatus.UNKNOWN)
 }
 
 @Composable
