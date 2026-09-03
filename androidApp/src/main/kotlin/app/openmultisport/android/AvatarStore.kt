@@ -42,6 +42,9 @@ object AvatarStore {
         return BitmapFactory.decodeFile(file.absolutePath)
     }
 
+    fun exists(context: Context, providerId: String, account: String? = null): Boolean =
+        load(context, providerId, account) != null
+
     fun delete(context: Context, providerId: String) {
         file(context, providerId).delete()
         ownerFile(context, providerId).delete()

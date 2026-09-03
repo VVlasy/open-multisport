@@ -7,8 +7,9 @@ Done and verified:
 - Shared Kotlin core, 35 passing tests, including the RFC 4226/6238/4648/4231
   vectors that prove the offline code derivation is correct
 - `DemoProvider` - the whole app runs, phone and watch, with no backend
-- Android and Wear OS apps assembling to debug **and** release APKs, with the
-  release APK checked to confirm minification keeps every serializer
+- Android and Wear OS apps at parity with the Apple ones (September 2026):
+  card, setup, photo change, notifications, settings, six languages, the
+  custody rules between phone and wrist, a Tile and a complication
 - Capture toolkit: mitmproxy addon, analyser and replay, exercised end to end
 - iOS and watchOS apps written, with an XcodeGen project
 
@@ -49,10 +50,9 @@ you observed, and work through the `TODO(sniff)` markers in
 
 ## Phase 3 - make it good on the wrist
 
-- A watch face complication - one tap from the face is the difference between
-  using this and not
-- A Wear OS Tile for the same reason
-- Keep the screen awake while the code is displayed
+Done on both watches: a face complication, a Wear OS Tile, and the screen kept
+awake while the code is displayed. Left:
+
 - Handle the expired-code state honestly if the API turns out to issue
   short-lived codes
 

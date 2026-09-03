@@ -3,11 +3,11 @@
 Three workstreams, in the order they are worth doing. The first two need only
 what exists today; the third is gated on a paid Apple Developer membership.
 
-A fourth lives elsewhere: **Android and Wear are behind the Apple apps**, and
-the list is in [DEVICE-FLOWS.md Part 3](DEVICE-FLOWS.md) rather than duplicated
-here, because most of it is about the device-identity contract that document
-already explains. Nothing under `androidApp/` or `wearApp/` has been compiled
-since the card-setup work landed, which is the first item on it.
+A fourth is the Android side. It is now at parity with the Apple apps and
+compiles; what it has not had is a real pair of devices. [DEVICE-FLOWS.md
+Part 3](DEVICE-FLOWS.md) records what shipped there and the on-device checklist
+that is still open - the same custody matrix as section 2 below, run on a Wear
+OS watch.
 
 ## 1. Photo change flow — end-to-end test
 

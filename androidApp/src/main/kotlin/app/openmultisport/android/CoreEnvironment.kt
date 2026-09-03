@@ -7,16 +7,17 @@ import app.openmultisport.core.SystemClock
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.SportsProvider
+import app.openmultisport.core.provider.demo.DemoBackend
 import app.openmultisport.core.provider.demo.DemoProvider
 import app.openmultisport.core.provider.multisport.MultisportEndpoints
 import app.openmultisport.core.provider.multisport.MultisportProvider
+import app.openmultisport.core.provider.multisport.MultisportRegion
 import app.openmultisport.core.store.AndroidKeystoreSecureStore
+import app.openmultisport.core.store.StoreKeys
+import java.io.File
 import java.util.UUID
 
-/**
- * Chooses the provider. The demo one is the default so the app runs end to end
- * before the real API has been captured - see docs/SNIFFING.md.
- */
+/** Which backend the app talks to. The real one by default; the demo is a developer tool. */
 enum class ProviderChoice(val displayName: String) {
     DEMO("Demo"),
     MULTISPORT("MultiSport"),
@@ -37,16 +38,81 @@ enum class LoginDeviceMode(val displayName: String) {
     COPY("Copy from server"),
 }
 
+/**
+ * Chooses the provider and builds the one client the process uses.
+ *
+ * Sharing the client is what lets the app work with no UI on screen: the Data
+ * Layer launches the app in the background to deliver a watch's message, and
+ * that launch builds no Activity, so there is no view model to ask. The link
+ * reaches for this instead, and when the UI is up both look at the same
+ * session, server-time offset and cached snapshot rather than two clients
+ * quietly disagreeing.
+ */
 object CoreEnvironment {
+
+    private const val PREFS = "open_multisport"
+    private const val KEY_PROVIDER = "provider"
+    private const val KEY_REGION = "region"
+    private const val KEY_DEVICE_ID = "device_id"
+    private const val KEY_DEVICE_MODE = "login_device_mode"
+    private const val KEY_DEVELOPER = "developer_mode"
+    private const val KEY_BRIGHTNESS = "card_full_brightness"
+    private const val KEY_REVIEW_MODE = "review_mode"
+
+    /**
+     * The credentials App Review signs in with. Entering exactly these on the
+     * sign-in screen quietly switches the app to its own Demo backend, so a
+     * reviewer can walk the entire flow - SMS, photo, the card on the watch -
+     * without a real membership account or a real SMS.
+     */
+    const val REVIEW_EMAIL = "appreview@openmultisport.app"
+    const val REVIEW_PASSWORD = "Turnstile-9241"
+
+    fun isReviewLogin(email: String, password: String): Boolean =
+        email.equals(REVIEW_EMAIL, ignoreCase = true) && password == REVIEW_PASSWORD
+
+    /**
+     * True while the app is standing in the Demo backend for App Review.
+     *
+     * It is Demo underneath, but must not *look* like the developer demo: no
+     * "the code is 123456" hints, no demo callouts.
+     */
+    fun isReviewMode(context: Context): Boolean = prefs(context).getBoolean(KEY_REVIEW_MODE, false)
+
+    fun setReviewMode(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_REVIEW_MODE, enabled).apply()
+    }
 
     fun providerChoice(context: Context): ProviderChoice {
         val stored = prefs(context).getString(KEY_PROVIDER, null)
-        return ProviderChoice.entries.firstOrNull { it.name == stored } ?: ProviderChoice.DEMO
+        // The real backend by default: demo was the right default while the
+        // API was unmapped, and is a developer tool now that it is.
+        return ProviderChoice.entries.firstOrNull { it.name == stored } ?: ProviderChoice.MULTISPORT
     }
 
     fun setProviderChoice(context: Context, choice: ProviderChoice) {
         prefs(context).edit().putString(KEY_PROVIDER, choice.name).apply()
     }
+
+    /**
+     * The MultiSport region (country) the user picked. Null until first launch.
+     *
+     * It sets the `country`/`lang` path segments and the login `country_code`,
+     * so it must match the account's country.
+     */
+    fun region(context: Context): String? = prefs(context).getString(KEY_REGION, null)
+
+    fun setRegion(context: Context, code: String) {
+        prefs(context).edit().putString(KEY_REGION, code).apply()
+    }
+
+    fun hasSelectedRegion(context: Context): Boolean = region(context) != null
+
+    /** The regions the app supports, from the shared core (single source). */
+    val regions: List<MultisportRegion> get() = MultisportEndpoints.REGIONS
+
+    fun currentRegion(context: Context): MultisportRegion? =
+        region(context)?.let { code -> regions.firstOrNull { it.code == code } }
 
     fun loginDeviceMode(context: Context): LoginDeviceMode {
         val stored = prefs(context).getString(KEY_DEVICE_MODE, null)
@@ -60,30 +126,16 @@ object CoreEnvironment {
     /**
      * A stable per-install identifier - this device's stand-in for the official
      * app's `AppInstallationId`. Minted once and kept until sign-out.
+     *
+     * Lowercase, to match .NET's canonical GUID form: the app compares it
+     * against the server's `currentVAPhoneInstallationId` by string equality.
      */
     fun deviceId(context: Context): String {
         val prefs = prefs(context)
-        prefs.getString(KEY_DEVICE_ID, null)?.let { return it }
-        val generated = UUID.randomUUID().toString()
+        prefs.getString(KEY_DEVICE_ID, null)?.let { return it.lowercase() }
+        val generated = UUID.randomUUID().toString().lowercase()
         prefs.edit().putString(KEY_DEVICE_ID, generated).apply()
         return generated
-    }
-
-    /**
-     * Whether the developer controls are shown.
-     *
-     * Behind a door because what is in there is not cosmetic: switching the
-     * backend, flipping the login device id to copy - which makes two devices
-     * show the same code, something the real app never does - and re-running
-     * card setup, which sends a real SMS and moves the real card. Sticky once
-     * found, because making someone tap ten times twice is a joke that stops
-     * being funny immediately.
-     */
-    fun developerMode(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_DEVELOPER, false)
-
-    fun setDeveloperMode(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_DEVELOPER, enabled).apply()
     }
 
     /** Forgets this install's id, so the next login mints a fresh one. */
@@ -91,7 +143,34 @@ object CoreEnvironment {
         prefs(context).edit().remove(KEY_DEVICE_ID).apply()
     }
 
-    /** What the SMS registration calls tell the server about this phone. */
+    /**
+     * Whether the developer controls are shown.
+     *
+     * Behind a door because what is in there is not cosmetic: switching the
+     * backend, flipping the login device id to copy - which makes two devices
+     * show the same code - and re-running card setup, which sends a real SMS
+     * and moves the real card. Sticky once found.
+     */
+    fun developerMode(context: Context): Boolean = prefs(context).getBoolean(KEY_DEVELOPER, false)
+
+    fun setDeveloperMode(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DEVELOPER, enabled).apply()
+    }
+
+    /** Full brightness while the code is on screen. On by default. */
+    fun cardFullBrightness(context: Context): Boolean = prefs(context).getBoolean(KEY_BRIGHTNESS, true)
+
+    fun setCardFullBrightness(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BRIGHTNESS, enabled).apply()
+    }
+
+    /**
+     * What the SMS registration calls tell the server about this phone.
+     *
+     * The official app sends the real make, model and OS, and the account's
+     * device list is what a member reads to recognise their own phones - so
+     * sending a placeholder would put a stranger in that list.
+     */
     fun deviceInfo(): DeviceInfo = DeviceInfo(
         phoneName = Build.MODEL ?: "Android",
         osVersionNumber = Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString(),
@@ -99,12 +178,33 @@ object CoreEnvironment {
         phoneModel = Build.MODEL ?: "Android",
     )
 
-    fun createClient(context: Context): OpenMultisportClient {
-        val deviceId = deviceId(context)
-        val provider: SportsProvider = when (providerChoice(context)) {
+    fun endpoints(context: Context): MultisportEndpoints =
+        MultisportEndpoints.forCountry(region(context) ?: "cz")
+
+    @Volatile
+    private var cachedClient: OpenMultisportClient? = null
+
+    /** The one client for the process. */
+    fun client(context: Context): OpenMultisportClient {
+        cachedClient?.let { return it }
+        synchronized(this) {
+            cachedClient?.let { return it }
+            return makeClient(context).also { cachedClient = it }
+        }
+    }
+
+    /** Rebuilds the shared client - after switching provider or region, say. */
+    fun rebuildClient(context: Context): OpenMultisportClient = synchronized(this) {
+        makeClient(context).also { cachedClient = it }
+    }
+
+    private fun makeClient(context: Context): OpenMultisportClient {
+        val app = context.applicationContext
+        val deviceId = deviceId(app)
+        val provider: SportsProvider = when (providerChoice(app)) {
             ProviderChoice.DEMO -> DemoProvider(SystemClock, deviceId)
             ProviderChoice.MULTISPORT -> {
-                val endpoints = MultisportEndpoints.CZ
+                val endpoints = endpoints(app)
                 MultisportProvider(
                     endpoints = endpoints,
                     api = ApiClient(
@@ -116,25 +216,44 @@ object CoreEnvironment {
                 )
             }
         }
+        val store = AndroidKeystoreSecureStore(app)
+        // The demo's "server side" lives in the same store, attached here so a
+        // demo registration survives a relaunch the way a real one does.
+        DemoBackend.attach(store)
         return OpenMultisportClient(
             provider = provider,
-            secureStore = AndroidKeystoreSecureStore(context),
+            secureStore = store,
             clock = SystemClock,
             // Non-null only in generate mode: the client then treats the card as
             // live here alone, and prompts for setup otherwise.
-            localInstallationId = deviceId.takeIf {
-                loginDeviceMode(context) == LoginDeviceMode.GENERATE
-            },
+            localInstallationId = deviceId.takeIf { loginDeviceMode(app) == LoginDeviceMode.GENERATE },
             deviceInfo = deviceInfo(),
         )
     }
 
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /**
+     * Everything a delete-and-reinstall would remove, removed. The caller
+     * exits the process afterwards; a next launch is then indistinguishable
+     * from a first one. The server is not touched.
+     */
+    fun resetToFactory(context: Context) {
+        val app = context.applicationContext
+        val store = AndroidKeystoreSecureStore(app)
+        for (key in listOf(
+            StoreKeys.SESSION, StoreKeys.SNAPSHOT, StoreKeys.CREDENTIALS, StoreKeys.TRANSFER_STATE,
+            StoreKeys.DEVICE_BINDING, StoreKeys.SETUP_PHONE, StoreKeys.WATCH_CONTACT, StoreKeys.DEMO_BACKEND,
+        )) {
+            store.delete(key)
+        }
+        synchronized(this) { cachedClient = null }
+        for (name in listOf(PREFS, "open_multisport_secure", "open_multisport_wear", "open_multisport_language")) {
+            app.deleteSharedPreferences(name)
+        }
+        for (directory in listOf(app.filesDir, app.cacheDir)) {
+            directory?.listFiles()?.forEach { File(it.path).deleteRecursively() }
+        }
+    }
 
-    private const val PREFS = "open_multisport"
-    private const val KEY_PROVIDER = "provider"
-    private const val KEY_DEVICE_ID = "device_id"
-    private const val KEY_DEVICE_MODE = "login_device_mode"
-    private const val KEY_DEVELOPER = "developer_mode"
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

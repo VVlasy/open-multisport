@@ -123,7 +123,7 @@ is described here.
 |---|---|---|
 | 1. Block QR **and** avatar when not matching | **Done (both)** | iOS `CardScreen` gates the code, `PhotoVerificationBanner`, `CardSummary` (avatar) and `UsageRow` on one predicate. Android `CardViewModel.apply()` reconciles before publishing state and exposes `SetupState`; its `CardScreen` swaps the code and card details for `SetupPanel`. |
 | 2. Logout nulls device id + avatar | **Done** | `CardModel.signOut()` calls `CoreEnvironment.clearDeviceId()`, `AvatarStore.delete`, `WatchAvatar.Cache.delete`. |
-| 3. Two login modes | **Done, default flipped, both platforms** | The picker defaults to **generate**, not copy — a deliberate change from the plan: the point is to behave like the real app, one device at a time. iOS has it in developer settings, Android in its new Settings screen. |
+| 3. Two login modes | **Done, default flipped, both platforms** | The picker defaults to **generate**, not copy — a deliberate change from the plan: the point is to behave like the real app, one device at a time. Both platforms keep it in developer settings. |
 | 4. Skip / null tolerance | **Done** | `CheckInCredential.None`; `loadCredential` returns it instead of throwing; the card screen prompts for setup; `doSubmit` refuses without a chosen photo or without a card on this device. |
 | 5. Photo pending + account keying | **Done, differently** | Optimistic `UNVERIFIED` lives in the core (`OpenMultisportClient.markPhotoPending`, so it is cached and survives a relaunch offline). The avatar file is still keyed on the provider but **stamped** with the account id, and a load for a different account wipes it — same guard as `GetUserPhoto`, less churn than re-keying the watch wire format. |
 
@@ -186,9 +186,8 @@ Two further corrections to Part 1c and 1d while we are here:
   switching it to the local id once the clone owns an installation. It is
   diagnostic only — the gate is `reconcileDeviceBinding` — so it was left alone
   rather than changed without a capture to check it against.
-- **No face check on Android.** iOS runs `VNDetectFaceLandmarksRequest` over the
-  chosen photo and warns when it finds none. Android has no equivalent without
-  adding ML Kit, so its photo step previews without that advisory.
+- **The face check on Android uses the platform's `FaceDetector`,** not ML
+  Kit; it is advisory on both platforms and never blocks a submission.
 
 ### How to exercise this without a real account
 
@@ -207,136 +206,86 @@ setup screen names. Nothing in the demo touches a real account.
 
 ---
 
-## PART 3 — WHAT'S LEFT (Android and Wear)
+## PART 3 — ANDROID AND WEAR OS
 
-The implementation plan that stood here has been executed; Part 2 records what
-shipped and where it departed from the plan. What remains is that the Android
-and Wear apps are behind the Apple ones, and the device-identity work has just
-widened the gap: Android now runs the same generate-mode contract, so the
-places it *cannot* follow the phone matter more than they did.
+The list that stood here - 38 gaps from a survey of the three surfaces - was
+executed on 3 September 2026 as the Android port (`feature/android-app`).
+Every item is recorded below against what was built, followed by what is
+still open, which is now about devices rather than code.
 
-Everything below was checked against the tree, not remembered: 38 gaps were
-claimed by a survey of the three surfaces, 3 were refuted on inspection, and
-what is left is here. Where an item says Android has nothing, that means a grep
-for the call site returned nothing — the shared core usually already exposes
-what is needed.
+### What shipped
 
-### 0. Blocking everything else
+**The phone app** (`androidApp/`) is a screen-for-screen twin of the iPhone
+app, written against the same core:
 
-- [ ] **Build it.** Nothing under `androidApp/` or `wearApp/` has been compiled
-      since the card-setup work landed — the machine that wrote it has an
-      Android SDK without platform 36 and no accepted licence. Expect the first
-      pass to be import and Compose-signature fixes, not design changes:
-      `sdkmanager --licenses`, then `./gradlew :androidApp:compileDebugKotlin
-      :wearApp:compileDebugKotlin`.
-
-### 1. Wear has no custody (this document's subject)
-
-The Apple watch is a peer: the card can be handed to it, it holds its own
-credentials, refreshes on its own, and can be revoked. Wear is a mirror that
-receives snapshots and nothing else. `WatchSync` already defines the whole
-contract; the Wear side reads three of its keys.
-
-| `WatchSync` key | Apple reads it | Wear reads it |
+| iOS | Android | Notes |
 |---|---|---|
-| `SNAPSHOT_KEY`, `VERSION_KEY` | yes | yes |
-| `REVOKE_KEY` | yes | yes (added with the setup work) |
-| `TRANSFER_KEY`, `CREDENTIALS_KEY`, `REGION_KEY` | yes | **no** |
-| `CUSTODY_KEY`, `CUSTODY_AT_KEY` | yes | **no** |
+| `CardModel` | `CardViewModel` | Same split: snapshot from the network, code from the clock, and a `Facts` value recomputed whenever custody, the binding or the photo status could have moved |
+| `PhoneConnectivity` | `WearLink` | Process singleton, reached from the listener service and the background worker as well as the UI - see [WATCH.md](WATCH.md) for the Data Layer mapping |
+| `AppDelegate` + `BGAppRefreshTask` | `OpenMultisportApp` + `RefreshWorker` (WorkManager, 6h) | Keeps the watch's copy fresh while the phone app sits unopened |
+| `CardScreen`, `CardSummary`, `UsageRow` | `CardScreen.kt` | Masthead, transfer link, code slot with the blurred / setup / rejected states, photo block with the verification notice, art + number + status + plan + valid until, member since, pull to refresh, "Updated hh:mm", full brightness |
+| `CardSetupScreen` | `CardSetupScreen.kt` | The one-screen wizard: hero, checklist, callouts, pinned button, the same cancel semantics |
+| `PhotoChangeScreen` + `FaceCheck` | `PhotoChangeScreen.kt` + `FaceCheck` | The face check uses the platform's own `android.media.FaceDetector`, so no ML Kit; advisory only, as on iOS |
+| `NotificationsScreen` | `NotificationsScreen.kt` | List, unseen badge derived from the list, mark-read on appearance, consents in Settings |
+| `SettingsScreen` | `SettingsScreen.kt` | General, notifications, photo, watch (status panel, actions, connection details), device registration (verdict pill, ten-tap door, diagnostics), developer, demo backend, about, sign out |
+| `RegionPickerScreen` | `RegionPickerScreen.kt` | First launch, and again from Settings; `MultisportEndpoints.forCountry` instead of the hardcoded `CZ` |
+| `Localization` | `androidCommon/.../Localization.kt` | The same six languages, switchable at runtime, generated from the iOS tables by `scripts/android-strings.py`; the watch mirrors the phone's choice |
+| App Review door | `CoreEnvironment.isReviewLogin` | Same credentials, same behaviour |
 
-- [ ] **Read the custody stamp.** `CUSTODY_KEY` / `CUSTODY_AT_KEY` exist so a
-      late-delivered instruction cannot undo a newer one. Wear ignores both, so
-      Data Layer reordering can silently resurrect stale state. Cheapest item
-      here and the one that prevents a whole class of bug.
-- [ ] **Transfer to the watch.** `TRANSFER_KEY` + `CREDENTIALS_KEY` +
-      `REGION_KEY`, a `WearFileStore` equivalent of iOS's, and the phone-side
-      panel that says the card is on the wrist. This is what makes the Wear app
-      useful with the phone at home.
-- [ ] **Reclaim, and the 48-hour revoke-after-disconnect rule.**
-      `OpenMultisportClient` already has `reclaimToPhone`, `revokeFromWatch`
-      and `canRevokeAfterDisconnect`; no Android UI calls any of them.
-- [ ] **Pin the card to one watch.** `isForeignWatch` and `recordWatchDeviceId`
-      have no Android call sites, and `WearMainActivity` sends `ByteArray(0)` as
-      its request body, so the watch never names itself. The Data Layer
-      broadcasts to every connected node — a phone paired to two Wear watches
-      would hand the card to both. Worse than the Apple side, where
-      WatchConnectivity talks to one at a time.
-- [ ] **Say "card removed" rather than going blank.** A revoke deletes
-      `snapshot.json` and nothing else, so the watch falls through to the
-      cold-start empty state — which tells the wearer to open the phone app and
-      send the card, exactly the wrong advice after a sign-out revoke.
-- [ ] **Get the face onto the wrist.** Wear renders a bare barcode: no photo,
-      no holder name, no card status. Not a straight port — the Data Layer needs
-      an `Asset` where WatchConnectivity took raw `Data`.
-- [ ] **Show the photo-verification warning.** The status is already inside the
-      snapshot on disk; this is display work with no protocol change.
-- [ ] **A tile or complication.** `OpenMultisportWatchWidget/CardComplication`
-      has no Wear counterpart, and glanceability is most of why a watch app
-      earns its place at a turnstile.
+**The Wear app** (`wearApp/`) is now a peer rather than a mirror-only
+receiver. Every `WatchSync` key is read:
 
-### 2. Android app parity
+- **Custody stamp.** `WatchReceiver.applyCustody` drops anything older than
+  the stamp on disk, and reads the stamp before the flags so a crash between
+  the two cannot reopen the door.
+- **Transfer, reclaim, revoke, sign-out.** The four instructions and the
+  three revoke reasons, each with the same on-screen sentence the Apple watch
+  uses. Credentials and region land in `WearStore`; a transferred watch
+  refreshes against the API on its own through `WatchFileStore`.
+- **Acknowledged hand-offs.** The watch writes its own state item; the phone
+  commits `transferToWatch` only when that item confirms the stamp. Both
+  sides read the retained items at launch, so a process death on either end
+  loses nothing.
+- **One watch.** The watch names itself with a per-install id in every
+  message and state item; a transfer carries the target; a second watch that
+  speaks up while the card is out is refused and revoked on a path addressed
+  to it alone, so the holder's item is untouched.
+- **48-hour rule.** Every check-in and every acknowledgement records contact
+  through `recordWatchContact`, and Settings offers the revoke once
+  `canRevokeAfterDisconnect` says so.
+- **The face on the wrist.** Photo and card art travel as Data Layer assets,
+  downscaled by `WatchImages`, cached on disk, and dropped when the card's
+  identity changes.
+- **Phone presence.** A connected node with the phone app's capability means
+  the phone is in range; the same grace-then-spinner-then-away sequence as
+  watchOS, and the same phone-gone slot.
+- **Tile and complication.** `CardTileService` and `CardComplicationService`
+  render from `CardFaceStore` - art, plan, masked number, active - and never
+  the code. Redrawn on request when the card changes.
+- The photo warnings, the "card removed" states, the language, the screen
+  kept on.
 
-- [ ] **Render the card photo.** `AvatarStore` was added for Android and card
-      setup writes to it, but nothing ever reads it — `AvatarStore.load` has
-      zero call sites, and `CardDetails` draws no image at all. The face is half
-      the card at a reader.
-- [ ] **Change photo.** `CardViewModel.submitPhotoChange` and
-      `photoChangeLimit` exist and no UI calls them: dead API waiting for a
-      screen. Setup can attach a photo; nothing can replace one afterwards.
-- [ ] **The photo-verification banner.** Android never reads
-      `snapshot.photoVerificationStatus`, so a card in review or rejected looks
-      identical to an approved one.
-- [ ] **Notifications.** No list, no unseen count, no consent switches — the
-      core has `loadNotifications`, `unseenNotificationCount`,
-      `loadNotificationConsents`, `setNotificationConsents` and Android calls
-      none of them.
-- [ ] **Region.** `MultisportEndpoints.CZ` is hardcoded;
-      `MultisportEndpoints.forCountry` and the first-launch region picker are
-      iOS-only. A non-Czech member cannot sign in on Android at all.
-- [ ] **Face check on the chosen photo.** iOS runs
-      `VNDetectFaceLandmarksRequest` and warns when it finds none. Android has
-      no equivalent without adding ML Kit, so a photo that will be bounced can
-      be submitted — and a submission is not free.
-- [ ] **Fix the countdown, which is a permanent lie.** `CheckInCodeEngine`
-      returns `secondsRemaining = 1` for the MultiSport credential, and the
-      Android label is driven by that alone — so it reads "New code in 1s"
-      forever. iOS has `isLiveCode` and says "‹n›s • Card on this iPhone"
-      instead. The render loop wants looking at too: it re-derives an HMAC and
-      re-encodes a barcode every second whether or not the code moved, and it
-      lives in `viewModelScope` rather than the screen's lifecycle, so it keeps
-      running off-screen.
-- [ ] **Show the rest of the card.** "Valid until" is the one fact a member
-      checks before turning up somewhere and Android does not show it;
-      `validUntilMillis`, `activatedAtMillis`, `isVirtualOnly` and
-      `loyaltyEnabled` all have zero Android call sites. `status.name` is
-      printed raw and uncoloured, so SUSPENDED reads like ACTIVE.
-- [ ] **Warn before signing out.** One unstyled tap revokes the Wear card,
-      discards this install's device id and deletes the stored face — after
-      which the full SMS setup has to be run again to get the card back.
-- [ ] **Card screen polish.** No masthead/`AppMark`, no full-brightness while
-      the code is on screen (the single most common reason a reader fails to
-      scan), no pull-to-refresh, and no "last updated" line — so on a screen
-      whose whole job is to be trusted offline, there is no way to tell whether
-      the snapshot behind the code is a minute or a week old.
-- [ ] **The device-registration diagnostics.** Android shows one line, the
-      installation id. `checkMatchingDevice`, `isSmsViaEmailAllowed`,
-      `readDeviceBinding` and `credentialDeviceId` have no Android call sites —
-      the exact facts needed to work out why a card will not show a code.
-- [ ] **Default to MultiSport, not Demo.** iOS defaults to `.multisport`;
-      Android defaults to `ProviderChoice.DEMO`, so a first-time user lands on a
-      sign-in form wired to the fake backend with no way to tell.
+### What is still open
 
-### 3. Smaller things
-
-- [ ] `MainActivity` is one 300-line file holding every composable. It was fine
-      when there was one screen; there are now three.
-- [ ] `MaterialTheme {}` takes no arguments and `themes.xml` inherits
-      `Theme.Material.Light.NoActionBar` — no colour scheme, no dark theme.
-- [ ] The Wear app has no "card is on the phone" state because it has no
-      custody; when it grows one, it needs the yellow notice its Apple
-      counterpart has.
-- [ ] The Android `SetupPanel` has no icon, no status line under it and no
-      fixed height, so the screen reflows when the panel swaps for the code.
+- [ ] **Run the custody matrix on a real pair.** The same on-wrist checklist
+      as [NEXT.md §2](NEXT.md), on a Wear OS watch paired to an Android phone.
+      Emulators need pairing through Android Studio's Device Manager first
+      (`scripts/android-emulators.sh` boots and provisions both, but cannot
+      pair them); the Data Layer does not connect two unpaired AVDs.
+- [ ] **A watch that speaks before any transfer.** The phone pins the holder
+      from `lastWatchDeviceId` at transfer time; with two watches paired and
+      neither having spoken yet, the first to acknowledge wins and the other
+      is revoked on contact. Confirm the sentence it shows reads right.
+- [ ] **Translations.** The five non-English tables are generated from the
+      iOS ones with the brand words swapped mechanically (iPhone → phone,
+      Apple Watch → watch); the declensions need a native reader, and the
+      sentences the matcher could not pair are English on Android
+      (`scripts/android-strings.py` prints the list).
+- [ ] **Play listing.** Nothing under `fastlane/` is Android-shaped yet, and
+      the trademark constraint in [APPSTORE.md](APPSTORE.md) applies to Play
+      as much as to the App Store.
+- `checkMatchingDevice()` still sends the remote id on Android as on iOS -
+  diagnostic only, unchanged on purpose.
 
 ---
 

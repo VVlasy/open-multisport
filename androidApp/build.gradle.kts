@@ -38,7 +38,10 @@ android {
         }
     }
 
-    sourceSets["main"].java.srcDirs("src/main/kotlin")
+    // androidCommon/ holds the Android-only half of the phone-watch contract
+    // and the language switch; both Android modules compile it from one place,
+    // the way both Apple targets compile iosApp/Shared.
+    sourceSets["main"].java.srcDirs("src/main/kotlin", "../androidCommon/src/main/kotlin")
 }
 
 dependencies {
@@ -52,6 +55,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material.icons.extended)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.play.services.wearable)
+    implementation(libs.kotlinx.coroutines.play.services)
 }

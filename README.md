@@ -7,11 +7,13 @@ One shared Kotlin core, four native apps — iPhone, Apple Watch, Android, Wear 
 The watch renders the code from a locally cached snapshot and advances it from
 the clock, so it works with the phone in a locker and no signal in the building.
 
-> **Status.** The core, the Android apps and the capture tooling are built and
-> verified. The Apple apps are written but have never been compiled — that needs
-> your Mac (`./scripts/gen-xcode.sh`). The MultiSport API itself is not mapped
-> yet; the app ships with a working demo provider so everything runs end to end
-> in the meantime. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status.** All four apps are built: the iPhone and Apple Watch apps against
+> the live MultiSport API, and — as of September 2026 — the Android and Wear OS
+> apps at feature parity with them: the same card screen, setup wizard, photo
+> change, notifications, settings, six languages, and the same custody rules
+> between phone and wrist, plus a Wear OS Tile and a watch-face complication.
+> The Demo backend runs the whole thing with no account. See
+> [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/DEVICE-FLOWS.md](docs/DEVICE-FLOWS.md).
 
 ---
 
@@ -20,8 +22,10 @@ the clock, so it works with the phone in a locker and no signal in the building.
 ### See it running now (no backend needed)
 
 ```bash
-# Android + Wear OS  (needs an Android SDK)
+# Android + Wear OS  (needs an Android SDK; the build downloads platform 36 itself)
 ./gradlew :androidApp:installDebug :wearApp:installDebug
+# ...or on emulators: scripts/android-emulators.sh creates and boots a phone
+# and a Wear OS AVD, pairs them, and installs both apps.
 
 # the shared core's test suite runs anywhere with a JDK
 ./gradlew :shared:jvmTest
@@ -107,11 +111,12 @@ Details, and the phone↔watch protocol: [docs/WATCH.md](docs/WATCH.md).
 | `shared/` | the Kotlin Multiplatform core and its tests |
 | `iosApp/` | XcodeGen spec and SwiftUI for iPhone and Apple Watch |
 | `androidApp/` | Compose phone app |
-| `wearApp/` | Wear OS app |
+| `wearApp/` | Wear OS app, Tile and complication |
+| `androidCommon/` | the Android-only half of the phone↔watch contract, compiled into both Android modules |
 | `tools/sniff/` | mitmproxy addon, capture / analyse / replay scripts |
 | `api/observed/` | generated endpoint inventory and OpenAPI draft (after a capture) |
 | `docs/` | architecture, sniffing, watch design, API notes, App Store, roadmap |
-| `scripts/` | macOS bootstrap, Xcode generation, `verify.sh` |
+| `scripts/` | macOS bootstrap, Xcode generation, Android emulators, `android-strings.py`, `verify.sh` |
 
 `./scripts/verify.sh` runs everything checkable on the current machine and skips
 what is not installed.

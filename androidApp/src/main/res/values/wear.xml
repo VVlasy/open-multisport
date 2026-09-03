@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Announces this app to the Wearable Data Layer, so the watch can tell
+     whether its phone has the app (and is in range) without a message. Keep
+     in step with WearKeys.PHONE_CAPABILITY. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string-array name="android_wear_capabilities" tools:ignore="UnusedResources">
+        <item>open_multisport_phone</item>
+    </string-array>
+</resources>

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Compose draws everything; the platform theme only needs to stay out of
-         the way and not add an action bar. -->
-    <style name="Theme.OpenMultisport" parent="android:Theme.Material.Light.NoActionBar" />
+         the way, follow the system's light/dark choice, and not add an action bar. -->
+    <style name="Theme.OpenMultisport" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>

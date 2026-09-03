@@ -1,4 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The English source for the watch. The other five languages are generated
+     from the iOS translations by scripts/android-strings.py. -->
 <resources>
-    <string name="app_name">MultiSport</string>
+    <string name="app_name" translatable="false">Open Multisport</string>
+    <string name="app_title" translatable="false">OpenMultisport</string>
+    <string name="tab_card">Card</string>
+    <string name="code_description">Check-in code</string>
+    <string name="tile_label" translatable="false">OpenMultisport</string>
+    <string name="tile_description">Opens your card, one tap from the watch face.</string>
+    <string name="tile_open_card">Open your card</string>
+    <string name="complication_active">Active</string>
+    <string name="status_active">Active</string>
+    <string name="status_suspended">Suspended</string>
+    <string name="status_expired">Expired</string>
+    <string name="status_unknown">Unknown</string>
+
+    <string name="watch_refresh">Refresh</string>
+    <string name="watch_try_again">Try again</string>
+    <string name="watch_expired">Expired</string>
+    <string name="watch_seconds" translatable="false">%1$ds</string>
+    <string name="watch_card_on_this_watch">Card on this watch</string>
+    <string name="watch_card_on_phone">Card on phone</string>
+    <string name="watch_looking_for_phone">Looking for your phone</string>
+    <string name="watch_left_this_period">%1$d left this period</string>
+    <string name="watch_visits">%1$d visits</string>
+    <string name="watch_photo_rejected_warning">Photo rejected — fix it on your phone</string>
+    <string name="watch_photo_pending_warning">Photo awaiting verification</string>
+    <string name="watch_no_card">Open the app on your phone to send your card here.</string>
+    <string name="watch_no_card_signed_out">Signed out. Sign in on your phone to use your card here.</string>
+
+    <string name="watch_signed_out_title">Signed out</string>
+    <string name="watch_card_elsewhere_title">Card is on another device</string>
+    <string name="watch_card_elsewhere_detail">The card was activated on a different device, so a code from this watch would be refused. Set it up again from your phone.</string>
+    <string name="watch_revoked_elsewhere_detail">The card was activated on a different device, so this watch and your phone are both the old one. Set it up again on your phone.</string>
+    <string name="watch_revoked_not_set_up_title">Card not set up yet</string>
+    <string name="watch_revoked_not_set_up_detail">The card is not set up on any device yet. Finish setting it up on your phone and it comes back here.</string>
+    <string name="watch_revoked_title">Card removed</string>
+    <string name="watch_revoked_detail">This card is no longer active on this watch. Send it from your phone to use it here again.</string>
+    <string name="watch_phone_away_title">Phone not nearby</string>
+    <string name="watch_photo_rejected_title">Photo rejected</string>
+    <string name="watch_photo_rejected_detail">The photo on your card was turned down. Change it on your phone, and the code comes back here as soon as the new one is in.</string>
+    <string name="watch_photo_pending_title">Pending photo validation</string>
+    <string name="watch_photo_pending_detail">Your photo has not been checked yet. Use the card on your phone until it has been.</string>
+    <string name="watch_on_phone_title">Card is available on phone</string>
+    <string name="watch_on_phone_detail">Only available when your phone is nearby. Transfer the card to this watch to use it on its own.</string>
 </resources>

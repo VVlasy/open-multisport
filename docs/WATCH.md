@@ -34,10 +34,13 @@ both sides read them from there so they cannot drift apart.
 
 | | Apple | Android |
 |---|---|---|
-| transport | `WCSession.updateApplicationContext` | Data Layer `PutDataMapRequest` |
+| transport | `WCSession.updateApplicationContext` | Data Layer item at `WearKeys.CARD_PATH` |
 | semantics | one latest value, delivered when the watch next wakes | same |
-| on-demand pull | `sendMessage(["request": "snapshot"])` | message to `/open-multisport/snapshot/request` |
-| watch cache | JSON file in Application Support | JSON file in `filesDir` |
+| guaranteed instructions | `transferUserInfo` | the same item, stamped; plus `/open-multisport/revoke/<watch>` for a revoke addressed to one watch |
+| on-demand pull | `sendMessage(["request": "snapshot"])` | message to `/open-multisport/snapshot/request`, and `wantsSnapshot` on the watch's own state item |
+| watch → phone | `transferUserInfo` check-ins | one item per watch at `/open-multisport/watch/<id>`: check-in, hand-off acknowledgement and queued request in one |
+| photo and card art | raw `Data` in the context | Data Layer `Asset`s |
+| watch cache | JSON file in Application Support | files in `filesDir` (`WearStore`) |
 
 Both transports keep exactly one current value and deliver it whenever the
 watch comes up, which is precisely "here is the state of the card". Neither is a
@@ -45,7 +48,18 @@ queue, so a burst of refreshes on the phone cannot back up on the watch.
 
 The Android payload includes a `syncedAt` field. Without it the Data Layer
 silently drops a byte-identical item, and the watch would never learn that the
-card had been re-checked.
+card had been re-checked. The keys the Data Layer needs beyond `WatchSync` -
+asset names, the state-item path, the target watch of a transfer - live in
+`androidCommon/.../WearKeys.kt`, compiled into both Android modules the way
+`iosApp/Shared` is compiled into both Apple targets.
+
+On Android the hand-off acknowledgement is the watch's state item: it carries
+the newest custody stamp the watch applied, and the phone commits
+`transferToWatch` only when a state item with custody `WATCH` at or past the
+pending stamp arrives - the same "custody moves when the watch confirms" rule
+the Apple pair gets from `didFinish userInfoTransfer`. Both sides also read
+the retained items at launch (`getDataItems`), so an acknowledgement or a card
+that landed while a process was dead is still found.
 
 ## Neither app has to be open
 
@@ -146,7 +160,9 @@ checked in" line - it just no longer gates anything.
 Note the asymmetry is real and not laziness: the **watch** can tell whether the
 phone is nearby, because on watchOS `isReachable` means the paired iPhone is in
 range rather than frontmost. That is why the watch still hides its code in
-mirror mode and the phone does not try to.
+mirror mode and the phone does not try to. Wear OS has the same fact from the
+other end: a connected node with the phone app's capability means the phone is
+in Bluetooth or Wi-Fi range, and the Wear app uses exactly that.
 
 ## One registration, one pair
 
@@ -248,9 +264,18 @@ the latter costs the offline rotation property, so prefer the former.
   but if codes are rejected intermittently, suspect skew first and consider
   accepting the neighbouring time step.
 
-## Worth adding next
+## On the face
 
-- A **complication** on the watch face, so the card is one tap from the face
-  rather than from the app list. This is the single biggest usability win left.
-- A **Tile** on Wear OS for the same reason.
-- Keeping the screen awake while the card is displayed.
+Both watches put the card one tap from the face, and both keep the code off
+it - a face is rendered where anyone can read it over your shoulder, on a
+budget the system controls, so a code there would be a small leak and often
+stale. What the face gets is the card art, the plan, the masked number and
+whether the card is active; the app is the tap away.
+
+| | Apple Watch | Wear OS |
+|---|---|---|
+| surface | `CardComplication` (accessory widget families) | `CardTileService` (a Tile) and `CardComplicationService` (SHORT_TEXT, LONG_TEXT, SMALL_IMAGE, MONOCHROMATIC_IMAGE) |
+| what it reads | `SharedCardFace` in the App Group | `CardFaceStore` in the app's files |
+| when it redraws | `WidgetCenter.reloadAllTimelines()` from the app | `TileService.getUpdater` and `ComplicationDataSourceUpdateRequester` from the app, never on a clock |
+
+Both apps keep the screen on while the card is displayed.
