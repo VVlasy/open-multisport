@@ -25,7 +25,8 @@ the clock, so it works with the phone in a locker and no signal in the building.
 # Android + Wear OS  (needs an Android SDK; the build downloads platform 36 itself)
 ./gradlew :androidApp:installDebug :wearApp:installDebug
 # ...or on emulators: scripts/android-emulators.sh creates and boots a phone
-# and a Wear OS AVD, pairs them, and installs both apps.
+# and a Wear OS AVD and installs both apps. Pairing the two is Android
+# Studio's job (Device Manager > Pair Wearable); the script says how.
 
 # the shared core's test suite runs anywhere with a JDK
 ./gradlew :shared:jvmTest

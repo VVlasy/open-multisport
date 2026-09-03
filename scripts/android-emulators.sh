@@ -8,9 +8,12 @@
 #
 # What it cannot do is pair the two: the Data Layer only connects a watch to
 # a phone it is paired with, and pairing two emulators is a job for Android
-# Studio's Device Manager ("Pair Wearable"). The phone app is complete on its
-# own - sign in, or use the demo backend from developer settings - and the
-# watch app shows its empty state until a phone sends it a card.
+# Studio's Device Manager ("Pair Wearable"). That assistant needs the phone
+# AVD to be a Google Play image with the companion watch app installed from
+# Play under a Google account - which is why the phone image below is the
+# Play one. The phone app is complete on its own - sign in, or use the demo
+# backend from developer settings - and the watch app shows its empty state
+# until a phone sends it a card.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,7 +23,7 @@ AVDMANAGER="$SDK/cmdline-tools/latest/bin/avdmanager"
 EMULATOR="$SDK/emulator/emulator"
 ADB="$SDK/platform-tools/adb"
 
-PHONE_IMAGE="system-images;android-36;google_apis;arm64-v8a"
+PHONE_IMAGE="system-images;android-36;google_apis_playstore;arm64-v8a"
 WEAR_IMAGE="system-images;android-34;android-wear;arm64-v8a"
 PHONE_AVD="om_phone"
 WEAR_AVD="om_wear"
@@ -49,6 +52,9 @@ ensure_avd() { # name image device
   if ! "$AVDMANAGER" list avd -c 2>/dev/null | grep -qx "$1"; then
     echo "== creating AVD $1"
     echo no | "$AVDMANAGER" create avd -n "$1" -k "$2" -d "$3" --force >/dev/null
+    # avdmanager writes hw.keyboard=no, which makes the host keyboard useless
+    # in the emulator: every field then wants the on-screen keyboard.
+    sed -i '' 's/^hw.keyboard=no/hw.keyboard=yes/' "$HOME/.android/avd/$1.avd/config.ini"
   fi
 }
 
@@ -97,7 +103,9 @@ To sign in without an account, open Settings on the phone, tap the
 "Registration" row ten times, switch Backend to Demo, then sign in with any
 email and password; card setup accepts any phone number and the code 123456.
 
-To try the hand-off to the watch, pair the two emulators first: Android
-Studio > Device Manager > the phone AVD's menu > "Pair Wearable". Then
-"Transfer to watch" on the card screen.
+To try the hand-off to the watch, pair the two emulators first: on the
+phone emulator sign in to the Play Store and install the companion watch
+app ("Google Pixel Watch" or "Wear OS"), then in Android Studio open the
+Device Manager, click the phone AVD's menu, choose "Pair Wearable" and pick
+om_wear. Then "Transfer to watch" on the card screen.
 MSG
