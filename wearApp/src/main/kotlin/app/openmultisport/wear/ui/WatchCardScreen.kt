@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +81,7 @@ import app.openmultisport.core.render.BarcodeRenderer
 import app.openmultisport.wear.R
 import app.openmultisport.wear.WatchCardModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val codeHeight = 150.dp
 private val Green = Color(0xFF4CD964)
@@ -113,8 +118,27 @@ fun WatchCardScreen(model: WatchCardModel) {
         }
     }
 
+    val scope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
     AppScaffold(timeText = { TimeText() }) {
         ScreenScaffold(scrollState = scrollState) { padding ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    // Tap the upper two thirds of the screen for the code, the
+                    // lower third for the photo. A crown-scroll on a wrist is
+                    // fiddly when someone is waiting at a desk; a tap is not.
+                    // The zone is the *screen*, not the scrolled content, and
+                    // the buttons underneath still win: they consume their taps.
+                    .pointerInput(Unit) {
+                        detectTapGestures { offset ->
+                            val wantsTop = offset.y < size.height * 2f / 3f
+                            scope.launch {
+                                scrollState.animateScrollTo(if (wantsTop) 0 else scrollState.maxValue)
+                            }
+                        }
+                    },
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -124,10 +148,6 @@ fun WatchCardScreen(model: WatchCardModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                    RefreshButton(isRefreshing = state.isRefreshing, onClick = model::refresh)
-                }
-
                 val code = state.code
                 if (code != null) {
                     // The card is here either way - what changes is whether this
@@ -181,6 +201,20 @@ fun WatchCardScreen(model: WatchCardModel) {
                 }
                 Spacer(Modifier.height(12.dp))
             }
+
+            // Beside the clock, in the strip the system puts controls in, and
+            // out of the layout entirely. As a row above the code it pushed
+            // the code down the screen, and module size is what decides
+            // whether a reader locks on at arm's length. Placed a fifth of the
+            // way in so it clears the round bezel below the time.
+            RefreshButton(
+                isRefreshing = state.isRefreshing,
+                onClick = model::refresh,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = configuration.screenWidthDp.dp * 0.2f, top = configuration.screenHeightDp.dp * 0.02f),
+            )
+            }
         }
     }
 
@@ -189,7 +223,7 @@ fun WatchCardScreen(model: WatchCardModel) {
 
 /** Spun from the press, not from the model's flag: the feedback is for the tap. */
 @Composable
-private fun RefreshButton(isRefreshing: Boolean, onClick: () -> Unit) {
+private fun RefreshButton(isRefreshing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "refresh")
     val angle by transition.animateFloat(
         initialValue = 0f,
@@ -197,7 +231,7 @@ private fun RefreshButton(isRefreshing: Boolean, onClick: () -> Unit) {
         animationSpec = infiniteRepeatable(tween(WatchCardModel.MINIMUM_SPIN_MILLIS.toInt(), easing = LinearEasing), RepeatMode.Restart),
         label = "angle",
     )
-    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+    IconButton(onClick = onClick, modifier = modifier.size(32.dp)) {
         Icon(
             Icons.Default.Refresh,
             contentDescription = stringResource(R.string.watch_refresh),
@@ -291,12 +325,15 @@ private fun UnavailableBanner(state: WatchCardModel.UiState) {
             tint = if (serious) Red else Yellow,
             modifier = Modifier.size(12.dp),
         )
+        // Only as wide as its words, so a two-line title keeps the icon
+        // beside it rather than parked at the far edge of the row.
         Text(
             stringResource(unavailableTitle(state.unavailable)),
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = if (serious) Red else Yellow,
             textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f, fill = false),
         )
     }
 }
