@@ -31,3 +31,8 @@ api/observed/
 .idea/
 *.iml
 .DS_Store
+
+# Play upload signing material and service-account keys never belong in the repo
+*.jks
+*.keystore
+service-account*.json

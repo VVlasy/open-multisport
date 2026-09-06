@@ -4,6 +4,17 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+// Play needs a version code that never repeats and, because the watch app
+// shares the application id, one that can never collide with the phone's. CI
+// sets OM_BUILD_NUMBER (offset + run number, as the TestFlight workflow does);
+// local builds fall back to 1. The two modules read it on independent scales.
+val buildNumber = (System.getenv("OM_BUILD_NUMBER") ?: "1").toInt()
+
+// Upload-key signing, only when the keystore is at hand (scripts/play-bundles.sh
+// and the Google Play workflow set it). Without it a release build signs with
+// the debug key so it still installs locally; Play refuses that, by design.
+val uploadKeystore = System.getenv("OM_UPLOAD_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+
 android {
     namespace = "app.openmultisport.android"
     compileSdk = libs.versions.androidCompileSdk.get().toInt()
@@ -12,12 +23,24 @@ android {
         applicationId = "app.openmultisport.android"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 1
+        versionCode = buildNumber
         versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = uploadKeystore
+                storePassword = System.getenv("OM_UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("OM_UPLOAD_KEY_ALIAS") ?: "upload"
+                keyPassword = System.getenv("OM_UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName(if (uploadKeystore != null) "upload" else "debug")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

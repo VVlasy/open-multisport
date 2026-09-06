@@ -1,0 +1,124 @@
+name: Google Play
+
+# Every push to main that touches the Android apps builds both release bundles,
+# stamps them with fresh version codes (offset + run number; the phone and the
+# watch count on independent scales so they can never collide) and uploads
+# them to the internal testing tracks - the phone bundle to `internal`, the
+# watch bundle to `wear:internal`. versionName stays whatever the two
+# build.gradle.kts files say - bump those by hand when a release deserves it.
+#
+# Wants five repo secrets - run scripts/set-play-secrets.sh once on the
+# machine that holds the upload keystore and the service-account key.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "shared/**"
+      - "androidApp/**"
+      - "wearApp/**"
+      - "androidCommon/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/play.yml"
+  workflow_dispatch:
+    inputs:
+      track:
+        description: "Play track for the phone bundle (the watch goes to wear:<track>)"
+        default: internal
+        type: choice
+        options: [internal, alpha, beta, production]
+      status:
+        description: "Release status - draft until the store listing is complete"
+        default: completed
+        type: choice
+        options: [completed, draft]
+
+concurrency:
+  group: play
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TRACK: ${{ inputs.track || 'internal' }}
+      STATUS: ${{ inputs.status || 'completed' }}
+    steps:
+      - name: Check the Play secrets exist
+        id: gate
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.OM_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Play secrets are not set - run scripts/set-play-secrets.sh once, then re-run. Skipping the upload, not failing the build."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.ready == 'true'
+
+      - uses: actions/setup-java@v4
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+        if: steps.gate.outputs.ready == 'true'
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.gate.outputs.ready == 'true'
+
+      - name: Install the upload keystore
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.OM_UPLOAD_KEYSTORE_B64 }}
+        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+
+      - name: Build both release bundles
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          OM_BUILD_NUMBER: ${{ 100 + github.run_number }}
+          OM_UPLOAD_KEYSTORE: ${{ runner.temp }}/upload.jks
+          OM_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.OM_UPLOAD_KEYSTORE_PASSWORD }}
+          OM_UPLOAD_KEY_ALIAS: ${{ secrets.OM_UPLOAD_KEY_ALIAS }}
+          OM_UPLOAD_KEY_PASSWORD: ${{ secrets.OM_UPLOAD_KEY_PASSWORD }}
+        run: |
+          echo "build number: $OM_BUILD_NUMBER (phone versionCode $OM_BUILD_NUMBER, watch $((1000000 + OM_BUILD_NUMBER)))"
+          ./gradlew :androidApp:bundleRelease :wearApp:bundleRelease --console=plain
+
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          name: release-bundles
+          path: |
+            androidApp/build/outputs/bundle/release/*.aab
+            wearApp/build/outputs/bundle/release/*.aab
+            androidApp/build/outputs/mapping/release/mapping.txt
+            wearApp/build/outputs/mapping/release/mapping.txt
+
+      - name: Upload the phone bundle
+        if: steps.gate.outputs.ready == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.OM_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.openmultisport.android
+          releaseFiles: androidApp/build/outputs/bundle/release/androidApp-release.aab
+          mappingFile: androidApp/build/outputs/mapping/release/mapping.txt
+          track: ${{ env.TRACK }}
+          status: ${{ env.STATUS }}
+
+      - name: Upload the watch bundle
+        if: steps.gate.outputs.ready == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.OM_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.openmultisport.android
+          releaseFiles: wearApp/build/outputs/bundle/release/wearApp-release.aab
+          mappingFile: wearApp/build/outputs/mapping/release/mapping.txt
+          track: wear:${{ env.TRACK }}
+          status: ${{ env.STATUS }}

@@ -149,7 +149,8 @@ client for someone else's service on the App Store is not — App Review guideli
 are Benefit Systems' trademarks. The provider seam exists partly so a shipped
 binary can carry only providers you are entitled to distribute.
 
-Read [docs/APPSTORE.md](docs/APPSTORE.md) before investing in store polish; the
+Read [docs/APPSTORE.md](docs/APPSTORE.md) (and [docs/PLAYSTORE.md](docs/PLAYSTORE.md)
+for Google Play) before investing in store polish; the
 constraint there is not technical.
 
 ## Requirements

@@ -1,0 +1,80 @@
+# Google Play
+
+The Android counterpart of [APPSTORE.md](APPSTORE.md). The same caution applies:
+Play's *Unauthorized Use of a Third-Party Service* and impersonation policies
+are the Android-side reading of App Review 5.2.2, and the listing must not use
+the MultiSport name or artwork. Everything below assumes an internal-testing
+release first; nothing here needs a public listing to work.
+
+## What is already wired
+
+| Piece | Where |
+|-------|-------|
+| Release signing with an upload key, from env vars | `androidApp/build.gradle.kts`, `wearApp/build.gradle.kts` |
+| Version codes that never collide (phone `N`, watch `1000000 + N`) | same, from `OM_BUILD_NUMBER` |
+| Upload workflow: bundles, mappings, `internal` + `wear:internal` tracks | `.github/workflows/play.yml` |
+| One-time secrets setup (creates the upload keystore if needed) | `scripts/set-play-secrets.sh` |
+| Same build on this machine, for when CI minutes are out | `scripts/play-bundles.sh` |
+
+The workflow gates on the secrets and skips cleanly until they exist, exactly
+as the TestFlight one does. Play refuses debug-signed bundles, so a local build
+without `OM_SIGNING_DIR` cannot be uploaded by accident.
+
+## Checklist
+
+### Account and app
+- [ ] Google Play developer account, identity verified. **Personal accounts
+      created after 13 Nov 2023 must run a closed test with 12 testers for 14
+      continuous days before production access** - start that clock early.
+- [ ] Create the app: package `app.openmultisport.android`, free, app (not game).
+- [ ] Play App Signing accepted (the default). Our key is only the *upload* key;
+      Play holds the signing key and can reset a lost upload key.
+- [ ] Service account: Google Cloud → IAM → create, JSON key; Play Console →
+      Users and permissions → invite it with *Release to testing tracks* and
+      *Manage production releases* on this app. Save the key as
+      `$OM_SIGNING_DIR/play/service-account.json` and run
+      `scripts/set-play-secrets.sh`.
+- [ ] Advanced settings → Form factors → **Add form factor → Wear OS**. The
+      watch bundle uploads to the `wear:internal` track only after this.
+
+### Store listing (both form factors)
+- [ ] Title, short (80) and full (4000) description - reuse
+      `fastlane/metadata/<locale>/` texts; Play locales are `en-US`, `cs-CZ`,
+      `sk`, `bg`, `hr`, `tr-TR`.
+- [ ] App icon 512×512, feature graphic 1024×500.
+- [ ] Phone screenshots (min 2, 16:9 to 9:16, 320-3840 px). The 6.9" iPhone
+      captures are the wrong aspect; take Android ones from `om_phone`.
+- [ ] Wear OS screenshots (min 1, 384×384 or larger, square) from `om_wear`,
+      and a listing that mentions the watch, the Tile and the complication -
+      the Wear OS review checks for it.
+- [ ] Privacy policy URL: https://vvlasy.github.io/open-multisport/privacy
+- [ ] Data safety form: account credentials and a photo are collected, sent
+      only to the provider's own API, encrypted in transit, deletable by
+      signing out. No third-party SDKs collect anything.
+- [ ] Content rating questionnaire (IARC) - utility, no user content.
+- [ ] Target API: 36 already, above the 2026 floor for both form factors.
+
+### First upload
+- [ ] `OM_BUILD_NUMBER=101 ./scripts/play-bundles.sh` locally, or push to
+      `main` once the secrets exist and CI has minutes.
+- [ ] Upload `androidApp-release.aab` to Testing → Internal testing; add the
+      tester list (Gmail addresses or a Google Group).
+- [ ] Upload `wearApp-release.aab` under the Wear OS form factor's internal
+      track. The two version codes must differ - they do by construction.
+- [ ] Opt in to the Wear OS review (Advanced settings → Form factors).
+
+### Every later release
+- [ ] Bump `versionName` in both `build.gradle.kts` files when it matters.
+- [ ] Version codes come from the run number; if uploading by hand, pass a
+      higher `OM_BUILD_NUMBER` than the last upload.
+- [ ] `fastlane/metadata/<locale>/release_notes.txt` doubles as the
+      "What's new" text; paste it into the release.
+
+## Wear OS specifics
+
+- The watch app declares `android.hardware.type.watch` as required and is
+  standalone-capable, which is what routes it to watches and keeps it off
+  phones. Do not set `required="false"` on that feature.
+- Play delivers the Wear track's bundle to watches and the phone track's bundle
+  to phones; users install the watch app from the watch's Play Store or from
+  the phone listing's "install on more devices".
