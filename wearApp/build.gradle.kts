@@ -25,7 +25,7 @@ android {
         minSdk = libs.versions.androidMinSdkWear.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         versionCode = 1_000_000 + buildNumber
-        versionName = "0.1.0"
+        versionName = "1.1"
     }
 
     signingConfigs {

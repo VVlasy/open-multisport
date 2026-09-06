@@ -113,7 +113,10 @@ jobs:
       - name: Archive
         if: steps.gate.outputs.ready == 'true'
         run: |
-          BUILD_NUM=$((100 + GITHUB_RUN_NUMBER))
+          # Offset 110: build 103 of version 1.1 went up from a developer Mac on
+          # 2026-09-06 while CI minutes were out, and TestFlight wants every later
+          # build of a version to count upward from there.
+          BUILD_NUM=$((110 + GITHUB_RUN_NUMBER))
           echo "build number: $BUILD_NUM"
           xcodebuild -project iosApp/OpenMultisport.xcodeproj \
             -scheme OpenMultisport \
