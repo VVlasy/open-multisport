@@ -20,16 +20,45 @@ Promotional text and What's New can be changed without a new build; the rest
 are tied to a version.
 
 ## Screenshots
-Captured at exact App Store pixel sizes, in `<repo>/(build artifacts, not
-committed)`:
-- **iPhone 6.9"** (1320×2868): card, notifications, settings — this size alone
-  satisfies the iPhone requirement; App Store Connect scales it for smaller
-  phones.
-- **Apple Watch** (422×514, newest tier): the card face.
+Captured at exact App Store pixel sizes into `build/store/` (ignored by git):
+- **iPhone 6.9"** (1320×2868): card, alerts, settings, one folder per language
+  (`phone/<lang>/`). This size alone satisfies the iPhone requirement; App
+  Store Connect scales it for smaller phones.
+- **Apple Watch** (422×514, the Ultra 3 tier): the card face, per language
+  (`watch/<lang>/card.png`). App Store Connect wants one watch size used
+  consistently across every localization, so replace all of them together.
+- **Marketing composite** (1320×2868, `marketing/<lang>.png`): phone and watch
+  side by side on a gradient with the localized tagline. Drawn frames, no
+  third-party device art. Optional as a first screenshot.
 
-These are clean simulator captures with a 9:41 status bar. They are honest
-product shots, not marketed frames. If you submit publicly, framed-and-captioned
-versions convert better — ask and I'll produce them as a design pass.
+### Recipe
+The phone shots come from a UI-test "camera", not by hand, so they are
+repeatable for every release. It forces the demo provider through launch
+arguments and cannot touch a real account.
+
+```bash
+./scripts/gen-xcode.sh                          # once, after shared/ changes
+P=<iPhone 17 Pro Max udid>; W=<Apple Watch Ultra 3 udid>   # a paired pair: xcrun simctl list pairs
+xcrun simctl boot $P; xcrun simctl boot $W
+xcrun simctl status_bar $P override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+
+# phone: one launch per language, three screens each
+TEST_RUNNER_OM_LANGS=en,cs,sk,bg,hr,tr TEST_RUNNER_OM_SHOT_DIR=$PWD/build/store/phone \
+  xcodebuild test -project iosApp/OpenMultisport.xcodeproj -scheme OpenMultisportScreenshots \
+  -destination "platform=iOS Simulator,id=$P" -only-testing:OpenMultisportUITests/StoreScreenshots/testPhoneScreens
+
+# hand the card to the watch (English run), then capture the watch per language
+xcodebuild test ... -only-testing:OpenMultisportUITests/StoreScreenshots/testHandCardToWatch
+for l in en cs sk bg hr tr; do
+  xcrun simctl terminate $W app.openmultisport.ios.watchkitapp
+  xcrun simctl launch $W app.openmultisport.ios.watchkitapp -AppleLanguages "($l)"; sleep 5
+  xcrun simctl io $W screenshot build/store/watch/$l/card.png
+done
+```
+
+The watch simulator ignores `status_bar` overrides, so its clock shows the real
+time. These are clean simulator captures of the demo card ("Kristýna
+Nováková"); nothing from a real account appears in them.
 
 ## The two URLs
 `site/` is published to GitHub Pages by `.github/workflows/pages.yml`. Turn it on

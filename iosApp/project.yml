@@ -181,6 +181,23 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
+  # --------------------------------------------------- store screenshot camera
+  # Not shipped. `xcodebuild test -scheme OpenMultisportScreenshots` drives the
+  # demo provider through the card, alerts and settings screens and writes the
+  # App Store captures - see docs/STORE-LISTING.md.
+  OpenMultisportUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: OpenMultisportUITests
+    dependencies:
+      - target: OpenMultisport
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.openmultisport.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: OpenMultisport
+
 schemes:
   OpenMultisport:
     build:
@@ -196,3 +213,12 @@ schemes:
         OpenMultisportWatch: all
     run:
       config: Debug
+  OpenMultisportScreenshots:
+    build:
+      targets:
+        OpenMultisport: all
+        OpenMultisportUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - OpenMultisportUITests
