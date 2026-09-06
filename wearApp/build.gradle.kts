@@ -19,7 +19,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
@@ -38,7 +40,8 @@ android {
         }
     }
 
-    sourceSets["main"].java.srcDirs("src/main/kotlin")
+    // See androidApp/build.gradle.kts: the Android-only contract, once.
+    sourceSets["main"].java.srcDirs("src/main/kotlin", "../androidCommon/src/main/kotlin")
 }
 
 dependencies {
@@ -46,10 +49,19 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)
     implementation(libs.play.services.wearable)
+    implementation(libs.kotlinx.coroutines.play.services)
+    // The watch face's surfaces: a Tile next to the face, and a complication on it.
+    implementation(libs.wear.tiles)
+    implementation(libs.wear.protolayout)
+    implementation(libs.wear.protolayout.expression)
+    implementation(libs.wear.complications.datasource.ktx)
+    implementation(libs.androidx.concurrent.futures.ktx)
 }
