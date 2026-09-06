@@ -7,7 +7,11 @@ captures/
 # --- build output ----------------------------------------------------------
 build/
 .gradle/
+.kotlin/
 local.properties
+# Android Studio writes this to pin the Gradle daemon to whatever JDK it ships;
+# the build runs on any modern JDK and CI uses 21, so the pin stays local.
+gradle/gradle-daemon-jvm.properties
 *.apk
 *.aab
 
