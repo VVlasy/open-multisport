@@ -101,6 +101,13 @@
     <string name="custody_done_title_phone">Card returned</string>
     <string name="custody_done_detail_watch">Your watch has confirmed it holds the card, and can check you in on its own.</string>
     <string name="custody_done_detail_phone">Your watch has confirmed it let go of the card.</string>
+    <string name="custody_confirm_title_watch_named">Transfer card to %1$s</string>
+    <string name="custody_choose_title">Which watch?</string>
+    <string name="custody_choose_detail">This phone is paired with more than one watch. Choose the one that should hold the card.</string>
+    <string name="custody_choose_connected">Connected to this phone</string>
+    <string name="custody_choose_away">Not connected — it takes the card when it next connects</string>
+    <string name="custody_choose_unidentified">Open OpenMultisport on this watch first</string>
+    <string name="custody_choose_another">Choose another watch</string>
     <string name="transfer_block_no_watch_title">No watch found</string>
     <string name="transfer_block_no_watch_detail">No Wear OS watch is paired with this phone. Pair one and install OpenMultisport on it to check in from your wrist.</string>
     <string name="transfer_block_no_app_title">Watch app not installed</string>

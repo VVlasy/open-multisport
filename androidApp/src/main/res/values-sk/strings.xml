@@ -300,4 +300,11 @@
     <string name="settings_photo_override_footer">Vynútený stav fotografie platí pre všetky obrazovky aj hodinky, kým ho nevrátite na odpoveď servera.</string>
     <string name="demo_refuse_next_visit">Odmietnuť najbližší vstup</string>
     <string name="failed_visit_title_fallback">Vstup odmietnutý</string>
+    <string name="custody_confirm_title_watch_named">Preniesť kartu do %1$s</string>
+    <string name="custody_choose_title">Ktoré hodinky?</string>
+    <string name="custody_choose_detail">Tento telefón je spárovaný s viacerými hodinkami. Vyberte tie, na ktorých má byť karta.</string>
+    <string name="custody_choose_connected">Pripojené k tomuto telefónu</string>
+    <string name="custody_choose_away">Nepripojené — kartu prevezme, keď sa nabudúce pripojí</string>
+    <string name="custody_choose_unidentified">Najprv na týchto hodinkách otvorte OpenMultisport</string>
+    <string name="custody_choose_another">Vybrať iné hodinky</string>
 </resources>

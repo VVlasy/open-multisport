@@ -205,7 +205,7 @@ struct SettingsScreen: View {
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
             .sheet(isPresented: $showReclaimProgress) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+                CustodyProgressSheet(handoff: .toPhone) { _ in performReclaim(); return true }
             }
             .sheet(isPresented: $showTransferProgress) {
                 CustodyProgressSheet(handoff: .toWatch, blocked: transferBlock, onConfirm: performTransfer)
@@ -943,15 +943,15 @@ struct SettingsScreen: View {
         return nil
     }
 
-    private func performTransfer() {
-        guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
+    private func performTransfer(watchId: String?) -> Bool {
+        guard let snapshot = model.snapshot, !model.needsCardSetup else { return false }
         // Pins the card to this watch. Null when it has not checked in yet;
         // the first check-in after the transfer fills it in.
         // Custody is not flipped here. `PhoneConnectivity` moves it only when
         // the watch confirms delivery - until then the card stays usable on
         // this phone, so a hand-off that never lands cannot strand it.
         let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        return connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds, watchId: watchId)
     }
 
     /// Signing out has to take the card off the watch too: the watch holds

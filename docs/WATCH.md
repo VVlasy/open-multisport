@@ -205,6 +205,24 @@ definition - the system decides if it ever runs - so nothing depends on it. For
 a `Rotating` or MultiSport credential the watch is fine regardless; it only
 matters for the visit counts and for a card whose details changed.
 
+## More than one watch
+
+A phone can be paired with several watches, so the transfer wizard asks which
+one gets the card before it confirms. The two platforms get there differently,
+because only one of them can see all its watches:
+
+| | Apple | Android |
+|---|---|---|
+| who is listed | every watch that has spoken to this phone in the last 30 days (`WatchRoster`, in `UserDefaults`) - WatchConnectivity cannot enumerate paired watches | every node with the app's capability, joined to the device id in its `/open-multisport/watch/<id>` item by the item's host |
+| name shown | `WKInterfaceDevice.name`, sent with each request | the node's display name |
+| reaching the chosen one | only the active watch is reachable. Picking another shows a "switch to it" step that waits until that watch is active, then confirms | every watch receives the item; the one named in `targetDevice` takes it, the rest ignore it |
+| which one is active | the id stored in `watchDirectoryURL`, which iOS keeps per paired watch | n/a |
+
+With one watch (or only one heard from) there is no extra step. On Android, a
+watch whose app has never run has no device id yet; it is listed but cannot be
+chosen until the app is opened on it. On Apple, a watch that was unpaired
+lingers in the list for up to 30 days, marked with when it was last seen.
+
 ## Why the code can advance without the phone
 
 `CheckInCodeEngine.render(credential, now)` is pure. Given a `Rotating`

@@ -101,6 +101,7 @@ fun CardScreen(viewModel: CardViewModel) {
     val lastContact by viewModel.link.lastWatchContactAt.collectAsStateWithLifecycle()
     val isTransferPending by viewModel.link.isTransferPending.collectAsStateWithLifecycle()
     val isReclaimPending by viewModel.link.isReclaimPending.collectAsStateWithLifecycle()
+    val watches by viewModel.link.watches.collectAsStateWithLifecycle()
     val failedVisit by viewModel.failedVisit.collectAsStateWithLifecycle()
 
     var showTransferSheet by remember { mutableStateOf(false) }
@@ -299,6 +300,7 @@ fun CardScreen(viewModel: CardViewModel) {
             handoff = Handoff.TO_WATCH,
             blocked = transferBlock(viewModel),
             isPending = isTransferPending,
+            watches = watches,
             onConfirm = viewModel::transferToWatch,
             onDismiss = { showTransferSheet = false },
         )
@@ -308,7 +310,7 @@ fun CardScreen(viewModel: CardViewModel) {
             handoff = Handoff.TO_PHONE,
             blocked = null,
             isPending = isReclaimPending,
-            onConfirm = viewModel::reclaimToPhone,
+            onConfirm = { viewModel.reclaimToPhone() },
             onDismiss = { showReclaimSheet = false },
         )
     }

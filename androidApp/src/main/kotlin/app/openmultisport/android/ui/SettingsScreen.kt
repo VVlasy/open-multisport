@@ -104,6 +104,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     val isInstalled by link.isWatchAppInstalled.collectAsStateWithLifecycle()
     val isReachable by link.isWatchReachable.collectAsStateWithLifecycle()
     val isTransferPending by link.isTransferPending.collectAsStateWithLifecycle()
+    val watches by link.watches.collectAsStateWithLifecycle()
     val isReclaimPending by link.isReclaimPending.collectAsStateWithLifecycle()
     val lastContact by link.lastWatchContactAt.collectAsStateWithLifecycle()
     val lastSynced by link.lastSyncedAt.collectAsStateWithLifecycle()
@@ -559,10 +560,10 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     if (showPhotoChange) PhotoChangeDialog(viewModel) { showPhotoChange = false }
     if (showCardSetup) CardSetupDialog(viewModel) { showCardSetup = false }
     if (showReclaimProgress) {
-        CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending, onConfirm = viewModel::reclaimToPhone) { showReclaimProgress = false }
+        CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending, onConfirm = { viewModel.reclaimToPhone() }) { showReclaimProgress = false }
     }
     if (showTransferProgress) {
-        CustodyProgressSheet(Handoff.TO_WATCH, blocked = transferBlock(viewModel), isPending = isTransferPending, onConfirm = viewModel::transferToWatch) { showTransferProgress = false }
+        CustodyProgressSheet(Handoff.TO_WATCH, blocked = transferBlock(viewModel), isPending = isTransferPending, watches = watches, onConfirm = viewModel::transferToWatch) { showTransferProgress = false }
     }
     if (showRevokeConfirm) {
         AlertDialog(

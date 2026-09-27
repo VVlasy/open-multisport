@@ -320,3 +320,12 @@
 "Check-in refused" = "Отказан вход";
 "The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Принудителният статус на снимката важи за всички екрани и часовника, докато не го върнете към отговора на сървъра.";
 "Refuse the next visit" = "Откажи следващия вход";
+/* bg — choosing a watch in the transfer wizard, machine translation, needs native review */
+"Which Apple Watch?" = "Кой Apple Watch?";
+"This iPhone is paired with more than one Apple Watch. Choose the one that should hold the card." = "Този iPhone е сдвоен с повече от един Apple Watch. Изберете този, на който да бъде картата.";
+"Switch to %@" = "Превключи към %@";
+"This iPhone talks to one Apple Watch at a time. Put this watch on and open OpenMultisport on it — with Automatic Switch on, iPhone switches to it by itself. Or choose it in the Watch app on this iPhone, under All Watches." = "iPhone работи само с един Apple Watch в даден момент. Сложете този часовник и отворете OpenMultisport на него — при включено автоматично превключване iPhone ще превключи към него сам. Или го изберете в приложението Watch на този iPhone, в раздел Всички часовници.";
+"Choose another watch" = "Избери друг часовник";
+"In use with this iPhone" = "Използва се с този iPhone";
+"Last seen %@" = "Последно видян %@";
+"Transfer card to %@" = "Прехвърли картата на %@";

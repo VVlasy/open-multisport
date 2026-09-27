@@ -34,6 +34,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /**
+ * A watch with the app installed, as the transfer wizard offers it.
+ *
+ * @property deviceId the watch app's own install id - what a transfer is
+ * addressed to. Null until the app on that watch has run once and published
+ * its state item; such a watch is listed but cannot be chosen yet.
+ * @property name the node's display name, as the wearer sees it in the
+ * companion app.
+ */
+data class PairedWatch(
+    val nodeId: String,
+    val deviceId: String?,
+    val name: String,
+    val isNearby: Boolean,
+)
+
+/**
  * Phone side of the phone-to-watch link, over the Wearable Data Layer.
  *
  * Everything here has to work with no UI on screen. The Data Layer launches
@@ -100,6 +116,14 @@ class WearLink private constructor(context: Context) {
     /** A watch with the app, connected right now. */
     private val _isWatchReachable = MutableStateFlow(false)
     val isWatchReachable: StateFlow<Boolean> = _isWatchReachable.asStateFlow()
+
+    /**
+     * Every watch paired with this phone that has the app. The Data Layer
+     * reaches all of them at once, so any one can be handed the card - which
+     * is why the transfer wizard has to ask which, once there is more than one.
+     */
+    private val _watches = MutableStateFlow<List<PairedWatch>>(emptyList())
+    val watches: StateFlow<List<PairedWatch>> = _watches.asStateFlow()
 
     /** The last watch to identify itself, so a transfer can be pinned to it. */
     private val _lastWatchDeviceId = MutableStateFlow(prefs.getString(KEY_LAST_WATCH, null))
@@ -192,11 +216,43 @@ class WearLink private constructor(context: Context) {
         }
     }
 
-    private fun applyWatchFacts(appNodes: Set<Node>, connected: List<Node>) {
+    private suspend fun applyWatchFacts(appNodes: Set<Node>, connected: List<Node>) {
         _isWatchAppInstalled.value = appNodes.isNotEmpty()
         _isWatchPaired.value = appNodes.isNotEmpty() || connected.isNotEmpty()
         _isWatchReachable.value = appNodes.any { it.isNearby }
+        _watches.value = pairedWatches(appNodes)
         _hasActivatedSession.value = true
+    }
+
+    /**
+     * Joins the nodes that have the app to the watch ids they published.
+     *
+     * A node is the hardware, a device id is the app install on it, and only
+     * the latter is what a transfer is addressed to. Each watch's state item is
+     * written from its own node, so the item's host is the join. A reinstall
+     * leaves the old install's item behind on the same node; the newest
+     * check-in is the one that is still true.
+     */
+    private suspend fun pairedWatches(appNodes: Set<Node>): List<PairedWatch> {
+        if (appNodes.isEmpty()) return emptyList()
+        val newestByNode = mutableMapOf<String, Pair<String, Long>>()
+        val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).authority("*").path(WearKeys.WATCH_STATE_PATH_PREFIX).build()
+        val buffer = runCatching { dataClient.getDataItems(uri, DataClient.FILTER_PREFIX).await() }.getOrNull()
+        try {
+            buffer?.forEach { item ->
+                val node = item.uri.host ?: return@forEach
+                val map = DataMapItem.fromDataItem(item.freeze()).dataMap
+                val device = map.getString(WearKeys.DEVICE) ?: return@forEach
+                val checkedIn = map.getLong(WearKeys.CHECKIN_AT, 0L)
+                val known = newestByNode[node]
+                if (known == null || checkedIn > known.second) newestByNode[node] = device to checkedIn
+            }
+        } finally {
+            buffer?.release()
+        }
+        return appNodes
+            .map { PairedWatch(it.id, newestByNode[it.id]?.first, it.displayName, it.isNearby) }
+            .sortedWith(compareByDescending<PairedWatch> { it.isNearby }.thenBy { it.name })
     }
 
     // ── Sending ───────────────────────────────────────────────────────
@@ -260,10 +316,16 @@ class WearLink private constructor(context: Context) {
         markSynced()
     }
 
-    /** Transfers the card to the watch with credentials for independent auth. */
-    fun sendTransfer(snapshot: CardSnapshot, credentialsJson: String) {
+    /**
+     * Transfers the card to the watch with credentials for independent auth.
+     *
+     * @param watchId the watch the wearer chose, when there was a choice. Every
+     * paired watch receives the item; only this one takes it. Null pins it to
+     * the last watch that identified itself, as when there is only one.
+     */
+    fun sendTransfer(snapshot: CardSnapshot, credentialsJson: String, watchId: String? = null) {
         val stamp = freshStamp()
-        val target = _lastWatchDeviceId.value
+        val target = watchId ?: _lastWatchDeviceId.value
         // Written down before it is sent: a process that dies between send and
         // acknowledgement must still be able to finish the sentence.
         prefs.edit()
@@ -461,6 +523,10 @@ class WearLink private constructor(context: Context) {
     /** The watch's own state item: check-in, hand-off acknowledgement, request. */
     fun handleWatchState(map: DataMap) {
         val device = map.getString(WearKeys.DEVICE)
+        // A watch identifying itself for the first time becomes choosable.
+        if (device != null && _watches.value.none { it.deviceId.equals(device, ignoreCase = true) }) {
+            scope.launch { refreshWatchFacts() }
+        }
         if (!admit(device)) return
         settlePendingHandoffs(map.getString(WatchSync.CUSTODY_KEY), map.getLong(WatchSync.CUSTODY_AT_KEY, 0L), device)
         if (map.getBoolean(WearKeys.WANTS_SNAPSHOT, false)) serveSnapshotRequest()

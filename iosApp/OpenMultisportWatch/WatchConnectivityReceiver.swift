@@ -70,6 +70,12 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         WKInterfaceDevice.current().identifierForVendor?.uuidString
     }
 
+    /// The name the wearer gave this watch, so the phone can tell two apart
+    /// when asking which one should get the card.
+    private var deviceName: String {
+        WKInterfaceDevice.current().name
+    }
+
     /// Asks the session directly rather than trusting the last delegate
     /// callback. `sessionReachabilityDidChange` is the normal way to hear about
     /// a phone going away, but it is a notification, not a guarantee - and a
@@ -239,7 +245,7 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             queueRefresh(on: session)
             return
         }
-        session.sendMessage(WatchRequest.payload(WatchRequest.snapshot, deviceId: deviceId), replyHandler: { [weak self] reply in
+        session.sendMessage(WatchRequest.payload(WatchRequest.snapshot, deviceId: deviceId, deviceName: deviceName), replyHandler: { [weak self] reply in
             self?.handle(payload: reply)
         }, errorHandler: { [weak self] error in
             print("[watch-sync] live refresh failed: \(error); queueing instead")
@@ -261,11 +267,11 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             return
         }
         pendingCheckIn = false
-        queue(WatchRequest.payload(WatchRequest.checkIn, deviceId: deviceId), on: session)
+        queue(WatchRequest.payload(WatchRequest.checkIn, deviceId: deviceId, deviceName: deviceName), on: session)
     }
 
     private func queueRefresh(on session: WCSession) {
-        queue(WatchRequest.payload(WatchRequest.snapshot, deviceId: deviceId), on: session)
+        queue(WatchRequest.payload(WatchRequest.snapshot, deviceId: deviceId, deviceName: deviceName), on: session)
     }
 
     /// Queues at most one outstanding request of each kind, so a watch that is
@@ -303,9 +309,20 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
 
     private func processOnMain(_ payload: [String: Any]) {
         adoptLanguage(from: payload)
+
+        // A hand-off addressed to another watch is not this watch's business,
+        // snapshot included. The phone only sends one while the chosen watch
+        // is the active one, so this is the guard for a switch that happens
+        // between the choice and the delivery.
+        if WatchSync.shared.isTransfer(payload: payload),
+           let target = WatchRequest.target(payload),
+           let deviceId,
+           target.caseInsensitiveCompare(deviceId) != .orderedSame {
+            drainHeldTasks()
+            return
+        }
+
         let custodyAccepted = applyCustody(from: payload)
-
-
 
         // The snapshot half is guarded the way the custody half is. The
         // retained application context is replayed on every activation, and

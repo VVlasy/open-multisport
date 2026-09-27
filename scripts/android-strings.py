@@ -45,11 +45,15 @@ ENGLISH_VARIANTS = [
     [("Card is on this phone", "Card is on this iPhone")],
 ]
 
-# Sentences that exist only on Android, translated here so the tables are
-# complete. Same standing as the iOS files: machine-grade, awaiting a native
-# reader.
+# Sentences that exist only on Android, or whose mechanically brand-swapped iOS
+# translation is ungrammatical, translated here; these win over a match. Same
+# standing as the iOS files: machine-grade, awaiting a native reader.
 MANUAL = {
     "cs": {
+        "custody_choose_connected": "Připojeno k tomuto telefonu",
+        "custody_choose_detail": "Tento telefon je spárovaný s více než jedněmi hodinkami. Vyberte ty, na kterých má karta být.",
+        "custody_choose_away": "Nepřipojeno — kartu převezme, až se příště připojí",
+        "custody_choose_unidentified": "Nejprve na těchto hodinkách otevřete OpenMultisport",
         "signin_keystore_note": "Token je uložen v Android Keystore. Nikam jinam se nic neposílá.",
         "code_description": "Kód pro odbavení",
         "usage_visits": "%1$d návštěv",
@@ -63,6 +67,10 @@ MANUAL = {
         "watch_details_note": "„Hodinky právě připojeny“ platí jen tehdy, když jsou hodinky v dosahu Bluetooth nebo Wi-Fi tohoto telefonu. Pro odbavení ze zápěstí to není potřeba.",
     },
     "sk": {
+        "custody_choose_connected": "Pripojené k tomuto telefónu",
+        "custody_choose_detail": "Tento telefón je spárovaný s viacerými hodinkami. Vyberte tie, na ktorých má byť karta.",
+        "custody_choose_away": "Nepripojené — kartu prevezme, keď sa nabudúce pripojí",
+        "custody_choose_unidentified": "Najprv na týchto hodinkách otvorte OpenMultisport",
         "signin_keystore_note": "Token je uložený v Android Keystore. Nikam inam sa nič neposiela.",
         "code_description": "Kód na odbavenie",
         "usage_visits": "%1$d návštev",
@@ -76,6 +84,11 @@ MANUAL = {
         "watch_details_note": "„Hodinky práve pripojené“ platí len vtedy, keď sú hodinky v dosahu Bluetooth alebo Wi-Fi tohto telefónu. Na odbavenie zo zápästia to nie je potrebné.",
     },
     "bg": {
+        "custody_choose_title": "Кой часовник?",
+        "custody_choose_detail": "Този телефон е сдвоен с повече от един часовник. Изберете този, на който да бъде картата.",
+        "custody_choose_connected": "Свързан с този телефон",
+        "custody_choose_away": "Не е свързан — ще поеме картата при следващото свързване",
+        "custody_choose_unidentified": "Първо отворете OpenMultisport на този часовник",
         "signin_keystore_note": "Токенът се пази в Android Keystore. Нищо не се изпраща другаде.",
         "code_description": "Код за чекиране",
         "usage_visits": "%1$d посещения",
@@ -89,6 +102,10 @@ MANUAL = {
         "watch_details_note": "„Часовникът е свързан сега“ е „да“ само докато часовникът е в обхвата на Bluetooth или Wi-Fi на този телефон. За чекиране от китката това не е нужно.",
     },
     "hr": {
+        "custody_choose_connected": "Povezan s ovim telefonom",
+        "custody_choose_detail": "Ovaj telefon uparen je s više satova. Odaberite onaj na kojem treba biti kartica.",
+        "custody_choose_away": "Nije povezan — preuzet će karticu kad se sljedeći put poveže",
+        "custody_choose_unidentified": "Najprije otvorite OpenMultisport na ovom satu",
         "signin_keystore_note": "Token se čuva u Android Keystoreu. Ništa se ne šalje nikamo drugdje.",
         "code_description": "Kod za prijavu",
         "usage_visits": "%1$d posjeta",
@@ -102,6 +119,10 @@ MANUAL = {
         "watch_details_note": "„Sat je trenutno povezan“ vrijedi samo dok je sat u Bluetooth ili Wi-Fi dometu ovog telefona. Za prijavu sa zapešća to nije potrebno.",
     },
     "tr": {
+        "custody_choose_connected": "Bu telefona bağlı",
+        "custody_choose_detail": "Bu telefon birden fazla saatle eşlenmiş. Kartın bulunacağı saati seçin.",
+        "custody_choose_away": "Bağlı değil — bir sonraki bağlantıda kartı alır",
+        "custody_choose_unidentified": "Önce bu saatte OpenMultisport'u açın",
         "signin_keystore_note": "Belirteç Android Keystore'da saklanır. Başka hiçbir yere bir şey gönderilmez.",
         "code_description": "Giriş kodu",
         "usage_visits": "%1$d ziyaret",
@@ -234,12 +255,15 @@ def main() -> int:
                 if name == "app_name" or name == "app_title":
                     continue
                 translation = None
-                for candidate in to_ios_key_forms(text):
-                    if candidate in table:
-                        translation = table[candidate]
-                        break
+                # A manual sentence wins over a matched one: it is there
+                # because the mechanical brand swap broke the grammar.
+                manual = MANUAL.get(lang, {}).get(name)
+                if manual is None:
+                    for candidate in to_ios_key_forms(text):
+                        if candidate in table:
+                            translation = table[candidate]
+                            break
                 if translation is None:
-                    manual = MANUAL.get(lang, {}).get(name)
                     if manual is None:
                         continue
                     hits += 1

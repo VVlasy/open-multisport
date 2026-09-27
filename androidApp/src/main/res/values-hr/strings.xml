@@ -300,4 +300,11 @@
     <string name="settings_photo_override_footer">Prisilni status fotografije vrijedi za sve zaslone i sat dok ga ne vratite na odgovor poslužitelja.</string>
     <string name="demo_refuse_next_visit">Odbij sljedeći ulaz</string>
     <string name="failed_visit_title_fallback">Ulaz odbijen</string>
+    <string name="custody_confirm_title_watch_named">Prenesi karticu na %1$s</string>
+    <string name="custody_choose_title">Koji sat?</string>
+    <string name="custody_choose_detail">Ovaj telefon uparen je s više satova. Odaberite onaj na kojem treba biti kartica.</string>
+    <string name="custody_choose_connected">Povezan s ovim telefonom</string>
+    <string name="custody_choose_away">Nije povezan — preuzet će karticu kad se sljedeći put poveže</string>
+    <string name="custody_choose_unidentified">Najprije otvorite OpenMultisport na ovom satu</string>
+    <string name="custody_choose_another">Odaberi drugi sat</string>
 </resources>

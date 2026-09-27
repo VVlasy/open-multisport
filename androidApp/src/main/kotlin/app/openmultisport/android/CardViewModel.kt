@@ -344,11 +344,14 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
      * Custody is not flipped here. The link moves it only when the watch
      * confirms delivery - until then the card stays usable on this phone, so
      * a hand-off that never lands cannot strand it.
+     *
+     * @param watchId the watch chosen in the wizard, or null when there was
+     * only one to give it to.
      */
-    fun transferToWatch() {
+    fun transferToWatch(watchId: String?) {
         val snapshot = _snapshot.value ?: return
         if (_facts.value.needsCardSetup) return
-        link.sendTransfer(snapshot, client.storedCredentialsJson() ?: "")
+        link.sendTransfer(snapshot, client.storedCredentialsJson() ?: "", watchId)
         publishFacts()
     }
 

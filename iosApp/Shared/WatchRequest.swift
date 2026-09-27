@@ -15,6 +15,15 @@ enum WatchRequest {
     /// WatchConnectivity does not say which one a payload came from.
     static let deviceKey = "device"
 
+    /// What the wearer calls that watch ("Ada's Apple Watch"), so the phone can
+    /// name it when asking which watch should get the card.
+    static let nameKey = "deviceName"
+
+    /// Phone to watch, on a transfer: which watch it is for. Same string as
+    /// Android's `WearKeys.TARGET_DEVICE`. A watch that is not the target
+    /// ignores the hand-off.
+    static let targetKey = "targetDevice"
+
     /// "Send me a fresh snapshot."
     static let snapshot = "snapshot"
 
@@ -40,9 +49,18 @@ enum WatchRequest {
         payload[deviceKey] as? String
     }
 
-    static func payload(_ kind: String, deviceId: String? = nil) -> [String: Any] {
+    static func deviceName(_ payload: [String: Any]) -> String? {
+        payload[nameKey] as? String
+    }
+
+    static func target(_ payload: [String: Any]) -> String? {
+        payload[targetKey] as? String
+    }
+
+    static func payload(_ kind: String, deviceId: String? = nil, deviceName: String? = nil) -> [String: Any] {
         var payload: [String: Any] = [key: kind]
         if let deviceId { payload[deviceKey] = deviceId }
+        if let deviceName { payload[nameKey] = deviceName }
         return payload
     }
 }

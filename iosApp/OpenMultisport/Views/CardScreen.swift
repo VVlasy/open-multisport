@@ -152,7 +152,7 @@ struct CardScreen: View {
                 )
             }
             .sheet(isPresented: $showReclaimSheet) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+                CustodyProgressSheet(handoff: .toPhone) { _ in performReclaim(); return true }
             }
             .sheet(isPresented: $showCardSetup, onDismiss: {
                 // Cancelling setup must put the explanation back. The blurred
@@ -318,10 +318,10 @@ struct CardScreen: View {
 
     /// Identical to the Settings flow on purpose - custody moves only when the
     /// watch confirms, wherever the hand-off started from.
-    private func performTransfer() {
-        guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
+    private func performTransfer(watchId: String?) -> Bool {
+        guard let snapshot = model.snapshot, !model.needsCardSetup else { return false }
         let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        return connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds, watchId: watchId)
     }
 
     /// Identical to the Settings flow: custody flips locally at once (the

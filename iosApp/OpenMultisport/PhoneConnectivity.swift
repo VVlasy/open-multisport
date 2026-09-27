@@ -47,6 +47,24 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// The last watch to identify itself, so a transfer can be pinned to it.
     @Published private(set) var lastWatchDeviceId: String?
 
+    /// The watches that have spoken to this phone, most recent first.
+    ///
+    /// WatchConnectivity cannot list paired watches - it talks to the active
+    /// one and says nothing about the rest - so this is learned: every watch
+    /// that sends a request is written down. The transfer wizard asks which
+    /// watch to use once there is more than one here.
+    @Published private(set) var knownWatches: [KnownWatch] = []
+
+    /// Which of `knownWatches` is the active watch right now, or nil when the
+    /// active watch has not identified itself since it was paired.
+    ///
+    /// Kept in `watchDirectoryURL`, which iOS gives each paired watch its own
+    /// copy of: after a switch the session re-activates with the new watch's
+    /// directory, so the answer changes with the watch rather than lagging
+    /// until it next speaks. iOS deletes the directory when a watch is
+    /// unpaired, which takes the answer with it.
+    @Published private(set) var activeWatchId: String?
+
     /// True while a reclaim is queued but not yet delivered to the watch.
     /// `transferUserInfo` is guaranteed but not immediate - it lands when the
     /// watch next wakes - so this is what lets the UI wait for it honestly
@@ -128,8 +146,20 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     }
 
     /// Transfers the card to the watch with credentials for independent auth.
-    func sendTransfer(snapshot: CardSnapshot, credentialsJson: String) {
-        guard let session, session.activationState == .activated, session.isPaired else { return }
+    ///
+    /// - Parameter watchId: the watch the wearer chose, when there was a
+    ///   choice. WatchConnectivity only reaches the active watch, so this
+    ///   refuses unless that is the one - the wizard waits for the switch.
+    ///   Nil hands the card to whichever watch is active.
+    /// - Returns: whether the hand-off was sent.
+    @discardableResult
+    func sendTransfer(snapshot: CardSnapshot, credentialsJson: String, watchId: String? = nil) -> Bool {
+        guard let session, session.activationState == .activated, session.isPaired else { return false }
+        if let watchId, !isActiveWatch(watchId) { return false }
+        // Pinned to the active watch when it is known, not to whoever spoke
+        // last: after a switch those differ, and the card must be recorded
+        // against the watch that actually receives it.
+        let target = watchId ?? activeWatchId
         let payload = WatchSync.shared.encodeTransfer(
             snapshot: snapshot,
             credentialsJson: credentialsJson,
@@ -140,10 +170,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // out of range, and must not be replaced by a later plain sync.
         var enriched = payload as [String: Any]
         enriched[WatchLanguage.key] = Localization.effective.code
+        if let target { enriched[WatchRequest.targetKey] = target }
         let transfer = session.transferUserInfo(enriched)
         lock.withLock {
             pendingTransfer = transfer
-            pendingTransferDeviceId = lastWatchDeviceId
+            pendingTransferDeviceId = target
         }
         // The hand-off is also written down. The commit below happens in
         // `didFinish`, matched against an in-memory pointer - and a process
@@ -151,7 +182,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // daemon delivers the queued transfer anyway. The watch then holds the
         // card, the phone still says PHONE, and both draw codes until someone
         // notices. The marker lets the next launch finish the sentence.
-        UserDefaults.standard.set(lastWatchDeviceId ?? "", forKey: "pendingTransferMarker")
+        UserDefaults.standard.set(target ?? "", forKey: "pendingTransferMarker")
         // The retained context as well, the way the sign-out already travels:
         // the queue survives the watch being far away, the context survives
         // this process dying before delivery - and on the simulator, where the
@@ -165,6 +196,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // of "done" before the wait had visibly begun.
         isTransferPending = true
         markSynced()
+        return true
+    }
+
+    func isActiveWatch(_ watchId: String) -> Bool {
+        activeWatchId?.caseInsensitiveCompare(watchId) == .orderedSame
     }
 
     /// Gives the watch something to receive, so its delivery proves it is there.
@@ -458,6 +494,12 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     private func admit(_ payload: [String: Any]) -> Bool {
         let client = CoreEnvironment.client
         let deviceId = WatchRequest.deviceId(payload)
+        // Who a watch is does not depend on whether it holds the card, so it is
+        // written down before the custody check - a watch refused below is
+        // still a watch the wearer can choose next time.
+        if let deviceId {
+            noteWatch(id: deviceId, name: WatchRequest.deviceName(payload))
+        }
 
         if let deviceId, client.isForeignWatch(deviceId: deviceId) {
             print("[watch-sync] a second Apple Watch spoke up; revoking its copy")
@@ -513,11 +555,53 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Which watches
+
+    private static let rosterKey = "watchRoster"
+    private static let activeWatchFile = "activeWatchId.txt"
+
+    private func noteWatch(id: String, name: String?) {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let roster = lock.withLock { () -> [KnownWatch] in
+            let stored = WatchRoster.shared.decode(text: UserDefaults.standard.string(forKey: Self.rosterKey))
+            let updated = WatchRoster.shared.record(watches: stored, id: id, name: name, nowMillis: now)
+            UserDefaults.standard.set(WatchRoster.shared.encode(watches: updated), forKey: Self.rosterKey)
+            return WatchRoster.shared.current(watches: updated, nowMillis: now)
+        }
+        // Only while activated: between a switch and the re-activation the
+        // session can still be delivering the previous watch's payloads, and
+        // this directory already belongs to the next one.
+        if let session, session.activationState == .activated, let directory = session.watchDirectoryURL {
+            try? id.write(to: directory.appendingPathComponent(Self.activeWatchFile), atomically: true, encoding: .utf8)
+        }
+        DispatchQueue.main.async {
+            self.knownWatches = roster
+            self.refreshActiveWatch()
+        }
+    }
+
+    /// Re-reads the roster and which watch is active. Main thread.
+    private func refreshActiveWatch() {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        knownWatches = WatchRoster.shared.current(
+            watches: WatchRoster.shared.decode(text: UserDefaults.standard.string(forKey: Self.rosterKey)),
+            nowMillis: now
+        )
+        guard let session, session.activationState == .activated,
+              let directory = session.watchDirectoryURL else {
+            activeWatchId = nil
+            return
+        }
+        let stored = try? String(contentsOf: directory.appendingPathComponent(Self.activeWatchFile), encoding: .utf8)
+        activeWatchId = stored?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
     /// Restores what this screenful of facts remembers across launches: the
     /// stored last-contact stamp, and the last successful send to the watch.
     /// Called on activation, so Settings opens with history rather than blanks.
     func restorePersistedFacts() {
         refreshContactState()
+        refreshActiveWatch()
         if lastSyncedAt == nil,
            let stored = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Date {
             lastSyncedAt = stored
@@ -595,6 +679,7 @@ extension PhoneConnectivity: WCSessionDelegate {
             self.isWatchAppInstalled = session.isWatchAppInstalled
             self.isWatchReachable = session.isReachable
             self.refreshContactState()
+            self.refreshActiveWatch()
         }
         let pending = lock.withLock { () -> CardSnapshot? in
             defer { pendingSnapshot = nil }
@@ -609,6 +694,9 @@ extension PhoneConnectivity: WCSessionDelegate {
 
     func sessionDidDeactivate(_ session: WCSession) {
         // Switching to a different paired watch: re-activate for the new one.
+        // The active watch is unknown until activation completes and its own
+        // directory can be read.
+        DispatchQueue.main.async { self.activeWatchId = nil }
         WCSession.default.activate()
     }
 
@@ -616,6 +704,7 @@ extension PhoneConnectivity: WCSessionDelegate {
         DispatchQueue.main.async {
             self.isWatchPaired = session.isPaired
             self.isWatchAppInstalled = session.isWatchAppInstalled
+            self.refreshActiveWatch()
         }
     }
 
@@ -748,4 +837,8 @@ extension PhoneConnectivity: WCSessionDelegate {
             DispatchQueue.main.async { self.isTransferPending = false }
         }
     }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

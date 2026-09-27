@@ -300,4 +300,11 @@
     <string name="settings_photo_override_footer">Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlar ve saat için geçerlidir.</string>
     <string name="demo_refuse_next_visit">Bir sonraki girişi reddet</string>
     <string name="failed_visit_title_fallback">Giriş reddedildi</string>
+    <string name="custody_confirm_title_watch_named">Kartı %1$s saatine aktar</string>
+    <string name="custody_choose_title">Hangi saat?</string>
+    <string name="custody_choose_detail">Bu telefon birden fazla saatle eşlenmiş. Kartın bulunacağı saati seçin.</string>
+    <string name="custody_choose_connected">Bu telefona bağlı</string>
+    <string name="custody_choose_away">Bağlı değil — bir sonraki bağlantıda kartı alır</string>
+    <string name="custody_choose_unidentified">Önce bu saatte OpenMultisport\'u açın</string>
+    <string name="custody_choose_another">Başka bir saat seç</string>
 </resources>

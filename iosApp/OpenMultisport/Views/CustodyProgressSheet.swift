@@ -18,15 +18,31 @@ struct CustodyProgressSheet: View {
     /// without a watch, rather than answered.
     var blocked: TransferBlock?
 
-    /// Runs when the user confirms. The confirmation lives *inside* the sheet:
-    /// an alert followed by a separate sheet meant two presentations stacked on
-    /// one tap, when the whole thing is a single conversation - what will
-    /// happen, go, watching it happen, done.
-    let onConfirm: () -> Void
+    /// Runs when the user confirms, with the watch they chose - nil when there
+    /// was nothing to choose - and returns whether the hand-off started, so
+    /// the sheet does not report progress on one that was refused.
+    ///
+    /// The confirmation lives *inside* the sheet: an alert followed by a
+    /// separate sheet meant two presentations stacked on one tap, when the
+    /// whole thing is a single conversation - which watch, what will happen,
+    /// go, watching it happen, done.
+    let onConfirm: (_ watchId: String?) -> Bool
 
     @EnvironmentObject private var connectivity: PhoneConnectivity
     @Environment(\.dismiss) private var dismiss
     @State private var confirmed = false
+    @State private var chosenWatchId: String?
+
+    /// A choice only once the phone has heard from more than one watch. With
+    /// one, the card goes to whichever watch is active, as it always did.
+    private var needsWatchChoice: Bool {
+        handoff == .toWatch && connectivity.knownWatches.count > 1
+    }
+
+    private var chosenWatch: KnownWatch? {
+        guard let chosenWatchId else { return nil }
+        return connectivity.knownWatches.first { $0.id == chosenWatchId }
+    }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -41,6 +57,10 @@ struct CustodyProgressSheet: View {
                     .multilineTextAlignment(.center)
                 Button("OK") { dismiss() }
                     .buttonStyle(.borderedProminent)
+            } else if !confirmed, needsWatchChoice, chosenWatch == nil {
+                watchChoice
+            } else if !confirmed, let chosen = chosenWatch, !connectivity.isActiveWatch(chosen.id) {
+                switchToWatch(chosen)
             } else if !confirmed {
                 Group {
                     if handoff == .toWatch {
@@ -57,10 +77,12 @@ struct CustodyProgressSheet: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 Button(confirmAction) {
-                    confirmed = true
-                    onConfirm()
+                    confirmed = onConfirm(chosenWatch?.id)
                 }
                 .buttonStyle(.borderedProminent)
+                if chosenWatch != nil {
+                    Button("Choose another watch") { chosenWatchId = nil }
+                }
                 Button("Cancel") { dismiss() }
             } else if isPending {
                 ProgressView()
@@ -90,12 +112,84 @@ struct CustodyProgressSheet: View {
             }
         }
         .padding(24)
-        .presentationDetents([.medium])
+        .presentationDetents(needsWatchChoice ? [.medium, .large] : [.medium])
+    }
+
+    // MARK: - Which watch
+
+    /// The step before the confirmation, when there is more than one watch.
+    @ViewBuilder
+    private var watchChoice: some View {
+        TransferToWatchGlyph(size: 40)
+            .foregroundStyle(Color.accentColor)
+        Text("Which Apple Watch?").font(.headline)
+        Text("This iPhone is paired with more than one Apple Watch. Choose the one that should hold the card.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+        VStack(spacing: 8) {
+            ForEach(connectivity.knownWatches, id: \.id) { watch in
+                Button {
+                    chosenWatchId = watch.id
+                } label: {
+                    HStack {
+                        Image(systemName: "applewatch")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(watchName(watch)).foregroundStyle(.primary)
+                            Text(watchDetail(watch))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(uiColor: .secondarySystemBackground)))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        Button("Cancel") { dismiss() }
+    }
+
+    /// The chosen watch is not the one this iPhone is talking to.
+    ///
+    /// WatchConnectivity reaches only the active watch, and no app can switch
+    /// it - so the wearer does, and this step waits. `activeWatchId` updates
+    /// as soon as the switched-to watch is identified, which moves the sheet
+    /// on to the confirmation by itself.
+    @ViewBuilder
+    private func switchToWatch(_ watch: KnownWatch) -> some View {
+        Image(systemName: "applewatch.radiowaves.left.and.right")
+            .font(.system(size: 40))
+            .foregroundStyle(Color.accentColor)
+        Text(L("Switch to \(watchName(watch))")).font(.headline)
+        Text("This iPhone talks to one Apple Watch at a time. Put this watch on and open OpenMultisport on it — with Automatic Switch on, iPhone switches to it by itself. Or choose it in the Watch app on this iPhone, under All Watches.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+        ProgressView()
+        Button("Choose another watch") { chosenWatchId = nil }
+        Button("Cancel") { dismiss() }
+    }
+
+    private func watchName(_ watch: KnownWatch) -> String {
+        watch.name ?? L("Apple Watch")
+    }
+
+    private func watchDetail(_ watch: KnownWatch) -> String {
+        if connectivity.isActiveWatch(watch.id) { return L("In use with this iPhone") }
+        let seen = Date(timeIntervalSince1970: Double(watch.lastSeenMillis) / 1000)
+        return L("Last seen \(seen.formatted(.relative(presentation: .named).locale(Localization.locale)))")
     }
 
     private var confirmTitle: String {
         switch handoff {
-        case .toWatch: return L("Transfer card to Apple Watch")
+        case .toWatch:
+            if let chosen = chosenWatch { return L("Transfer card to \(watchName(chosen))") }
+            return L("Transfer card to Apple Watch")
         case .toPhone: return L("Return card to iPhone")
         }
     }
