@@ -31,6 +31,7 @@ import json
 import mimetypes
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -62,19 +63,25 @@ def call(token, url, method="GET", data=None, content_type="application/json"):
     request = urllib.request.Request(url, data=data, method=method, headers={
         "Authorization": f"Bearer {token}", "Content-Type": content_type,
     })
-    try:
-        with urllib.request.urlopen(request) as response:
-            raw = response.read()
-    except urllib.error.HTTPError as error:
-        body = error.read().decode()
+    # Play answers the odd call with a 503; that is theirs, not ours, and a
+    # few seconds later the same call goes through.
+    for attempt in range(4):
         try:
-            body = json.loads(body)["error"]["message"]
-        except Exception:
-            pass
-        if "has been deleted" in body:
-            raise EditLost(body)
-        sys.exit(f"{method} {url.replace(API, '').replace(UPLOAD, '')}: HTTP {error.code} - {body}")
-    return json.loads(raw) if raw else {}
+            with urllib.request.urlopen(request) as response:
+                raw = response.read()
+            return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as error:
+            body = error.read().decode()
+            try:
+                body = json.loads(body)["error"]["message"]
+            except Exception:
+                pass
+            if "has been deleted" in body:
+                raise EditLost(body)
+            if error.code >= 500 and attempt < 3:
+                time.sleep(3 * (attempt + 1))
+                continue
+            sys.exit(f"{method} {url.replace(API, '').replace(UPLOAD, '')}: HTTP {error.code} - {body}")
 
 
 def read_text(locale, name):

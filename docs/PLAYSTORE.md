@@ -58,14 +58,21 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
       are `en-US`, `cs-CZ`, `sk`, `bg`, `hr`, `tr-TR`. Release notes per
       locale live in `fastlane/metadata/android/whatsnew/`, which the Play
       workflow attaches to every release it uploads.
-- [ ] `OM_SIGNING_DIR=~/.om-signing python3 scripts/play-listing.py --dry-run`,
+- [x] `OM_SIGNING_DIR=~/.om-signing python3 scripts/play-listing.py --dry-run`,
       then without the flag: it writes the texts and replaces the icon, the
       feature graphic and the phone and watch screenshots for every locale
-      from the captures under `build/store/`. Set the app's default language
-      (en-US) in the console first; the API cannot. Run it while no Play
-      workflow is uploading: a commit on any edit - the workflow's bundle
-      upload included - discards every other open edit, and the script then
-      starts over from a fresh one, up to three times.
+      from the captures under `build/store/` (done 2026-09-30). The service
+      account needs *Manage store presence* for this, on top of the release
+      permissions. Run it while no Play workflow is uploading: a commit on
+      any edit - the workflow's bundle upload included - discards every other
+      open edit, and the script then starts over from a fresh one, up to
+      three times; the odd 503 from Play is retried on its own.
+- [ ] App content (Policy → App content): privacy policy URL, ads (none),
+      app access - give the review sign-in from `docs/STORE-LISTING.md`
+      (email, password, SMS code `123456`), content rating questionnaire
+      (utility, no user content), target audience (18+, or 13+ with no
+      children's content), data safety (see below), news app (no),
+      government app (no), financial features (none), health (none).
 - [ ] App icon 512×512: `python3 scripts/store-cover.py` writes
       `build/store/play/icon-512.png` from the same artwork as the launcher.
 - [x] Phone screenshots (min 2, 16:9 to 9:16, 320-3840 px), 1080×2400 from
