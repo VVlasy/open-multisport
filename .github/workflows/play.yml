@@ -61,14 +61,16 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.gate.outputs.ready == 'true'
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         if: steps.gate.outputs.ready == 'true'
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
-        if: steps.gate.outputs.ready == 'true'
+      # No SDK setup step: ubuntu-latest ships the Android SDK with its
+      # licences accepted (ANDROID_HOME is set), and the build downloads the
+      # platform it compiles against. android-actions/setup-android insists on
+      # installing the retired `tools` package and fails on its absence.
 
       - uses: gradle/actions/setup-gradle@v4
         if: steps.gate.outputs.ready == 'true'
