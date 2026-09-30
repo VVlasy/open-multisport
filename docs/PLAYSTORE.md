@@ -136,9 +136,15 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
       the plan; `--go` writes the version codes on `internal` and
       `wear:internal` to `production` and `wear:production`, exactly the
       tested build, with the release notes; `--rollout 0.2` stages it.
-      A business account needs no closed test first; a personal one owes
-      the 14-day one. The first production release then sits in Google's
-      review for some days before it is live.
+      The very first production release can only be created as a **draft**
+      through the API (Play: "Only releases with status draft may be
+      created on draft app") - the script falls back to that by itself, and
+      the console finishes it: Production → the draft → Review release →
+      Start rollout, and the same under the Wear OS form factor (done for
+      1.2 on 2026-09-30, version codes 113 and 1000113). Later releases go
+      straight to completed. A business account needs no closed test first;
+      a personal one owes the 14-day one. The first production release then
+      sits in Google's review for some days before it is live.
 
 ### Every later release
 - [ ] Bump `versionName` in both `build.gradle.kts` files when it matters.

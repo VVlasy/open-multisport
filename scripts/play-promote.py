@@ -17,6 +17,7 @@ goes through Google's review before it is live.
 import json
 import os
 import sys
+import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -71,13 +72,41 @@ def main(argv):
         check.call(token, f"/edits/{edit}", "DELETE")
         print("plan only - add --go to promote")
         return
-    for target, codes, name in plan:
-        release = {"name": name, "versionCodes": codes, "releaseNotes": notes,
-                   "status": "inProgress" if rollout else "completed"}
-        if rollout:
-            release["userFraction"] = rollout
-        check.call(token, f"/edits/{edit}/tracks/{target}", "PUT", json.dumps({"track": target, "releases": [release]}).encode())
-    check.call(token, f"/edits/{edit}:commit", "POST", b"")
+    def write(status):
+        for target, codes, name in plan:
+            release = {"name": name, "versionCodes": codes, "releaseNotes": notes, "status": status}
+            if status == "inProgress":
+                release["userFraction"] = rollout
+            check.call(token, f"/edits/{edit}/tracks/{target}", "PUT", json.dumps({"track": target, "releases": [release]}).encode())
+        check.call(token, f"/edits/{edit}:commit", "POST", b"")
+
+    def refusal(error):
+        body = error.read().decode()
+        try:
+            return json.loads(body)["error"]["message"]
+        except Exception:
+            return body
+
+    status = "inProgress" if rollout else "completed"
+    try:
+        write(status)
+    except urllib.error.HTTPError as error:
+        message = refusal(error)
+        # An app that has never been in production is a "draft app" to Play,
+        # and its first production release can only be created as a draft;
+        # the console does the final review and rollout of that one.
+        if "draft app" not in message:
+            sys.exit(f"Play refused ({error.code}): {message}")
+        print(f"Play: {message}")
+        edit = check.call(token, "/edits", "POST", b"{}")["id"]
+        try:
+            write("draft")
+        except urllib.error.HTTPError as again:
+            sys.exit(f"Play refused the draft too ({again.code}): {refusal(again)}")
+        print(f"committed edit {edit}: DRAFT production releases created on both form factors.")
+        print("Finish in Play Console: Production > the draft release > Review release > Start rollout,")
+        print("and the same under the Wear OS form factor. Later releases can be completed from here.")
+        return
     print(f"committed edit {edit}: production releases created on both form factors")
 
 
