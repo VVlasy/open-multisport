@@ -1,0 +1,1 @@
+Váš kód na vstup do posilňovne na hodinkách s Wear OS, fungujúci samostatne.

@@ -115,6 +115,7 @@ jobs:
           mappingFile: androidApp/build/outputs/mapping/release/mapping.txt
           track: ${{ env.TRACK }}
           status: ${{ env.STATUS }}
+          whatsNewDirectory: fastlane/metadata/android/whatsnew
 
       - name: Upload the watch bundle
         if: steps.gate.outputs.ready == 'true'
@@ -126,3 +127,4 @@ jobs:
           mappingFile: wearApp/build/outputs/mapping/release/mapping.txt
           track: wear:${{ env.TRACK }}
           status: ${{ env.STATUS }}
+          whatsNewDirectory: fastlane/metadata/android/whatsnew

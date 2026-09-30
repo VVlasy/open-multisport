@@ -1,0 +1,13 @@
+OpenMultisport dá váš kód na vstup do posilňovne tam, kde ho naozaj potrebujete: na zápästie.
+
+Preneste kartu na hodinky s Wear OS a funguje sama — telefón nemusí byť nablízku. Pri turnikete len zdvihnete zápästie a kód už tam je.
+
+• Na hodinkách, samostatne. Odovzdajte kartu hodinkám s Wear OS a odbavte sa jedným pohľadom. Telefón môže zostať v taške, aj doma.
+• Jedným ťuknutím z ciferníka. Dlaždica ukáže kód a komplikácia dá kartu priamo na ciferník.
+• Jedna karta, jedno miesto. Karta žije vždy len na jednom zariadení. Presuňte ju na hodinky pred cvičením, po ňom späť do telefónu — aplikácia stráži obe, takže kód nikdy nebeží na dvoch miestach naraz.
+• Karta čitateľná na diaľku. Kód vyplní obrazovku a sám sa obnovuje, aby sa dal rýchlo načítať aj pri rušnej recepcii.
+• Vaša fotka, vaša karta. Uvidíte kartu presne ako recepcia — fotku, číslo, tarif a koľko vstupov v období zostáva.
+• Vaše, potichu. Prihlasovacie údaje sú v zabezpečenom úložisku kľúčov zariadenia a smerujú len do služby, do ktorej sa prihlásite. Žiadna analytika, žiadne sledovače tretích strán, nič sa nikam neposiela.
+• Šesť jazykov. English, Čeština, Slovenčina, Български, Hrvatski a Türkçe, prepínateľných v Nastaveniach a zrkadlených na hodinky.
+
+OpenMultisport je nezávislá sprievodná aplikácia, nie je spojená s prevádzkovateľmi karetnej služby, ktorú používa, ani nimi nie je podporovaná. Prihláste sa svojím existujúcim účtom.

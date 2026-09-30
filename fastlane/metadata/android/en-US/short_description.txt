@@ -1,0 +1,1 @@
+Your gym check-in code on your Wear OS watch, working on its own.
