@@ -13,6 +13,9 @@ on:
     paths:
       - "shared/**"
       - "iosApp/**"
+      # The store screenshot camera is not shipped; a change to it is not a
+      # reason to spend a macOS runner on an archive.
+      - "!iosApp/OpenMultisportUITests/**"
       - "scripts/gen-xcode.sh"
       - ".github/workflows/testflight.yml"
   workflow_dispatch:

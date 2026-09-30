@@ -97,11 +97,27 @@ final class StoreScreenshots: XCTestCase {
             dismissSystemAlerts()
 
             // A previous run may have left the card on a watch: the panel then
-            // offers one button, which brings it back.
-            let reclaim = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'iPhone'")).firstMatch
-            if reclaim.exists {
-                reclaim.tap()
+            // offers one button, which brings it back - behind a confirmation
+            // sheet whose primary button carries the same word. Once the sheet
+            // is up the panel's button is covered, so the hittable match is
+            // the sheet's.
+            let reclaim = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'iPhone'"))
+            if reclaim.firstMatch.exists {
+                reclaim.firstMatch.tap()
+                settle(2)
+                let candidates = reclaim.allElementsBoundByIndex
+                NSLog("StoreScreenshots: reclaim candidates \(candidates.map { "\($0.label)\($0.isHittable ? "*" : "")" })")
+                if let confirm = candidates.last(where: { $0.isHittable }) {
+                    confirm.tap()
+                }
                 settle(4)
+                // The watch's acknowledgement arrives as one more sheet, with
+                // a localized "Done". The card's whereabouts are persisted, so
+                // a relaunch starts clean instead of guessing that label.
+                app.terminate()
+                app.launch()
+                settle(3)
+                dismissSystemAlerts()
             }
             settle(1)
             save("\(language)/card.png")
