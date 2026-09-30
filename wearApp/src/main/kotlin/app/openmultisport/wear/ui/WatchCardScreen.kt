@@ -273,13 +273,16 @@ private fun WearCode(code: RenderedCode) {
     }
     if (bitmap != null) {
         // As large as the screen will take: module size is what decides
-        // whether a reader locks on at arm's length.
+        // whether a reader locks on at arm's length. A round screen gives up
+        // a twentieth of that so the status arc below has a band of its own
+        // and never grazes the code's corners.
+        val round = LocalConfiguration.current.isScreenRound
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = stringResource(R.string.code_description),
             filterQuality = FilterQuality.None,
             modifier = Modifier
-                .fillMaxWidth(if (linear) 0.95f else 0.78f)
+                .fillMaxWidth(if (linear) 0.95f else if (round) 0.74f else 0.78f)
                 .heightIn(max = codeHeight)
                 .clip(RoundedCornerShape(6.dp))
                 .background(Color.White)
@@ -416,22 +419,27 @@ private fun CurvedStatusLine(state: WatchCardModel.UiState, code: RenderedCode, 
     val expired = stringResource(R.string.watch_expired)
     val seconds = stringResource(R.string.watch_seconds, if (state.isLiveCode) remaining else (code.secondsRemaining ?: 0))
     val custody = stringResource(if (state.isTransferred) R.string.watch_card_on_this_watch else R.string.watch_card_on_phone)
-    val fontSize = 11.sp
-    val gap = CurvedModifier.padding(angular = 3.dp)
+    // Smaller than the straight row on purpose: the arc's sweep is what keeps
+    // its ends below the code's corners. At 11sp the row spans ~100 degrees
+    // and its ends climb to the QR's bottom corners; at this size it stays
+    // within the bottom ~70 degrees, clear of the code on a 384px screen.
+    val fontSize = 9.5.sp
+    val glyph = 10.dp
+    val gap = CurvedModifier.padding(angular = 2.dp)
 
     CurvedLayout(modifier = modifier, anchor = 90f, angularDirection = CurvedDirection.Angular.Reversed) {
-        curvedRow(modifier = CurvedModifier.padding(radial = 3.dp), radialAlignment = CurvedAlignment.Radial.Center) {
+        curvedRow(modifier = CurvedModifier.padding(radial = 2.dp), radialAlignment = CurvedAlignment.Radial.Center) {
             when {
                 code.isStale -> {
-                    curvedComposable(modifier = gap) { Icon(Icons.Default.Error, contentDescription = null, tint = Orange, modifier = Modifier.size(11.dp)) }
+                    curvedComposable(modifier = gap) { Icon(Icons.Default.Error, contentDescription = null, tint = Orange, modifier = Modifier.size(glyph)) }
                     curvedText(expired, color = Orange, fontSize = fontSize)
                 }
                 state.isLiveCode -> {
-                    curvedComposable(modifier = gap) { Icon(Icons.Default.Refresh, contentDescription = null, tint = Tertiary, modifier = Modifier.size(11.dp)) }
+                    curvedComposable(modifier = gap) { Icon(Icons.Default.Refresh, contentDescription = null, tint = Tertiary, modifier = Modifier.size(glyph)) }
                     curvedText(seconds, modifier = gap, color = Tertiary, fontSize = fontSize)
-                    curvedComposable(modifier = gap) { Box(Modifier.size(4.dp).clip(CircleShape).background(Tertiary)) }
+                    curvedComposable(modifier = gap) { Box(Modifier.size(3.dp).clip(CircleShape).background(Tertiary)) }
                     curvedComposable(modifier = gap) {
-                        Icon(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone, contentDescription = null, tint = Tertiary, modifier = Modifier.size(11.dp))
+                        Icon(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone, contentDescription = null, tint = Tertiary, modifier = Modifier.size(glyph))
                     }
                     curvedText(custody, color = Tertiary, fontSize = fontSize)
                 }
