@@ -9,11 +9,12 @@ import WidgetKit
 /// a complication it is one tap, which is the difference between having the
 /// code up before you reach the turnstile and holding up the queue.
 ///
-/// It deliberately shows nothing about the card. A complication is rendered on
-/// the watch face where anyone can read it over your shoulder, and it updates on
-/// a budget the system controls - so a code or a member number here would be
-/// both a small privacy leak and frequently stale. The card itself is one tap
-/// away and always current.
+/// It shows the card, never the code. A complication is rendered on the watch
+/// face where anyone can read it over your shoulder, and it updates on a budget
+/// the system controls - so the check-in code here would be both a privacy leak
+/// and frequently stale. The card's own artwork, tiny, is what makes it
+/// recognisable among the other complications; the code is one tap away and
+/// always current.
 struct CardEntry: TimelineEntry {
     let date: Date
     var summary: SharedCardFace.Summary?
@@ -72,9 +73,9 @@ struct CardComplicationView: View {
     var body: some View {
         switch family {
         case .accessoryInline:
-            // Inline is a single line of text; the mark would be shrunk to
+            // Inline is a single line of text; an image would be shrunk to
             // nothing, so this is the one family that stays typographic.
-            Text("OpenMultisport")
+            Text("Multisport")
 
         case .accessoryRectangular:
             if let card = entry.summary {
@@ -104,7 +105,7 @@ struct CardComplicationView: View {
                 HStack(spacing: 8) {
                     mark(side: 24)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("OpenMultisport").font(.headline)
+                        Text("Multisport").font(.headline)
                         Text("Open your card", bundle: .main).font(.caption2)
                     }
                 }
@@ -112,14 +113,33 @@ struct CardComplicationView: View {
             }
 
         case .accessoryCorner:
-            mark(side: 22)
-                .widgetLabel("OpenMultisport")
+            face(side: 22)
+                .widgetLabel("Multisport")
 
         default: // .accessoryCircular, and anything added later
             ZStack {
                 AccessoryWidgetBackground()
-                mark(side: 40)
+                face(side: 40)
             }
+        }
+    }
+
+    /// What the small families show: the card, tiny, when one has arrived, and
+    /// the app's mark until then. The mark is the fallback, not the brand - on
+    /// a face full of glyphs it is the card's own colours that say which
+    /// complication this is.
+    @ViewBuilder
+    private func face(side: CGFloat) -> some View {
+        if let art = entry.art {
+            // Card proportions inside a round slot: the width is the slot, the
+            // height follows the 3:2 of a card, so the corners of the card stay
+            // inside the circle the face draws around it.
+            cardImage(art)
+                .frame(width: side * 0.84, height: side * 0.56)
+                .clipShape(RoundedRectangle(cornerRadius: side * 0.09))
+                .frame(width: side, height: side)
+        } else {
+            mark(side: side)
         }
     }
 
@@ -127,9 +147,7 @@ struct CardComplicationView: View {
     @ViewBuilder
     private func cardArt(side: CGFloat) -> some View {
         if let art = entry.art {
-            Image(uiImage: art)
-                .resizable()
-                .scaledToFill()
+            cardImage(art)
                 .frame(width: side * 1.5, height: side)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
         } else {
@@ -137,6 +155,20 @@ struct CardComplicationView: View {
                 .fill(.tertiary)
                 .frame(width: side * 1.5, height: side)
                 .overlay(Image(systemName: "creditcard").font(.caption2).foregroundStyle(.secondary))
+        }
+    }
+
+    /// The art as an image that keeps its own colours. Tinted faces render
+    /// every image by luminance in the face's colour, which turns a card into
+    /// a smudge; watchOS 11 lets a widget opt an image out of that, and older
+    /// systems get the tinted version, which is still the card's shape.
+    @ViewBuilder
+    private func cardImage(_ art: UIImage) -> some View {
+        let image = Image(uiImage: art).resizable()
+        if #available(watchOS 11, *) {
+            image.widgetAccentedRenderingMode(.fullColor).scaledToFill()
+        } else {
+            image.scaledToFill()
         }
     }
 
@@ -207,7 +239,7 @@ struct CardComplication: Widget {
                 // been showing the redaction skeleton *instead of* content.
                 .unredacted()
         }
-        .configurationDisplayName("OpenMultisport")
+        .configurationDisplayName("Multisport")
         .description("Opens your card, one tap from the watch face.")
         .supportedFamilies([
             .accessoryCircular,

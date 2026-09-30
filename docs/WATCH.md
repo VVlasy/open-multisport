@@ -270,7 +270,11 @@ Both watches put the card one tap from the face, and both keep the code off
 it - a face is rendered where anyone can read it over your shoulder, on a
 budget the system controls, so a code there would be a small leak and often
 stale. What the face gets is the card art, the plan, the masked number and
-whether the card is active; the app is the tap away.
+whether the card is active; the app is the tap away. The small round families
+(circular, corner) show the card art alone, tiny, so the complication is
+recognisable among the other glyphs; the app's mark only stands in until art
+has arrived. Where a label is drawn it reads "Multisport" - the full name did
+not fit a corner.
 
 | | Apple Watch | Wear OS |
 |---|---|---|
