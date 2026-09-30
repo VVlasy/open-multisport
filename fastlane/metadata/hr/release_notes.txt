@@ -1,6 +1,4 @@
-Prvo izdanje.
+Verzija 1.2.
 
-• Kartica na iPhoneu i Apple Watchu, svaki zasebno i neovisno
-• Premještanje kartice između uređaja, sat radi sam
-• Kartica s fotografijom, brojem, planom i iskorištenim ulascima u razdoblju
-• Šest jezika, promjenjivih u Postavkama
+• Widget na Apple Watchu: slika kartice više ne nestaje nakon ponovnog pokretanja i ne zamjenjuje je zamjenska ikona
+• Komplikacije na brojčaniku prikazuju sićušnu sliku vaše kartice i kraći naziv „Multisport“
