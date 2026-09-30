@@ -1,6 +1,4 @@
-První verze.
+Verze 1.2.
 
-• Karta na iPhonu i Apple Watch, každé zvlášť a nezávisle
-• Přesun karty mezi zařízeními, hodinky fungují samy
-• Karta s fotkou, číslem, tarifem a využitými vstupy v období
-• Šest jazyků, přepínatelných v Nastavení
+• Widget na Apple Watch: obrázek karty už po dalším spuštění nezmizí a nenahradí ho zástupný symbol
+• Komplikace na ciferníku ukazují maličký obrázek vaší karty a kratší název „Multisport“

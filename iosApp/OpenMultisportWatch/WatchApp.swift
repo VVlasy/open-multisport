@@ -309,14 +309,21 @@ final class WatchCardModel: ObservableObject {
         isRevokedForCardElsewhere = receiver.isRevokedForCardElsewhere
         isRevokedForNotSetUp = receiver.isRevokedForNotSetUp
 
-        if let cached = receiver.cachedSnapshot() {
-            apply(cached, source: .cache)
-        }
+        // Images before the snapshot, because applying the snapshot publishes
+        // the card face - and it publishes whatever art is in memory at that
+        // moment. Loading the art second meant every launch handed the
+        // complication a face with no art, which `SharedCardFace.write` takes
+        // as "there is none" and deletes the shared copy. The widget then fell
+        // back to its placeholder and stayed there: the art loaded a line
+        // later, but nothing published it again until the phone next pushed.
         if let cachedAvatar = receiver.cachedAvatar() {
             avatar = WatchAvatar.decode(cachedAvatar)
         }
         if let cachedArt = receiver.cachedCardArt() {
             cardArt = WatchAvatar.decode(cachedArt)
+        }
+        if let cached = receiver.cachedSnapshot() {
+            apply(cached, source: .cache)
         }
 
         receiver.onSnapshot = { [weak self] snapshot in

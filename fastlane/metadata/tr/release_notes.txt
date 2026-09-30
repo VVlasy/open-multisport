@@ -1,6 +1,4 @@
-İlk sürüm.
+Sürüm 1.2.
 
-• Kart hem iPhone'da hem Apple Watch'ta, her biri ayrı ve bağımsız
-• Kartı cihazlar arasında taşıma, saat kendi başına çalışır
-• Fotoğraf, numara, plan ve dönemde kullanılan ziyaretlerle kart
-• Ayarlar'dan değiştirilebilen altı dil
+• Apple Watch widget'ı: kart görseli yeniden başlatmadan sonra artık kaybolup yer tutucuya dönüşmüyor
+• Kadran komplikasyonları kartınızın minik bir görselini ve daha kısa "Multisport" adını gösteriyor

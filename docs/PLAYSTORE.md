@@ -15,6 +15,7 @@ release first; nothing here needs a public listing to work.
 | Upload workflow: bundles, mappings, `internal` + `wear:internal` tracks | `.github/workflows/play.yml` |
 | One-time secrets setup (creates the upload keystore if needed) | `scripts/set-play-secrets.sh` |
 | Same build on this machine, for when CI minutes are out | `scripts/play-bundles.sh` |
+| Does the service account reach the app yet? Says what is missing | `scripts/play-access-check.py` |
 
 The workflow gates on the secrets and skips cleanly until they exist, exactly
 as the TestFlight one does. Play refuses debug-signed bundles, so a local build
@@ -23,17 +24,28 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
 ## Checklist
 
 ### Account and app
-- [ ] Google Play developer account, identity verified. **Personal accounts
+- [x] Google Play developer account (September 2026). **Personal accounts
       created after 13 Nov 2023 must run a closed test with 12 testers for 14
-      continuous days before production access** - start that clock early.
+      continuous days before production access** - start that clock early:
+      the closed track can open the day the first bundle is up.
 - [ ] Create the app: package `app.openmultisport.android`, free, app (not game).
 - [ ] Play App Signing accepted (the default). Our key is only the *upload* key;
       Play holds the signing key and can reset a lost upload key.
-- [ ] Service account: Google Cloud → IAM → create, JSON key; Play Console →
-      Users and permissions → invite it with *Release to testing tracks* and
-      *Manage production releases* on this app. Save the key as
-      `$OM_SIGNING_DIR/play/service-account.json` and run
-      `scripts/set-play-secrets.sh`.
+- [x] Service account: Google Cloud → IAM → create, JSON key
+      (`openmultisport-github@openmultisport.iam.gserviceaccount.com`, saved
+      as `$OM_SIGNING_DIR/play/service-account.json`).
+- [x] `scripts/set-play-secrets.sh` run (2026-09-30): upload keystore
+      generated, five repo secrets set. The upload certificate's SHA-256, for
+      App integrity if Play ever asks:
+      `BC:E6:0B:DA:96:FD:C4:6F:7B:D0:3F:AF:82:39:9D:04:23:04:69:F5:B2:55:06:9B:25:26:79:EC:3F:5C:96:62`.
+- [ ] **Enable the Google Play Android Developer API** in the Cloud project
+      that owns the service account (APIs & Services → Library →
+      "Google Play Android Developer API" → Enable). Without it every call
+      is a 403 no matter what Play Console says.
+- [ ] Play Console → Users and permissions → invite the service account's
+      email with *Release to testing tracks* and *Manage production
+      releases* on this app. Then `OM_SIGNING_DIR=~/.om-signing python3
+      scripts/play-access-check.py` should say the app is reachable.
 - [ ] Advanced settings → Form factors → **Add form factor → Wear OS**. The
       watch bundle uploads to the `wear:internal` track only after this.
 
@@ -41,12 +53,23 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
 - [ ] Title, short (80) and full (4000) description - reuse
       `fastlane/metadata/<locale>/` texts; Play locales are `en-US`, `cs-CZ`,
       `sk`, `bg`, `hr`, `tr-TR`.
-- [ ] App icon 512×512, feature graphic 1024×500.
+- [ ] App icon 512×512: `python3 scripts/store-cover.py` writes
+      `build/store/play/icon-512.png` from the same artwork as the launcher.
 - [ ] Phone screenshots (min 2, 16:9 to 9:16, 320-3840 px). The 6.9" iPhone
-      captures are the wrong aspect; take Android ones from `om_phone`.
-- [ ] Wear OS screenshots (min 1, 384×384 or larger, square) from `om_wear`,
-      and a listing that mentions the watch, the Tile and the complication -
-      the Wear OS review checks for it.
+      captures are the wrong aspect and the wrong phone; take Android ones:
+      `scripts/android-emulators.sh phone`, sign in with the App Review
+      credentials from `docs/STORE-LISTING.md` (they switch the app to the
+      demo backend, SMS code `123456`), then
+      `adb -s emulator-5554 exec-out screencap -p > build/store/android/en/card.png`
+      and the same for the alerts and settings tabs.
+- [ ] Wear OS screenshots (min 1, 384×384 or larger, square) from `om_wear`
+      paired to the phone in Android Studio, saved as
+      `build/store/wear/<lang>/card.png` - and a listing that mentions the
+      watch, the Tile and the complication; the Wear OS review checks for it.
+- [ ] Feature graphic 1024×500: once the Android and Wear captures exist,
+      `scripts/store-cover.py` also writes `build/store/play/feature-<lang>.png`
+      (the App Store cover's layout with the Android phone and the round
+      watch). It refuses to draw one from the Apple captures.
 - [ ] Privacy policy URL: https://vvlasy.github.io/open-multisport/privacy
 - [ ] Data safety form: account credentials and a photo are collected, sent
       only to the provider's own API, encrypted in transit, deletable by
@@ -55,12 +78,22 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
 - [ ] Target API: 36 already, above the 2026 floor for both form factors.
 
 ### First upload
-- [ ] `OM_BUILD_NUMBER=101 ./scripts/play-bundles.sh` locally, or push to
-      `main` once the secrets exist and CI has minutes.
-- [ ] Upload `androidApp-release.aab` to Testing → Internal testing; add the
-      tester list (Gmail addresses or a Google Group).
-- [ ] Upload `wearApp-release.aab` under the Wear OS form factor's internal
-      track. The two version codes must differ - they do by construction.
+- [ ] The first release of a never-published app can only be a **draft**
+      when it comes through the API. So the first upload is a manual run of
+      the workflow, not a push: Actions → Google Play → Run workflow, the
+      branch of choice, status `draft` (or `gh workflow run play.yml --ref
+      <branch> -f track=internal -f status=draft`). It builds both bundles
+      signed with the upload key and leaves a draft release on `internal`
+      and on `wear:internal`.
+- [ ] Roll the two drafts out in Play Console: Testing → Internal testing →
+      the release → Review → Start rollout, and the same under the Wear OS
+      form factor. Add the tester list (Gmail addresses or a Google Group).
+      From then on the API accepts `completed`, and every push to `main`
+      that touches the Android apps uploads a live internal release.
+- [ ] By hand instead, if CI minutes are out: `OM_SIGNING_DIR=~/.om-signing
+      OM_BUILD_NUMBER=<higher than the last upload> ./scripts/play-bundles.sh`
+      and upload the two bundles in the console. Without the keystore they
+      come out debug-signed, which Play rejects.
 - [ ] Opt in to the Wear OS review (Advanced settings → Form factors).
 
 ### Every later release
