@@ -17,6 +17,7 @@ release first; nothing here needs a public listing to work.
 | Same build on this machine, for when CI minutes are out | `scripts/play-bundles.sh` |
 | Does the service account reach the app yet? Says what is missing | `scripts/play-access-check.py` |
 | Store listing texts and images, per language, through the API | `scripts/play-listing.py` |
+| Promote the tested internal build to production, both form factors | `scripts/play-promote.py` |
 | Phone and Wear OS screenshots from the emulators | `scripts/android-screenshots.sh` |
 
 The workflow gates on the secrets and skips cleanly until they exist, exactly
@@ -126,6 +127,18 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
       and upload the two bundles in the console. Without the keystore they
       come out debug-signed, which Play rejects.
 - [ ] Opt in to the Wear OS review (Advanced settings → Form factors).
+
+### Production
+- [ ] Production → Countries / regions: choose them in the console; the API
+      can only read this, and `play-promote.py` refuses a track with none.
+      The Wear OS production track is synced with the phone's by default.
+- [ ] `OM_SIGNING_DIR=~/.om-signing python3 scripts/play-promote.py` shows
+      the plan; `--go` writes the version codes on `internal` and
+      `wear:internal` to `production` and `wear:production`, exactly the
+      tested build, with the release notes; `--rollout 0.2` stages it.
+      A business account needs no closed test first; a personal one owes
+      the 14-day one. The first production release then sits in Google's
+      review for some days before it is live.
 
 ### Every later release
 - [ ] Bump `versionName` in both `build.gradle.kts` files when it matters.
