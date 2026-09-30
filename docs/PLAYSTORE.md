@@ -15,6 +15,7 @@ release first; nothing here needs a public listing to work.
 | Upload workflow: bundles, mappings, `internal` + `wear:internal` tracks | `.github/workflows/play.yml` |
 | One-time secrets setup (creates the upload keystore if needed) | `scripts/set-play-secrets.sh` |
 | Same build on this machine, for when CI minutes are out | `scripts/play-bundles.sh` |
+| Does the service account reach the app yet? Says what is missing | `scripts/play-access-check.py` |
 
 The workflow gates on the secrets and skips cleanly until they exist, exactly
 as the TestFlight one does. Play refuses debug-signed bundles, so a local build
@@ -30,13 +31,21 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
 - [ ] Create the app: package `app.openmultisport.android`, free, app (not game).
 - [ ] Play App Signing accepted (the default). Our key is only the *upload* key;
       Play holds the signing key and can reset a lost upload key.
-- [ ] Service account: Google Cloud → IAM → create, JSON key; Play Console →
-      Users and permissions → invite it with *Release to testing tracks* and
-      *Manage production releases* on this app. Save the key as
-      `$OM_SIGNING_DIR/play/service-account.json` and run
-      `scripts/set-play-secrets.sh` (it needs a working `gh auth login`
-      first; the script creates the upload keystore if there is none yet,
-      and prints the upload certificate's SHA-256 for App integrity).
+- [x] Service account: Google Cloud → IAM → create, JSON key
+      (`openmultisport-github@openmultisport.iam.gserviceaccount.com`, saved
+      as `$OM_SIGNING_DIR/play/service-account.json`).
+- [x] `scripts/set-play-secrets.sh` run (2026-09-30): upload keystore
+      generated, five repo secrets set. The upload certificate's SHA-256, for
+      App integrity if Play ever asks:
+      `BC:E6:0B:DA:96:FD:C4:6F:7B:D0:3F:AF:82:39:9D:04:23:04:69:F5:B2:55:06:9B:25:26:79:EC:3F:5C:96:62`.
+- [ ] **Enable the Google Play Android Developer API** in the Cloud project
+      that owns the service account (APIs & Services → Library →
+      "Google Play Android Developer API" → Enable). Without it every call
+      is a 403 no matter what Play Console says.
+- [ ] Play Console → Users and permissions → invite the service account's
+      email with *Release to testing tracks* and *Manage production
+      releases* on this app. Then `OM_SIGNING_DIR=~/.om-signing python3
+      scripts/play-access-check.py` should say the app is reachable.
 - [ ] Advanced settings → Form factors → **Add form factor → Wear OS**. The
       watch bundle uploads to the `wear:internal` track only after this.
 
