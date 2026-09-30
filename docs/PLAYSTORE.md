@@ -78,14 +78,22 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
 - [ ] Target API: 36 already, above the 2026 floor for both form factors.
 
 ### First upload
-- [ ] `OM_BUILD_NUMBER=101 ./scripts/play-bundles.sh` locally, or push to
-      `main` once the secrets exist and CI has minutes. Both bundles build
-      as of 1.2; without the keystore they come out debug-signed, which Play
-      rejects, so the secrets step comes first.
-- [ ] Upload `androidApp-release.aab` to Testing → Internal testing; add the
-      tester list (Gmail addresses or a Google Group).
-- [ ] Upload `wearApp-release.aab` under the Wear OS form factor's internal
-      track. The two version codes must differ - they do by construction.
+- [ ] The first release of a never-published app can only be a **draft**
+      when it comes through the API. So the first upload is a manual run of
+      the workflow, not a push: Actions → Google Play → Run workflow, the
+      branch of choice, status `draft` (or `gh workflow run play.yml --ref
+      <branch> -f track=internal -f status=draft`). It builds both bundles
+      signed with the upload key and leaves a draft release on `internal`
+      and on `wear:internal`.
+- [ ] Roll the two drafts out in Play Console: Testing → Internal testing →
+      the release → Review → Start rollout, and the same under the Wear OS
+      form factor. Add the tester list (Gmail addresses or a Google Group).
+      From then on the API accepts `completed`, and every push to `main`
+      that touches the Android apps uploads a live internal release.
+- [ ] By hand instead, if CI minutes are out: `OM_SIGNING_DIR=~/.om-signing
+      OM_BUILD_NUMBER=<higher than the last upload> ./scripts/play-bundles.sh`
+      and upload the two bundles in the console. Without the keystore they
+      come out debug-signed, which Play rejects.
 - [ ] Opt in to the Wear OS review (Advanced settings → Form factors).
 
 ### Every later release
