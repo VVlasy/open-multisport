@@ -27,10 +27,13 @@ Captured at exact App Store pixel sizes into `build/store/` (ignored by git):
 - **Apple Watch** (422×514, the Ultra 3 tier): the card face, per language
   (`watch/<lang>/card.png`). App Store Connect wants one watch size used
   consistently across every localization, so replace all of them together.
-- **Cover** (1320×2868, `cover/<lang>.png`): a white page with the app name
-  and the localized subtitle top-left and the iPhone and Apple Watch, framed,
-  bottom-right - drawn by `scripts/store-cover.py` from the two captures
-  above. Drawn frames, no third-party device art. Goes first in the set.
+- **Cover** (`cover/<lang>.png` at 1320×2868 and `cover/<lang>-landscape.png`
+  at 2868×1320): a white page with the app name and the tagline ("Check-in
+  code everywhere you wanted it", localized in the script) top-left, one
+  line, and the iPhone and Apple Watch, framed, bottom-right - drawn by
+  `scripts/store-cover.py` from the two captures above. Drawn frames, no
+  third-party device art. Goes first in the set; pick the orientation that
+  matches the rest of the set, App Store Connect wants one per set.
 
 ### Recipe
 The phone shots come from a UI-test "camera", not by hand, so they are

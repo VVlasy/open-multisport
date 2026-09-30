@@ -9,7 +9,8 @@ watch, framed, bottom-right.
 App Store: reads build/store/phone/<lang>/card.png and
 build/store/watch/<lang>/card.png, as the recipe in docs/STORE-LISTING.md
 leaves them, and writes build/store/cover/<lang>.png (1320x2868, the 6.9"
-iPhone tier).
+iPhone tier, portrait) and build/store/cover/<lang>-landscape.png (2868x1320,
+the same tier on its side).
 
 Google Play: reads build/store/android/<lang>/card.png and
 build/store/wear/<lang>/card.png - captures of the Android and Wear OS apps,
@@ -18,8 +19,9 @@ and a bad joke - and writes build/store/play/feature-<lang>.png (1024x500)
 and build/store/play/icon-512.png. Languages without Android captures are
 skipped, not faked.
 
-The name is the app's, the line under it is that language's store subtitle.
-Frames are drawn here - no third-party device art, nothing to license.
+The name is the app's, the line under it is the cover tagline below, one
+line, never wrapped. Frames are drawn here - no third-party device art,
+nothing to license.
 """
 import sys
 from pathlib import Path
@@ -31,7 +33,17 @@ STORE = ROOT / "build" / "store"
 ICON = ROOT / "iosApp/OpenMultisport/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
 NAME = "Open Multisport"
 LANGS = ["en", "cs", "sk", "bg", "hr", "tr"]
-METADATA_DIR = {"en": "en-US"}
+
+# The line under the name. Not the store subtitle, which has 30 characters
+# and lives in fastlane/metadata; this one has the whole page.
+TAGLINE = {
+    "en": "Check-in code everywhere you wanted it",
+    "cs": "Kód pro vstup všude, kde jste ho chtěli mít",
+    "sk": "Kód na vstup všade, kde ste ho chceli mať",
+    "bg": "Кодът за вход навсякъде, където сте го искали",
+    "hr": "Kod za ulaz svugdje gdje ste ga htjeli",
+    "tr": "Giriş kodun, istediğin her yerde",
+}
 
 INK = (17, 17, 19)
 MUTED = (110, 112, 120)
@@ -135,27 +147,19 @@ def app_icon(size):
     return out
 
 
-def subtitle_for(lang):
-    path = ROOT / "fastlane/metadata" / METADATA_DIR.get(lang, lang) / "subtitle.txt"
-    return path.read_text().strip() if path.exists() else ""
+def fitted(draw, text, size, max_width, weight="Regular"):
+    """The largest font at or under `size` that keeps `text` on one line
+    within `max_width` - the tagline is never broken across lines."""
+    while size > 8:
+        fnt = font(size, weight)
+        if draw.textlength(text, font=fnt) <= max_width:
+            return fnt
+        size -= 2
+    return font(size, weight)
 
 
-def wrap(draw, text, fnt, max_width):
-    words, lines, line = text.split(), [], ""
-    for word in words:
-        trial = f"{line} {word}".strip()
-        if draw.textlength(trial, font=fnt) <= max_width or not line:
-            line = trial
-        else:
-            lines.append(line)
-            line = word
-    if line:
-        lines.append(line)
-    return lines
-
-
-def title_block(canvas, origin, max_width, icon_size, name_size, sub_size, subtitle):
-    """Icon, the name on two lines, the subtitle under it. Returns the bottom."""
+def title_block(canvas, origin, max_width, icon_size, name_size, tag_size, tagline):
+    """Icon, the name on two lines, the tagline on one. Returns the bottom."""
     draw = ImageDraw.Draw(canvas)
     x, y = origin
     canvas.alpha_composite(app_icon(icon_size), (x, y))
@@ -164,12 +168,10 @@ def title_block(canvas, origin, max_width, icon_size, name_size, sub_size, subti
     for word in NAME.split():
         draw.text((x - round(name_size * 0.06), y), word, font=name_font, fill=INK)
         y += round(name_size * 1.08)
-    if subtitle:
-        y += round(sub_size * 0.55)
-        sub_font = font(sub_size, "Regular")
-        for line in wrap(draw, subtitle, sub_font, max_width):
-            draw.text((x, y), line, font=sub_font, fill=MUTED)
-            y += round(sub_size * 1.3)
+    if tagline:
+        y += round(tag_size * 0.55)
+        draw.text((x, y), tagline, font=fitted(draw, tagline, tag_size, max_width), fill=MUTED)
+        y += round(tag_size * 1.3)
     return y
 
 
@@ -180,7 +182,9 @@ def cover(lang, phone_shot, watch_shot):
     W, H = 1320, 2868
     canvas = Image.new("RGBA", (W, H), WHITE + (255,))
     margin = 96
-    title_block(canvas, (margin, margin + 40), W // 2 - margin - 20, 190, 132, 56, subtitle_for(lang))
+    # The tagline stays one line and may run past the quadrant's edge; the
+    # block is still anchored top-left and the lower half is still empty.
+    title_block(canvas, (margin, margin + 40), W - 2 * margin, 190, 132, 56, TAGLINE.get(lang, ""))
 
     # The phone fills the lower-right quadrant top to bottom and runs off the
     # page; the watch sits in front of its lower-left corner.
@@ -198,26 +202,36 @@ def cover(lang, phone_shot, watch_shot):
     return canvas.convert("RGB")
 
 
-def feature(lang, phone_shot, watch_shot):
-    """1024x500, the Google Play feature graphic: the same page, landscape,
-    with the Android phone and the Wear OS watch."""
-    W, H = 1024, 500
+def landscape(lang, phone_shot, watch_shot, size, android=False):
+    """The page on its side: name and tagline in the upper-left quadrant, the
+    phone standing in the lower-right one and running off the bottom edge so
+    its code is what shows, the watch in front of its lower-left corner.
+    Everything scales with the height, so the App Store landscape tier and
+    the Play feature graphic are the same drawing."""
+    W, H = size
+    k = H / 1320
     canvas = Image.new("RGBA", (W, H), WHITE + (255,))
-    margin = 56
-    title_block(canvas, (margin, margin), 470, 88, 64, 28, subtitle_for(lang))
+    margin = round(96 * k)
+    title_block(canvas, (margin, margin), W // 2 - margin, round(200 * k), round(150 * k), round(64 * k), TAGLINE.get(lang, ""))
 
-    phone_w = 300
-    body, radius = phone(phone_shot, phone_w, android=True)
-    px, py = W - margin - phone_w - 40, 70
-    shadow(canvas, (px, py, px + phone_w, py + body.height), radius, blur=24, offset=(0, 16), alpha=60)
+    phone_w = round(640 * k)
+    body, radius = phone(phone_shot, phone_w, android=android)
+    px, py = W - margin - phone_w - round(80 * k), round(180 * k)
+    shadow(canvas, (px, py, px + phone_w, py + body.height), radius, blur=round(40 * k), offset=(0, round(28 * k)), alpha=60)
     canvas.alpha_composite(body, (px, py))
 
-    watch_w = 200
-    wbody, wradius = watch(watch_shot, watch_w, round_face=True)
-    wx, wy = px - watch_w // 2 - 30, H - wbody.height + 30
-    shadow(canvas, (wx, wy, wx + watch_w, wy + wbody.height), wradius, blur=20, offset=(0, 12), alpha=80)
+    watch_w = round(420 * k)
+    wbody, wradius = watch(watch_shot, watch_w, round_face=android)
+    wx, wy = px - watch_w // 2 - round(60 * k), H - wbody.height + round(70 * k)
+    shadow(canvas, (wx, wy, wx + watch_w, wy + wbody.height), wradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
     canvas.alpha_composite(wbody, (wx, wy))
     return canvas.convert("RGB")
+
+
+def feature(lang, phone_shot, watch_shot):
+    """1024x500, the Google Play feature graphic, with the Android phone and
+    the Wear OS watch."""
+    return landscape(lang, phone_shot, watch_shot, (1024, 500), android=True)
 
 
 def play_icon():
@@ -244,6 +258,9 @@ def main(langs):
         if apple := captures("phone", "watch", lang):
             out = STORE / "cover" / f"{lang}.png"
             cover(lang, *apple).save(out, optimize=True)
+            print(out.relative_to(ROOT))
+            out = STORE / "cover" / f"{lang}-landscape.png"
+            landscape(lang, *apple, (2868, 1320)).save(out, optimize=True)
             print(out.relative_to(ROOT))
         else:
             print(f"{lang}: no iPhone/Apple Watch captures under build/store/phone and watch, cover skipped")
