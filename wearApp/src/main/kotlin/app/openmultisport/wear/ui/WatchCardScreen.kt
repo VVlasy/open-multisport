@@ -75,6 +75,14 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.foundation.CurvedAlignment
+import androidx.wear.compose.foundation.CurvedDirection
+import androidx.wear.compose.foundation.CurvedLayout
+import androidx.wear.compose.foundation.CurvedModifier
+import androidx.wear.compose.foundation.curvedComposable
+import androidx.wear.compose.foundation.curvedRow
+import androidx.wear.compose.foundation.padding
+import androidx.wear.compose.material3.curvedText
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.render.BarcodeRenderer
@@ -120,6 +128,11 @@ fun WatchCardScreen(model: WatchCardModel) {
 
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
+    // On a round screen the status line is drawn along the bottom edge, the
+    // way the system draws the time along the top: a straight line down
+    // there runs into the bezel and loses its last word. Square screens keep
+    // the row under the code.
+    val round = configuration.isScreenRound
     AppScaffold(timeText = { TimeText() }) {
         ScreenScaffold(scrollState = scrollState) { padding ->
             Box(
@@ -167,8 +180,12 @@ fun WatchCardScreen(model: WatchCardModel) {
                         }
                     }
 
-                    // One quiet line; withheld when the code is blurred.
-                    if (state.canShowCode) StatusLine(state, code)
+                    // One quiet line; withheld when the code is blurred, and
+                    // drawn on the arc instead when the screen is round - with
+                    // its slot kept, so the profile does not climb up under it.
+                    if (state.canShowCode) {
+                        if (round) Spacer(Modifier.height(26.dp)) else StatusLine(state, code)
+                    }
 
                     Profile(state)
 
@@ -199,7 +216,14 @@ fun WatchCardScreen(model: WatchCardModel) {
                 } else {
                     NoCardView(state, onRetry = model::refresh)
                 }
-                Spacer(Modifier.height(12.dp))
+                // Room under the last row for the arc, so the face page can
+                // scroll clear of it.
+                Spacer(Modifier.height(if (round) 22.dp else 12.dp))
+            }
+
+            val code = state.code
+            if (round && code != null && state.canShowCode) {
+                CurvedStatusLine(state, code, modifier = Modifier.fillMaxSize())
             }
 
             // Beside the clock, in the strip the system puts controls in, and
@@ -368,6 +392,52 @@ private fun StatusLine(state: WatchCardModel.UiState, code: RenderedCode) {
             }
         }
         code.secondsRemaining != null -> Text(stringResource(R.string.watch_seconds, code.secondsRemaining ?: 0), fontSize = 11.sp, color = Tertiary)
+    }
+}
+
+/**
+ * [StatusLine] bent along the bottom of a round screen. Anchor 90 is the
+ * bottom; the reversed direction keeps the glyphs upright and the words
+ * reading left to right there. Strings and the ticking clock are resolved
+ * up here, outside the curved scope, which is not composable.
+ */
+@Composable
+private fun CurvedStatusLine(state: WatchCardModel.UiState, code: RenderedCode, modifier: Modifier = Modifier) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    if (state.isLiveCode) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(1_000)
+            }
+        }
+    }
+    val remaining = state.nextCodeRefreshAtMillis?.let { ((it - now + 999) / 1_000).coerceAtLeast(0) } ?: 0
+    val expired = stringResource(R.string.watch_expired)
+    val seconds = stringResource(R.string.watch_seconds, if (state.isLiveCode) remaining else (code.secondsRemaining ?: 0))
+    val custody = stringResource(if (state.isTransferred) R.string.watch_card_on_this_watch else R.string.watch_card_on_phone)
+    val fontSize = 11.sp
+    val gap = CurvedModifier.padding(angular = 3.dp)
+
+    CurvedLayout(modifier = modifier, anchor = 90f, angularDirection = CurvedDirection.Angular.Reversed) {
+        curvedRow(modifier = CurvedModifier.padding(radial = 3.dp), radialAlignment = CurvedAlignment.Radial.Center) {
+            when {
+                code.isStale -> {
+                    curvedComposable(modifier = gap) { Icon(Icons.Default.Error, contentDescription = null, tint = Orange, modifier = Modifier.size(11.dp)) }
+                    curvedText(expired, color = Orange, fontSize = fontSize)
+                }
+                state.isLiveCode -> {
+                    curvedComposable(modifier = gap) { Icon(Icons.Default.Refresh, contentDescription = null, tint = Tertiary, modifier = Modifier.size(11.dp)) }
+                    curvedText(seconds, modifier = gap, color = Tertiary, fontSize = fontSize)
+                    curvedComposable(modifier = gap) { Box(Modifier.size(4.dp).clip(CircleShape).background(Tertiary)) }
+                    curvedComposable(modifier = gap) {
+                        Icon(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone, contentDescription = null, tint = Tertiary, modifier = Modifier.size(11.dp))
+                    }
+                    curvedText(custody, color = Tertiary, fontSize = fontSize)
+                }
+                code.secondsRemaining != null -> curvedText(seconds, color = Tertiary, fontSize = fontSize)
+            }
+        }
     }
 }
 
