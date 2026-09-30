@@ -53,6 +53,12 @@ P=<iPhone 17 Pro Max udid>; W=<Apple Watch Ultra 3 udid>   # a paired pair: xcru
 xcrun simctl boot $P; xcrun simctl boot $W
 xcrun simctl status_bar $P override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 
+# the face: the demo card has no photo URL, so the picture on the card is the
+# locally chosen avatar in the app's container - put the stock portrait there
+# (a square JPEG; keep the .owner stamp beside it, it names the demo account)
+C=$(xcrun simctl get_app_container $P app.openmultisport.ios data)
+cp <square portrait>.jpg "$C/Documents/avatar_demo.jpg"
+
 # phone: one launch per language, three screens each
 TEST_RUNNER_OM_LANGS=en,cs,sk,bg,hr,tr TEST_RUNNER_OM_SHOT_DIR=$PWD/build/store/phone \
   xcodebuild test -project iosApp/OpenMultisport.xcodeproj -scheme OpenMultisportScreenshots \
