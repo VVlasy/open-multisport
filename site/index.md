@@ -1,6 +1,6 @@
 # OpenMultisport
 
-Your gym check-in code, on your Apple Watch — working on its own, no phone in range required.
+Your gym check-in code, on your Apple Watch or Wear OS watch — working on its own, no phone in range required.
 
 - **[Support](support)**
 - **[Privacy Policy](privacy)**
