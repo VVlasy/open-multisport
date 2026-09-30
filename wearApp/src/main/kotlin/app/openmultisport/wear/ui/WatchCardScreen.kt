@@ -58,6 +58,37 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -75,14 +106,6 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
-import androidx.wear.compose.foundation.CurvedAlignment
-import androidx.wear.compose.foundation.CurvedDirection
-import androidx.wear.compose.foundation.CurvedLayout
-import androidx.wear.compose.foundation.CurvedModifier
-import androidx.wear.compose.foundation.curvedComposable
-import androidx.wear.compose.foundation.curvedRow
-import androidx.wear.compose.foundation.padding
-import androidx.wear.compose.material3.curvedText
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.render.BarcodeRenderer
@@ -92,6 +115,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val codeHeight = 150.dp
+/** The straight status row's height, which its slot keeps on a round screen. */
+private val statusLineHeight = 14.dp
 private val Green = Color(0xFF4CD964)
 private val Orange = Color(0xFFFFA33A)
 private val Red = Color(0xFFFF6B5F)
@@ -104,6 +129,11 @@ private val Tertiary = Color(0xFF7A7A7A)
 fun WatchCardScreen(model: WatchCardModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
+    // The code greets every launch. The scroll position is saved with the
+    // activity's state, so a recreation - the system's, or the rebuild a
+    // new language from the phone triggers - would otherwise come back
+    // wherever the column last was, profile page included.
+    LaunchedEffect(Unit) { scrollState.scrollTo(0) }
     var showUnavailable by remember { mutableStateOf(false) }
 
     // Every unavailable reason wears the same clothes - banner, blurred code,
@@ -128,11 +158,21 @@ fun WatchCardScreen(model: WatchCardModel) {
 
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
-    // On a round screen the status line is drawn along the bottom edge, the
-    // way the system draws the time along the top: a straight line down
-    // there runs into the bezel and loses its last word. Square screens keep
-    // the row under the code.
+    // On a round screen the status line, while it sits at the bottom of the
+    // screen, is bent along the edge, the way the system bends the time
+    // along the top: a straight line down there runs into the bezel and
+    // loses its last word. It belongs to the content, though, not to the
+    // screen: as the column scrolls, the line straightens - its radius grows
+    // until it is a line - and rides up with the profile. Square screens
+    // keep the plain row.
     val round = configuration.isScreenRound
+    val bendRange = with(LocalDensity.current) { 48.dp.toPx() }
+    // Where the line's slot in the column sits with the column at rest, in
+    // root pixels: the overlay that draws the line starts from it.
+    var slotRestTop by remember { mutableFloatStateOf(-1f) }
+    // 0 with the column at rest, 1 once it has scrolled by the bend range.
+    val straightness = { (scrollState.value / bendRange).coerceIn(0f, 1f) }
+    val layoutDirection = LocalLayoutDirection.current
     AppScaffold(timeText = { TimeText() }) {
         ScreenScaffold(scrollState = scrollState) { padding ->
             Box(
@@ -152,11 +192,27 @@ fun WatchCardScreen(model: WatchCardModel) {
                         }
                     },
             ) {
+            // Behind the content: a chevron in the gap between the code and
+            // the bent line, for as long as the column is at rest.
+            if (round && state.code != null && state.canShowCode && slotRestTop >= 0f && scrollState.maxValue > 0) {
+                ScrollHint(scroll = { scrollState.value.toFloat() }, straightness = straightness, slotRestTop = slotRestTop, modifier = Modifier.fillMaxSize())
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
-                    .padding(padding)
+                    // A round screen keeps only the strip the time needs
+                    // above the code, so the code can start higher and be
+                    // larger; the scaffold's default leaves a wide margin.
+                    .padding(
+                        if (round) PaddingValues(
+                            top = 27.dp,
+                            bottom = padding.calculateBottomPadding(),
+                            start = padding.calculateStartPadding(layoutDirection),
+                            end = padding.calculateEndPadding(layoutDirection),
+                        ) else padding,
+                    )
                     .padding(horizontal = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -168,7 +224,10 @@ fun WatchCardScreen(model: WatchCardModel) {
                     // why above it, rather than replacing the screen.
                     if (!state.canShowCode) UnavailableBanner(state)
 
-                    Box(Modifier.fillMaxWidth().heightIn(min = codeHeight), contentAlignment = Alignment.Center) {
+                    // Round screens size the box to the code itself; the
+                    // fixed minimum is what centred the code in a taller
+                    // box and pushed it down the screen.
+                    Box(Modifier.fillMaxWidth().then(if (round) Modifier else Modifier.heightIn(min = codeHeight)), contentAlignment = Alignment.Center) {
                         when {
                             state.isConfirmingPhone -> CheckingView()
                             state.canShowCode -> WearCode(code)
@@ -180,11 +239,20 @@ fun WatchCardScreen(model: WatchCardModel) {
                         }
                     }
 
-                    // One quiet line; withheld when the code is blurred, and
-                    // drawn on the arc instead when the screen is round - with
-                    // its slot kept, so the profile does not climb up under it.
+                    // One quiet line; withheld when the code is blurred. On a
+                    // round screen only its slot lives here: the line itself
+                    // is drawn by the overlay below, bent or straight as the
+                    // scroll position says, from where this slot rests.
                     if (state.canShowCode) {
-                        if (round) Spacer(Modifier.height(26.dp)) else StatusLine(state, code)
+                        if (round) {
+                            Spacer(
+                                Modifier
+                                    .height(statusLineHeight)
+                                    .onGloballyPositioned { slotRestTop = it.positionInRoot().y + scrollState.value },
+                            )
+                        } else {
+                            StatusLine(state, code)
+                        }
                     }
 
                     Profile(state)
@@ -216,15 +284,24 @@ fun WatchCardScreen(model: WatchCardModel) {
                 } else {
                     NoCardView(state, onRetry = model::refresh)
                 }
-                // Room under the last row for the arc, so the face page can
-                // scroll clear of it.
-                Spacer(Modifier.height(if (round) 22.dp else 12.dp))
+                Spacer(Modifier.height(12.dp))
             }
 
             val code = state.code
-            if (round && code != null && state.canShowCode) {
-                CurvedStatusLine(state, code, modifier = Modifier.fillMaxSize())
+            if (round && code != null && state.canShowCode && slotRestTop >= 0f) {
+                BendingStatusLine(
+                    state = state,
+                    code = code,
+                    scroll = { scrollState.value.toFloat() },
+                    slotRestTop = slotRestTop,
+                    bendRange = bendRange,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
+
+            // Under the time and the glyph, over the content, once there is
+            // content up there to dim.
+            TopFade(alpha = straightness, modifier = Modifier.fillMaxSize())
 
             // Beside the clock, in the strip the system puts controls in, and
             // out of the layout entirely. As a row above the code it pushed
@@ -243,6 +320,60 @@ fun WatchCardScreen(model: WatchCardModel) {
     }
 
     UnavailableDialog(state, visible = showUnavailable) { showUnavailable = false }
+}
+
+/**
+ * The content dims as it slides under the time and the refresh glyph, as
+ * watchOS dims it under its clock, so the glyph stays legible over a white
+ * code. A straight band, and none at all while the column is at rest: it
+ * comes in with the scroll, alongside the status line straightening.
+ */
+@Composable
+private fun TopFade(alpha: () -> Float, modifier: Modifier = Modifier) {
+    val background = MaterialTheme.colorScheme.background
+    val depth = with(LocalDensity.current) { 30.dp.toPx() }
+    Canvas(modifier) {
+        val strength = alpha()
+        if (strength <= 0f) return@Canvas
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to background, 0.6f to background.copy(alpha = 0.8f), 1f to background.copy(alpha = 0f),
+                startY = 0f, endY = depth,
+            ),
+            size = Size(size.width, depth),
+            alpha = strength,
+        )
+    }
+}
+
+/**
+ * A chevron in the gap between the code and the bent status line, saying
+ * there is more below. It rests at the centre of the line's slot, and as the
+ * line straightens it slides up under the code - it is drawn behind the
+ * column - so it is gone by the time the profile is on its way up.
+ */
+@Composable
+private fun ScrollHint(scroll: () -> Float, straightness: () -> Float, slotRestTop: Float, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val lineHeightPx = with(density) { statusLineHeight.toPx() }
+    val widthPx = with(density) { 12.dp.toPx() }
+    val heightPx = with(density) { 6.dp.toPx() }
+    val strokePx = with(density) { 2.dp.toPx() }
+    val slidePx = with(density) { 34.dp.toPx() }
+    var overlayTop by remember { mutableFloatStateOf(0f) }
+    Canvas(modifier.onGloballyPositioned { overlayTop = it.positionInRoot().y }) {
+        // At the slot's top: the bent line sits lower than the slot at rest,
+        // and the chevron belongs in the gap between the code and the line.
+        val restY = slotRestTop - overlayTop
+        val y = restY - scroll() - slidePx * straightness()
+        val cx = size.width / 2f
+        val chevron = Path().apply {
+            moveTo(cx - widthPx / 2f, y - heightPx / 2f)
+            lineTo(cx, y + heightPx / 2f)
+            lineTo(cx + widthPx / 2f, y - heightPx / 2f)
+        }
+        drawPath(chevron, Tertiary, style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
 }
 
 /** Spun from the press, not from the model's flag: the feedback is for the tap. */
@@ -273,20 +404,21 @@ private fun WearCode(code: RenderedCode) {
     }
     if (bitmap != null) {
         // As large as the screen will take: module size is what decides
-        // whether a reader locks on at arm's length. A round screen gives up
-        // a twentieth of that so the status arc below has a band of its own
-        // and never grazes the code's corners.
+        // whether a reader locks on at arm's length. On a round screen the
+        // card's corners round off with the bezel, and the padding grows
+        // with them so the rounding never bites the quiet zone - the bitmap
+        // carries a one-module margin, no more.
         val round = LocalConfiguration.current.isScreenRound
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = stringResource(R.string.code_description),
             filterQuality = FilterQuality.None,
             modifier = Modifier
-                .fillMaxWidth(if (linear) 0.95f else if (round) 0.74f else 0.78f)
+                .fillMaxWidth(if (linear) 0.95f else if (round) 0.84f else 0.78f)
                 .heightIn(max = codeHeight)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(if (round) 16.dp else 6.dp))
                 .background(Color.White)
-                .padding(4.dp),
+                .padding(if (round) 6.dp else 4.dp),
         )
     } else {
         Text(code.payload, fontFamily = FontFamily.Monospace, fontSize = 14.sp, textAlign = TextAlign.Center)
@@ -398,14 +530,37 @@ private fun StatusLine(state: WatchCardModel.UiState, code: RenderedCode) {
     }
 }
 
+/** One piece of the status line, laid along the bend: a glyph, a dot or a single character. */
+private sealed class LinePiece(val width: Float) {
+    class Glyph(val painter: Painter, val tint: Color, val side: Float) : LinePiece(side)
+    class Dot(val tint: Color, val side: Float) : LinePiece(side)
+    class Letter(val layout: TextLayoutResult) : LinePiece(layout.size.width.toFloat())
+    class Gap(width: Float) : LinePiece(width)
+}
+
 /**
- * [StatusLine] bent along the bottom of a round screen. Anchor 90 is the
- * bottom; the reversed direction keeps the glyphs upright and the words
- * reading left to right there. Strings and the ticking clock are resolved
- * up here, outside the curved scope, which is not composable.
+ * [StatusLine] for a round screen, drawn by hand so its axis can bend.
+ *
+ * The pieces - glyphs and single letters - sit along a circle through the
+ * line's apex. At rest the apex lies on the bottom edge of the screen and
+ * the circle is the screen's own, which is the curved text the system uses
+ * for the time; as the column scrolls by [bendRange] the circle's radius
+ * grows without bound and the apex slides up to the slot the line keeps in
+ * the column, so it arrives as a straight row riding with the profile.
+ * Letters are placed one by one, each rotated to the tangent, which is what
+ * makes any radius between the two look right. Text is measured once, at
+ * the straight size, and drawn scaled down toward the edge, where a smaller
+ * line keeps its ends below the code's corners.
  */
 @Composable
-private fun CurvedStatusLine(state: WatchCardModel.UiState, code: RenderedCode, modifier: Modifier = Modifier) {
+private fun BendingStatusLine(
+    state: WatchCardModel.UiState,
+    code: RenderedCode,
+    scroll: () -> Float,
+    slotRestTop: Float,
+    bendRange: Float,
+    modifier: Modifier = Modifier,
+) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     if (state.isLiveCode) {
         LaunchedEffect(Unit) {
@@ -419,33 +574,92 @@ private fun CurvedStatusLine(state: WatchCardModel.UiState, code: RenderedCode, 
     val expired = stringResource(R.string.watch_expired)
     val seconds = stringResource(R.string.watch_seconds, if (state.isLiveCode) remaining else (code.secondsRemaining ?: 0))
     val custody = stringResource(if (state.isTransferred) R.string.watch_card_on_this_watch else R.string.watch_card_on_phone)
-    // Smaller than the straight row on purpose: the arc's sweep is what keeps
-    // its ends below the code's corners. At 11sp the row spans ~100 degrees
-    // and its ends climb to the QR's bottom corners; at this size it stays
-    // within the bottom ~70 degrees, clear of the code on a 384px screen.
-    val fontSize = 9.5.sp
-    val glyph = 10.dp
-    val gap = CurvedModifier.padding(angular = 2.dp)
 
-    CurvedLayout(modifier = modifier, anchor = 90f, angularDirection = CurvedDirection.Angular.Reversed) {
-        curvedRow(modifier = CurvedModifier.padding(radial = 2.dp), radialAlignment = CurvedAlignment.Radial.Center) {
-            when {
-                code.isStale -> {
-                    curvedComposable(modifier = gap) { Icon(Icons.Default.Error, contentDescription = null, tint = Orange, modifier = Modifier.size(glyph)) }
-                    curvedText(expired, color = Orange, fontSize = fontSize)
-                }
-                state.isLiveCode -> {
-                    curvedComposable(modifier = gap) { Icon(Icons.Default.Refresh, contentDescription = null, tint = Tertiary, modifier = Modifier.size(glyph)) }
-                    curvedText(seconds, modifier = gap, color = Tertiary, fontSize = fontSize)
-                    curvedComposable(modifier = gap) { Box(Modifier.size(3.dp).clip(CircleShape).background(Tertiary)) }
-                    curvedComposable(modifier = gap) {
-                        Icon(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone, contentDescription = null, tint = Tertiary, modifier = Modifier.size(glyph))
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val glyphPx = with(density) { 11.dp.toPx() }
+    val dotPx = with(density) { 4.dp.toPx() }
+    val gapPx = with(density) { 4.dp.toPx() }
+    val lineHeightPx = with(density) { statusLineHeight.toPx() }
+    val edgePadPx = with(density) { 2.dp.toPx() }
+    val refresh = rememberVectorPainter(Icons.Default.Refresh)
+    val error = rememberVectorPainter(Icons.Default.Error)
+    val device = rememberVectorPainter(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone)
+
+    fun letters(text: String, tint: Color): List<LinePiece> {
+        val style = TextStyle(fontSize = 11.sp, color = tint)
+        return text.map { LinePiece.Letter(measurer.measure(AnnotatedString(it.toString()), style)) }
+    }
+    val pieces: List<LinePiece> = remember(code.isStale, state.isLiveCode, seconds, expired, custody, state.isTransferred) {
+        when {
+            code.isStale -> listOf(LinePiece.Glyph(error, Orange, glyphPx), LinePiece.Gap(gapPx)) + letters(expired, Orange)
+            state.isLiveCode -> listOf(LinePiece.Glyph(refresh, Tertiary, glyphPx), LinePiece.Gap(gapPx)) +
+                letters(seconds, Tertiary) +
+                listOf(LinePiece.Gap(gapPx), LinePiece.Dot(Tertiary, dotPx), LinePiece.Gap(gapPx), LinePiece.Glyph(device, Tertiary, glyphPx), LinePiece.Gap(gapPx)) +
+                letters(custody, Tertiary)
+            code.secondsRemaining != null -> letters(seconds, Tertiary)
+            else -> emptyList()
+        }
+    }
+    if (pieces.isEmpty()) return
+
+    var overlayTop by remember { mutableFloatStateOf(0f) }
+    Canvas(modifier.onGloballyPositioned { overlayTop = it.positionInRoot().y }) {
+        val scrolled = scroll()
+        val straightness = (scrolled / bendRange).coerceIn(0f, 1f)
+        val bend = 1f - straightness
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        // The circle the time is written on: the screen's, inset by the line.
+        val edgeRadius = min(size.width, size.height) / 2f - edgePadPx - lineHeightPx / 2f
+        val apexAtEdge = cy + edgeRadius
+        val apexAtRest = slotRestTop - overlayTop + lineHeightPx / 2f
+        // The apex slides from the edge to the slot while the bend unwinds,
+        // then keeps pace with the slot as the column scrolls on.
+        val apexY = (apexAtRest - scrolled) + bend * (apexAtEdge - apexAtRest)
+        val curvature = bend / edgeRadius
+        // Nine-and-a-half over eleven at the edge, one when straight.
+        val scaleFactor = 9.5f / 11f + straightness * (1f - 9.5f / 11f)
+
+        val total = pieces.sumOf { (it.width * scaleFactor).toDouble() }.toFloat()
+        var along = -total / 2f
+        for (piece in pieces) {
+            val width = piece.width * scaleFactor
+            val centre = along + width / 2f
+            along += width
+            if (piece is LinePiece.Gap) continue
+            // A point `centre` along the bend, and the tangent's tilt there.
+            val x: Float
+            val y: Float
+            val tilt: Float
+            if (curvature < 1e-6f) {
+                x = cx + centre; y = apexY; tilt = 0f
+            } else {
+                val theta = centre * curvature
+                x = cx + sin(theta) / curvature
+                y = apexY - (1f - cos(theta)) / curvature
+                tilt = -Math.toDegrees(theta.toDouble()).toFloat()
+            }
+            translate(x, y) {
+                rotate(tilt, pivot = Offset.Zero) {
+                    scale(scaleFactor, pivot = Offset.Zero) {
+                        drawPiece(piece)
                     }
-                    curvedText(custody, color = Tertiary, fontSize = fontSize)
                 }
-                code.secondsRemaining != null -> curvedText(seconds, color = Tertiary, fontSize = fontSize)
             }
         }
+    }
+}
+
+/** Draws one piece centred on the origin. */
+private fun DrawScope.drawPiece(piece: LinePiece) {
+    when (piece) {
+        is LinePiece.Letter -> drawText(piece.layout, topLeft = Offset(-piece.layout.size.width / 2f, -piece.layout.size.height / 2f))
+        is LinePiece.Glyph -> translate(-piece.side / 2f, -piece.side / 2f) {
+            with(piece.painter) { draw(Size(piece.side, piece.side), colorFilter = ColorFilter.tint(piece.tint)) }
+        }
+        is LinePiece.Dot -> drawCircle(piece.tint, radius = piece.side / 2f, center = Offset.Zero)
+        is LinePiece.Gap -> Unit
     }
 }
 
