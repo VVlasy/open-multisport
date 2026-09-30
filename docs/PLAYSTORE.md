@@ -66,13 +66,20 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
       `scripts/android-screenshots.sh` captures card, alerts and settings in
       all six languages into `build/store/android/<lang>/` with a demo status
       bar. The 1.2 set is on the desktop under `OpenMultisport-AppStore/1.2/android`.
-- [ ] Wear OS screenshots (min 1, 384×384 or larger, square) from `om_wear`
-      paired to the phone in Android Studio, saved as
-      `build/store/wear/<lang>/card.png` - and a listing that mentions the
-      watch, the Tile and the complication; the Wear OS review checks for it.
+- [x] Wear OS screenshots (min 1, 384×384 or larger, square): the same
+      `scripts/android-screenshots.sh` run captures `om_wear` too, into
+      `build/store/wear/<lang>/{card,face}.png`, when the watch is up. The
+      pairing made once in Android Studio survives reboots, but its data
+      plane does not: after booting both, `adb -s emulator-5554 forward
+      tcp:5601 tcp:5601` (the emulator script does this) and the Wearable
+      service reports "1 connected" within half a minute. Keep the card on
+      the phone for the capture - a watch that holds the card gets no
+      snapshot pushes and stays in whatever language it last heard. The
+      listing must mention the watch, the Tile and the complication; the
+      Wear OS review checks for it.
 - [x] Feature graphic 1024×500: `scripts/store-cover.py` writes
-      `build/store/play/feature-<lang>.png` from the Android capture - the
-      phone alone until a Wear capture exists beside it, then both. It never
+      `build/store/play/feature-<lang>.png` from the Android and Wear
+      captures - the phone alone while there is no watch capture. It never
       draws one from the Apple captures.
 - [ ] Privacy policy URL: https://vvlasy.github.io/open-multisport/privacy
 - [ ] Data safety form: account credentials and a photo are collected, sent

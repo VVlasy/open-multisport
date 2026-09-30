@@ -96,6 +96,13 @@ if [ "$WHICH" = "both" ] || [ "$WHICH" = "wear" ]; then
   ensure_avd "$WEAR_AVD" "$WEAR_IMAGE" "wearos_small_round"
   boot "$WEAR_AVD" "$WEAR_PORT"
   install_and_launch "emulator-$WEAR_PORT" wearApp/build/outputs/apk/debug/wearApp-debug.apk "app.openmultisport.wear.WearMainActivity"
+  # A pairing made in Android Studio survives reboots, but the Data Layer
+  # between two emulators rides a port the assistant forwards on the phone
+  # while it runs. Without this, both sides report the peer and stay
+  # DISCONNECTED; with it, "1 connected" within half a minute.
+  if "$ADB" devices | grep -q "^emulator-$PHONE_PORT"; then
+    "$ADB" -s "emulator-$PHONE_PORT" forward tcp:5601 tcp:5601 >/dev/null && echo "== forwarded tcp:5601 on the phone for the watch's Data Layer"
+  fi
 fi
 
 cat <<'MSG'
