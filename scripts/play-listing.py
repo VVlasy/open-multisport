@@ -53,6 +53,11 @@ PHONE_ORDER = ["card.png", "card-on-watch.png", "alerts.png", "settings.png"]
 WEAR_ORDER = ["card.png", "face.png"]
 
 
+class EditLost(Exception):
+    """Play deleted the edit under us: a commit on any other edit - the
+    upload workflow's, say - discards every open one."""
+
+
 def call(token, url, method="GET", data=None, content_type="application/json"):
     request = urllib.request.Request(url, data=data, method=method, headers={
         "Authorization": f"Bearer {token}", "Content-Type": content_type,
@@ -66,6 +71,8 @@ def call(token, url, method="GET", data=None, content_type="application/json"):
             body = json.loads(body)["error"]["message"]
         except Exception:
             pass
+        if "has been deleted" in body:
+            raise EditLost(body)
         sys.exit(f"{method} {url.replace(API, '').replace(UPLOAD, '')}: HTTP {error.code} - {body}")
     return json.loads(raw) if raw else {}
 
@@ -109,6 +116,20 @@ def main(argv):
     with open(os.path.join(os.path.expanduser(signing_dir), "play", "service-account.json")) as handle:
         sa = json.load(handle)
     token = None if dry else check.access_token(sa)
+
+    # An edit is all-or-nothing and another party's commit discards it, so
+    # the whole listing is retried from a fresh edit when that happens -
+    # typically because the Play workflow was uploading a bundle meanwhile.
+    for attempt in range(3):
+        try:
+            push(token, locales, dry, texts_only)
+            return
+        except EditLost as lost:
+            print(f"edit lost ({lost}); starting over ({attempt + 1}/3)")
+    sys.exit("gave up: something keeps committing other edits - wait for the Play workflow to finish and rerun")
+
+
+def push(token, locales, dry, texts_only):
     edit_id = None if dry else call(token, f"{API}/edits", "POST", b"{}")["id"]
 
     for locale in locales:
