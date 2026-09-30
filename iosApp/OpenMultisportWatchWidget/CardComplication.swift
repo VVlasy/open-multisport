@@ -113,14 +113,12 @@ struct CardComplicationView: View {
             }
 
         case .accessoryCorner:
-            // The whole corner, not a glyph-sized card: the card fitted to
-            // the space the face gives the corner, the label curving round
-            // it. The mark stands in until art has arrived.
+            // The whole corner, not a glyph-sized card: the largest card
+            // that fits inside the circle the face gives the corner, the
+            // label curving round it. The mark stands in until art arrives.
             Group {
                 if let art = entry.art {
-                    cardImage(art, fill: false)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    cornerCard(art)
                 } else {
                     mark(side: 22)
                 }
@@ -166,6 +164,31 @@ struct CardComplicationView: View {
                 .fill(.tertiary)
                 .frame(width: side * 1.5, height: side)
                 .overlay(Image(systemName: "creditcard").font(.caption2).foregroundStyle(.secondary))
+        }
+    }
+
+    /// The card inscribed in the corner's circle: the widest rectangle of
+    /// the art's own proportions whose corners still touch the circle, so
+    /// nothing is clipped. The corner is drawn in the face's colour and
+    /// treats an image as a mask - a full-colour request came back as a
+    /// blank silhouette - so the art is rendered by its luminance in that
+    /// colour instead, which keeps the card's design legible.
+    private func cornerCard(_ art: UIImage) -> some View {
+        GeometryReader { proxy in
+            let diameter = min(proxy.size.width, proxy.size.height)
+            let aspect = max(art.size.width, 1) / max(art.size.height, 1)
+            let width = diameter / (1 + 1 / (aspect * aspect)).squareRoot()
+            let height = width / aspect
+            Group {
+                if #available(watchOS 11, *) {
+                    Image(uiImage: art).resizable().widgetAccentedRenderingMode(.accentedDesaturated).scaledToFit()
+                } else {
+                    Image(uiImage: art).resizable().scaledToFit()
+                }
+            }
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
     }
 
