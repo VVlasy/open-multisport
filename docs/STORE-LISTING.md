@@ -28,12 +28,19 @@ Captured at exact App Store pixel sizes into `build/store/` (ignored by git):
   (`watch/<lang>/card.png`). App Store Connect wants one watch size used
   consistently across every localization, so replace all of them together.
 - **Cover** (`cover/<lang>.png` at 1320×2868 and `cover/<lang>-landscape.png`
-  at 2868×1320): a white page with the app name and the tagline ("Check-in
+  at 2868×1320, and the same pair under `cover/6.5/` at 1284×2778 and
+  2778×1284): a white page with the app name and the tagline ("Check-in
   code everywhere you wanted it", localized in the script) top-left, one
   line, and the iPhone and Apple Watch, framed, bottom-right - drawn by
   `scripts/store-cover.py` from the two captures above. Drawn frames, no
   third-party device art. Goes first in the set; pick the orientation that
   matches the rest of the set, App Store Connect wants one per set.
+
+  Which file goes where: App Store Connect has an **iPhone 6.9" Display**
+  slot (1320×2868 / 2868×1320) and a **6.5" Display** slot (1284×2778 /
+  2778×1284 or 1242×2688 / 2688×1242), and each rejects the other's pixels
+  with a list of the sizes it wants. The 1.1 set went into the 6.9" slot,
+  which is enough on its own; the `6.5/` files exist for the other slot.
 
 ### Recipe
 The phone shots come from a UI-test "camera", not by hand, so they are

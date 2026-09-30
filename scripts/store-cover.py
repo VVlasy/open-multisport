@@ -10,7 +10,9 @@ App Store: reads build/store/phone/<lang>/card.png and
 build/store/watch/<lang>/card.png, as the recipe in docs/STORE-LISTING.md
 leaves them, and writes build/store/cover/<lang>.png (1320x2868, the 6.9"
 iPhone tier, portrait) and build/store/cover/<lang>-landscape.png (2868x1320,
-the same tier on its side).
+the same tier on its side), plus the same two under build/store/cover/6.5/
+at 1284x2778 and 2778x1284 - App Store Connect's 6.5" slot takes only those,
+and refuses the 6.9" pixels with a list of the sizes it wants.
 
 Google Play: reads build/store/android/<lang>/card.png and
 build/store/wear/<lang>/card.png - captures of the Android and Wear OS apps,
@@ -175,29 +177,32 @@ def title_block(canvas, origin, max_width, icon_size, name_size, tag_size, tagli
     return y
 
 
-def cover(lang, phone_shot, watch_shot):
-    """1320x2868. Name top-left, devices bottom-right, and the diagonal between
+def cover(lang, phone_shot, watch_shot, size=(1320, 2868)):
+    """Portrait. Name top-left, devices bottom-right, and the diagonal between
     them left white on purpose - it is what makes the page read as a cover
-    rather than another screenshot."""
-    W, H = 1320, 2868
+    rather than another screenshot. Laid out for 1320x2868 and scaled by the
+    width for the other portrait tiers, whose proportions are the same."""
+    W, H = size
+    k = W / 1320
     canvas = Image.new("RGBA", (W, H), WHITE + (255,))
-    margin = 96
+    margin = round(96 * k)
     # The tagline stays one line and may run past the quadrant's edge; the
     # block is still anchored top-left and the lower half is still empty.
-    title_block(canvas, (margin, margin + 40), W - 2 * margin, 190, 132, 56, TAGLINE.get(lang, ""))
+    title_block(canvas, (margin, margin + round(40 * k)), W - 2 * margin,
+                round(190 * k), round(132 * k), round(56 * k), TAGLINE.get(lang, ""))
 
     # The phone fills the lower-right quadrant top to bottom and runs off the
     # page; the watch sits in front of its lower-left corner.
-    phone_w = 620
+    phone_w = round(620 * k)
     body, radius = phone(phone_shot, phone_w)
-    px, py = W - margin // 2 - phone_w, H // 2 + 60
-    shadow(canvas, (px, py, px + phone_w, py + body.height), radius)
+    px, py = W - margin // 2 - phone_w, H // 2 + round(60 * k)
+    shadow(canvas, (px, py, px + phone_w, py + body.height), radius, blur=round(40 * k), offset=(0, round(28 * k)))
     canvas.alpha_composite(body, (px, py))
 
-    watch_w = 380
+    watch_w = round(380 * k)
     wbody, wradius = watch(watch_shot, watch_w)
-    wx, wy = px - watch_w // 2 + 40, H - margin - wbody.height + 20
-    shadow(canvas, (wx, wy, wx + watch_w, wy + wbody.height), wradius, blur=30, offset=(0, 20), alpha=90)
+    wx, wy = px - watch_w // 2 + round(40 * k), H - margin - wbody.height + round(20 * k)
+    shadow(canvas, (wx, wy, wx + watch_w, wy + wbody.height), wradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=90)
     canvas.alpha_composite(wbody, (wx, wy))
     return canvas.convert("RGB")
 
@@ -248,6 +253,12 @@ def captures(phone_dir, watch_dir, lang):
     return None
 
 
+# App Store Connect slots and the pixel sizes each one accepts, portrait
+# then landscape. The 6.9" set is enough for every iPhone; the 6.5" one is
+# here because the console offers that slot too and rejects 6.9" pixels in it.
+TIERS = {"": ((1320, 2868), (2868, 1320)), "6.5": ((1284, 2778), (2778, 1284))}
+
+
 def main(langs):
     (STORE / "cover").mkdir(parents=True, exist_ok=True)
     (STORE / "play").mkdir(parents=True, exist_ok=True)
@@ -256,12 +267,15 @@ def main(langs):
     print(out.relative_to(ROOT))
     for lang in langs:
         if apple := captures("phone", "watch", lang):
-            out = STORE / "cover" / f"{lang}.png"
-            cover(lang, *apple).save(out, optimize=True)
-            print(out.relative_to(ROOT))
-            out = STORE / "cover" / f"{lang}-landscape.png"
-            landscape(lang, *apple, (2868, 1320)).save(out, optimize=True)
-            print(out.relative_to(ROOT))
+            for tier, (portrait, wide) in TIERS.items():
+                folder = STORE / "cover" / tier
+                folder.mkdir(parents=True, exist_ok=True)
+                out = folder / f"{lang}.png"
+                cover(lang, *apple, portrait).save(out, optimize=True)
+                print(out.relative_to(ROOT))
+                out = folder / f"{lang}-landscape.png"
+                landscape(lang, *apple, wide).save(out, optimize=True)
+                print(out.relative_to(ROOT))
         else:
             print(f"{lang}: no iPhone/Apple Watch captures under build/store/phone and watch, cover skipped")
         if android := captures("android", "wear", lang):
