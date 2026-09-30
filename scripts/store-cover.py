@@ -14,12 +14,13 @@ the same tier on its side), plus the same two under build/store/cover/6.5/
 at 1284x2778 and 2778x1284 - App Store Connect's 6.5" slot takes only those,
 and refuses the 6.9" pixels with a list of the sizes it wants.
 
-Google Play: reads build/store/android/<lang>/card.png and
-build/store/wear/<lang>/card.png - captures of the Android and Wear OS apps,
-never the Apple ones; a Play listing that shows an iPhone is a policy problem
-and a bad joke - and writes build/store/play/feature-<lang>.png (1024x500)
-and build/store/play/icon-512.png. Languages without Android captures are
-skipped, not faked.
+Google Play: reads build/store/android/<lang>/card.png and, when there is
+one, build/store/wear/<lang>/card.png - captures of the Android and Wear OS
+apps, never the Apple ones; a Play listing that shows an iPhone is a policy
+problem and a bad joke - and writes build/store/play/feature-<lang>.png
+(1024x500) and build/store/play/icon-512.png. Without a Wear capture the
+feature graphic shows the phone alone; languages without an Android capture
+are skipped, not faked.
 
 The name is the app's, the line under it is the cover tagline below, one
 line, never wrapped. Frames are drawn here - no third-party device art,
@@ -225,11 +226,12 @@ def landscape(lang, phone_shot, watch_shot, size, android=False):
     shadow(canvas, (px, py, px + phone_w, py + body.height), radius, blur=round(40 * k), offset=(0, round(28 * k)), alpha=60)
     canvas.alpha_composite(body, (px, py))
 
-    watch_w = round(420 * k)
-    wbody, wradius = watch(watch_shot, watch_w, round_face=android)
-    wx, wy = px - watch_w // 2 - round(60 * k), H - wbody.height + round(70 * k)
-    shadow(canvas, (wx, wy, wx + watch_w, wy + wbody.height), wradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
-    canvas.alpha_composite(wbody, (wx, wy))
+    if watch_shot is not None:
+        watch_w = round(420 * k)
+        wbody, wradius = watch(watch_shot, watch_w, round_face=android)
+        wx, wy = px - watch_w // 2 - round(60 * k), H - wbody.height + round(70 * k)
+        shadow(canvas, (wx, wy, wx + watch_w, wy + wbody.height), wradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
+        canvas.alpha_composite(wbody, (wx, wy))
     return canvas.convert("RGB")
 
 
@@ -245,12 +247,14 @@ def play_icon():
     return Image.open(ICON).convert("RGBA").resize((512, 512), Image.LANCZOS)
 
 
-def captures(phone_dir, watch_dir, lang):
+def captures(phone_dir, watch_dir, lang, watch_optional=False):
     phone_path = STORE / phone_dir / lang / "card.png"
     watch_path = STORE / watch_dir / lang / "card.png"
-    if phone_path.exists() and watch_path.exists():
+    if not phone_path.exists():
+        return None
+    if watch_path.exists():
         return Image.open(phone_path), Image.open(watch_path)
-    return None
+    return (Image.open(phone_path), None) if watch_optional else None
 
 
 # App Store Connect slots and the pixel sizes each one accepts, portrait
@@ -278,12 +282,12 @@ def main(langs):
                 print(out.relative_to(ROOT))
         else:
             print(f"{lang}: no iPhone/Apple Watch captures under build/store/phone and watch, cover skipped")
-        if android := captures("android", "wear", lang):
+        if android := captures("android", "wear", lang, watch_optional=True):
             out = STORE / "play" / f"feature-{lang}.png"
             feature(lang, *android).save(out, optimize=True)
-            print(out.relative_to(ROOT))
+            print(out.relative_to(ROOT), "" if android[1] is not None else "(phone only - no Wear OS capture yet)")
         else:
-            print(f"{lang}: no Android/Wear OS captures under build/store/android and wear, feature graphic skipped")
+            print(f"{lang}: no Android capture under build/store/android, feature graphic skipped")
 
 
 if __name__ == "__main__":

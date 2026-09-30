@@ -55,21 +55,25 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
       `sk`, `bg`, `hr`, `tr-TR`.
 - [ ] App icon 512×512: `python3 scripts/store-cover.py` writes
       `build/store/play/icon-512.png` from the same artwork as the launcher.
-- [ ] Phone screenshots (min 2, 16:9 to 9:16, 320-3840 px). The 6.9" iPhone
-      captures are the wrong aspect and the wrong phone; take Android ones:
-      `scripts/android-emulators.sh phone`, sign in with the App Review
-      credentials from `docs/STORE-LISTING.md` (they switch the app to the
-      demo backend, SMS code `123456`), then
-      `adb -s emulator-5554 exec-out screencap -p > build/store/android/en/card.png`
-      and the same for the alerts and settings tabs.
+- [x] Phone screenshots (min 2, 16:9 to 9:16, 320-3840 px), 1080×2400 from
+      the emulator: `scripts/android-emulators.sh phone`, then once by hand
+      on the emulator: sign in with the App Review credentials from
+      `docs/STORE-LISTING.md` (they switch the app to the demo backend),
+      and set the card up on the phone - any number, SMS code `123456`, and
+      the stock portrait from the photo library (push it to
+      `/sdcard/Pictures/` first). Generate mode, not copy mode, and
+      developer mode off, or Settings shows wrench-marked rows. Then
+      `scripts/android-screenshots.sh` captures card, alerts and settings in
+      all six languages into `build/store/android/<lang>/` with a demo status
+      bar. The 1.2 set is on the desktop under `OpenMultisport-AppStore/1.2/android`.
 - [ ] Wear OS screenshots (min 1, 384×384 or larger, square) from `om_wear`
       paired to the phone in Android Studio, saved as
       `build/store/wear/<lang>/card.png` - and a listing that mentions the
       watch, the Tile and the complication; the Wear OS review checks for it.
-- [ ] Feature graphic 1024×500: once the Android and Wear captures exist,
-      `scripts/store-cover.py` also writes `build/store/play/feature-<lang>.png`
-      (the App Store cover's layout with the Android phone and the round
-      watch). It refuses to draw one from the Apple captures.
+- [x] Feature graphic 1024×500: `scripts/store-cover.py` writes
+      `build/store/play/feature-<lang>.png` from the Android capture - the
+      phone alone until a Wear capture exists beside it, then both. It never
+      draws one from the Apple captures.
 - [ ] Privacy policy URL: https://vvlasy.github.io/open-multisport/privacy
 - [ ] Data safety form: account credentials and a photo are collected, sent
       only to the provider's own API, encrypted in transit, deletable by
