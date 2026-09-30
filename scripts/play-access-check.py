@@ -94,7 +94,7 @@ def main():
             sys.exit(f"no app record for {PACKAGE} - create the app in Play Console first.\n  {message}")
         sys.exit(f"HTTP {error.code}: {message}")
     print(f"play access: ok - {PACKAGE} is reachable")
-    print("tracks with a release:", ", ".join(t["track"] for t in tracks) or "none yet")
+    print("tracks:", ", ".join(t["track"] for t in tracks) or "none yet", "- a wear:internal entry means the Wear OS form factor is on")
 
 
 if __name__ == "__main__":
