@@ -113,8 +113,19 @@ struct CardComplicationView: View {
             }
 
         case .accessoryCorner:
-            face(side: 22)
-                .widgetLabel("Multisport")
+            // The whole corner, not a glyph-sized card: the card fitted to
+            // the space the face gives the corner, the label curving round
+            // it. The mark stands in until art has arrived.
+            Group {
+                if let art = entry.art {
+                    cardImage(art, fill: false)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    mark(side: 22)
+                }
+            }
+            .widgetLabel("Multisport")
 
         default: // .accessoryCircular, and anything added later
             ZStack {
@@ -163,12 +174,12 @@ struct CardComplicationView: View {
     /// a smudge; watchOS 11 lets a widget opt an image out of that, and older
     /// systems get the tinted version, which is still the card's shape.
     @ViewBuilder
-    private func cardImage(_ art: UIImage) -> some View {
+    private func cardImage(_ art: UIImage, fill: Bool = true) -> some View {
         let image = Image(uiImage: art).resizable()
         if #available(watchOS 11, *) {
-            image.widgetAccentedRenderingMode(.fullColor).scaledToFill()
+            image.widgetAccentedRenderingMode(.fullColor).aspectRatio(contentMode: fill ? .fill : .fit)
         } else {
-            image.scaledToFill()
+            image.aspectRatio(contentMode: fill ? .fill : .fit)
         }
     }
 
