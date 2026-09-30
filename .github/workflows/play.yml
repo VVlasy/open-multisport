@@ -82,12 +82,14 @@ jobs:
       - name: Build both release bundles
         if: steps.gate.outputs.ready == 'true'
         env:
-          OM_BUILD_NUMBER: ${{ 100 + github.run_number }}
           OM_UPLOAD_KEYSTORE: ${{ runner.temp }}/upload.jks
           OM_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.OM_UPLOAD_KEYSTORE_PASSWORD }}
           OM_UPLOAD_KEY_ALIAS: ${{ secrets.OM_UPLOAD_KEY_ALIAS }}
           OM_UPLOAD_KEY_PASSWORD: ${{ secrets.OM_UPLOAD_KEY_PASSWORD }}
         run: |
+          # In the shell, as the TestFlight workflow does: a GitHub expression
+          # cannot add, and one that tries makes the whole file unparseable.
+          export OM_BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
           echo "build number: $OM_BUILD_NUMBER (phone versionCode $OM_BUILD_NUMBER, watch $((1000000 + OM_BUILD_NUMBER)))"
           ./gradlew :androidApp:bundleRelease :wearApp:bundleRelease --console=plain
 
