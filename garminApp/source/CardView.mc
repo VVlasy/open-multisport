@@ -69,6 +69,7 @@ class CardView extends WatchUi.View {
     // watch's reasons can be read back over USB.
     private var _codeShown as Boolean = false;
     private var _lastPing as Long = 0l;
+    private var _screenWidth as Number = 0;
 
     function initialize() {
         View.initialize();
@@ -90,17 +91,20 @@ class CardView extends WatchUi.View {
     // ── The photo, full screen ────────────────────────────────────────
 
     // Whether (x, y) lands on the photo as last drawn, and there is a photo
-    // to enlarge. The zone is generous - the left half of the screen, from
-    // half a photo above it to half a photo below - because a finger on a
-    // wrist is not a pointer, and the release that reports it lands a
-    // little off where the tap began. Logged, so a tap that did nothing can
-    // be read back off the watch over USB.
+    // to enlarge. The zone is generous, because a finger on a wrist is not
+    // a pointer and the release that reports it lands a little off where
+    // the tap began: the left half of the screen from half a photo above
+    // the photo to half a photo below - and, with the column scrolled to
+    // the profile, the whole lower-left quarter of the screen as well, which
+    // is where the photo sits then. Logged, so a tap that did nothing can be
+    // read back off the watch over USB.
     function hasPhotoAt(x as Number, y as Number) as Boolean {
         var hit = false;
         if (_avatarSide > 0) {
             var slack = _avatarSide / 2;
             hit = x <= _avatarX + _avatarSide + slack
                 && y >= _avatarY - slack && y <= _avatarY + _avatarSide + slack;
+            if (!hit && !isAtCode() && x < _screenWidth / 2 && y >= _screenHeight / 2) { hit = true; }
         }
         System.println("tap " + x + "," + y + " photo at " + _avatarX + "," + _avatarY + " side " + _avatarSide + " -> " + hit);
         return hit;
@@ -198,6 +202,7 @@ class CardView extends WatchUi.View {
     function onUpdate(dc as Dc) as Void {
         var height = dc.getHeight();
         _screenHeight = height;
+        _screenWidth = dc.getWidth();
         var nowMillis = Time.now().value().toLong() * 1000l;
 
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
