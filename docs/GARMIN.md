@@ -1,0 +1,105 @@
+# The Garmin watch app
+
+`garminApp/` is a Connect IQ app: Monkey C, built with Garmin's SDK, installed
+through the Connect IQ Store or sideloaded over USB. It is the third watch,
+after Apple Watch and Wear OS, and the one that forced the custody rules to
+become facts rather than policy - see [WATCH.md, "The id goes with the
+card"](WATCH.md).
+
+## What is different about a Garmin
+
+| | Apple Watch / Wear OS | Garmin |
+|---|---|---|
+| link to the phone | WatchConnectivity / Data Layer, system-level, retained "latest value" slot | Connect IQ messages through **Garmin Connect Mobile**; nothing retained, GCM queues what it cannot deliver |
+| reliability | the system reconnects on its own | GCM must be running and signed in; the watch app must be open to receive |
+| internet on the watch | yes (Wi-Fi / LTE) | **no** - the watch never reaches the server |
+| crypto | pure-Kotlin SHA-256 in the shared core | `Toybox.Cryptography.Hash` (API 3.0.0) |
+| QR rendering | ZXing / our Swift encoder | our Monkey C encoder, a port of the Swift one |
+| cache | JSON snapshot on disk | `Application.Storage`, a compact dictionary |
+
+Two consequences:
+
+- **The watch has to be self-sufficient for a long time.** It holds the
+  installation id, draws the visit code from its own clock, and needs the
+  phone only to renew the 48-hour lease. Mirror mode (phone holds the card,
+  watch shows it while the phone is near) does not exist on a Garmin: with
+  the card on the phone the watch shows the card's face and says where the
+  code is.
+- **The phone does the server check for it.** Every refresh while the card is
+  out ends in an *attestation* to the watch: `SHA-256(server id)` and the
+  time of the refresh. The watch hashes the id it holds and compares. A
+  match renews the lease from the refresh time; a mismatch is drift, and the
+  code is withheld until the phone sorts the registration out. The id itself
+  never crosses the link again after the transfer.
+
+## The protocol
+
+Messages are Connect IQ dictionaries. The shapes live in one place,
+`GarminSync` in the shared core, so both phone apps build identical messages
+and the watch (`PhoneLink.mc`) reads one shape. Every stamp is a decimal
+**string** of epoch millis: the two phone SDKs disagree on how 64-bit numbers
+cross the bridge, and a stamp that arrived truncated would read as 1970.
+
+Phone → watch:
+
+| message | keys | when |
+|---|---|---|
+| transfer | `custody: WATCH`, `custodyAt`, `credential {cardServiceId, installationId, countryCode, countryWindId}`, `card {number, plan, holder, active}`, `verifiedAt`, `fingerprint`, `lang` | the hand-off; the only message that carries the id |
+| sync | `custody: PHONE`, `custodyAt`, `card`, `hasInstallationId` | the reclaim, and after the id came home |
+| revoke | `custody: REVOKED`, `custodyAt`, `reason`, `fingerprint` | 48-hour revoke, card moved elsewhere, not set up |
+| sign-out | `custody: SIGNED_OUT`, `custodyAt` | the account is gone |
+| attest | `attest: WATCH`, `custodyAt` (the *stored* stamp), `fingerprint`, `verifiedAt` | after every refresh while the card is out |
+
+Watch → phone, one shape for everything (`request: checkin | ack | snapshot`):
+`device`, `custody`, `custodyAt` (the newest stamp applied),
+`returnedInstallationId` while the reclaim answer is owed.
+
+The custody stamp guard is the same as on the other watches: an instruction
+older than the newest applied is dropped. The attestation is not an
+instruction - it carries the stored stamp on purpose - and is handled before
+the guard.
+
+## The lease, on the watch
+
+`Custody.canShowCode(now)` is `transferred && id held && verifiedAt within 48h
+&& !drift`. `verifiedAt` is set by the transfer (from the snapshot's
+generation time) and moved forward by matching attestations; it is never set
+from the watch's own clock at arrival, so a late-delivered message cannot
+extend a lease past what the phone actually confirmed. Expired, the screen
+says "Confirm the card": open the phone app nearby, press the button, and the
+next attestation brings the code back.
+
+## Reclaim
+
+A reclaim (`custody: PHONE`) moves the held id into an outbox in Storage,
+deletes it from the card, and every statement to the phone from then on
+carries `returnedInstallationId` - until a sync arrives with
+`hasInstallationId: true`, which is the phone saying it accepted the id. The
+phone accepts only an id that hashes to the fingerprint it kept.
+
+## The phone side
+
+- **Android** - `GarminLink` over the Connect IQ companion SDK
+  (`com.garmin.connectiq:ciq-companion-app-sdk`). Binds to Garmin Connect
+  Mobile at app start; lists GCM's known devices; asks each connected one
+  whether the watch app is installed (`getApplicationInfo`); listens for the
+  app's messages. The manifest queries the GCM package, which Android 11+
+  requires before an app can see it.
+- **iOS** - `GarminConnectivity` over the Connect IQ Mobile SDK for iOS
+  (`https://github.com/garmin/connectiq-companion-app-sdk-ios`, an
+  XCFramework; needs `-ObjC` in Other Linker Flags). iOS has no device list
+  API: the app asks GCM to *show device selection*, GCM calls back through
+  the app's URL scheme (`openmultisport-ciq`) with the chosen devices, and
+  the app keeps them. The Info.plist must query the `gcm-ciq` scheme.
+- **The transfer sheet** on both offers a choice when more than one kind of
+  watch is available - the platform's own (Apple Watch or Wear OS) and a
+  Garmin with the app - and goes straight to the only one otherwise. The
+  kind that took the card is recorded with custody (`CardTransferState.
+  watchKind`) so the right link carries the attestation, the reclaim and the
+  revoke.
+
+## Toolchain
+
+See [garminApp/README.md](../garminApp/README.md): the SDK Manager, a
+developer key, a JDK. None of it is on CI; the store checklist is
+[GARMIN-STORE.md](GARMIN-STORE.md).

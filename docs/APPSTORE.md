@@ -108,6 +108,42 @@ Setting it up (all of this is UI, none of it scriptable):
 6. **External testing** is where Beta App Review starts - which is where
    guideline 5.2.2 above stops being theoretical. Internal-only avoids it.
 
+## Running on your own iPhone and Apple Watch
+
+What a development install needs, as of the project's signing setup (Debug
+builds sign **automatically** with team `BZTA6TG23C`; only the Release
+configuration is pinned to the "OM AppStore" distribution profiles). There is
+no "developer token" to push to the watch: a watchOS app is embedded in the
+iPhone app, and Xcode installs it through the paired iPhone with a
+development profile it makes itself.
+
+1. **Developer Mode on both devices**, once. iPhone: Settings → Privacy &
+   Security → Developer Mode → on (restarts). Watch: on the watch, Settings →
+   Privacy & Security → Developer Mode → on. Without the watch's switch Xcode
+   installs the iPhone app and silently never installs the watch app.
+2. **Both devices registered to the team.** Plug the iPhone in (the watch
+   registers through it), open the generated project, pick the iPhone as the
+   run destination; Xcode's Automatic signing offers to register the device
+   and creates the development profiles for all three bundle ids
+   (`app.openmultisport.ios`, `.watchkitapp`, `.watchkitapp.cardface`) with
+   the App Group capability. Nothing to download by hand.
+3. **Run the `OpenMultisport` scheme** on the iPhone. The watch app installs
+   with it; if it does not appear, open the Watch app on the iPhone and
+   toggle Open Multisport under "Available apps". To debug the watch side,
+   run the `OpenMultisportWatch` scheme with the watch as the destination.
+4. **Trust the developer** on the iPhone if asked (Settings → General → VPN &
+   Device Management) - only ever on the first install of a new certificate.
+5. **Xcode version**: an iPhone Air and an Apple Watch Ultra 4 run iOS 26 and
+   watchOS 26; deploying to them needs Xcode 26 (the TestFlight workflow
+   already builds on `macos-26`). Older Xcode refuses the destination
+   outright rather than failing subtly.
+
+Development profiles expire after a year on a paid team (every seven days on
+a free one; this team is paid). The alternative that needs none of the above
+on the devices is **TestFlight**: the `TestFlight` workflow uploads every
+push to `main`, and installing from the TestFlight app puts both the iPhone
+and the watch app on with no provisioning step at all.
+
 ## Checklist for an actual submission
 
 Assuming you have cleared the above.

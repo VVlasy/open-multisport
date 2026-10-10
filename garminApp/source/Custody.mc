@@ -1,0 +1,273 @@
+import Toybox.Application;
+import Toybox.Cryptography;
+import Toybox.Lang;
+import Toybox.StringUtil;
+import Toybox.Time;
+
+// The watch's copy of everything, and the rules it lives by.
+//
+// The Garmin side of the custody contract in shared/.../sync/WatchSync.kt,
+// kept deliberately close to the Apple and Wear OS receivers: stamped custody
+// instructions applied forward-only, a 48-hour lease renewed by the phone's
+// attestation, the installation id handed back through an outbox on reclaim.
+// Everything lives in Application.Storage, which survives the app being
+// closed and the watch rebooting - the card has to be on screen at a
+// turnstile before the phone is anywhere near.
+//
+// A Garmin has no internet of its own and only reaches the phone through
+// Garmin Connect Mobile, which is exactly why the phone's attestation exists:
+// this watch can never ask the server itself whether the registration is
+// still the pair's, so the phone sends the fingerprint and the watch compares.
+module Custody {
+
+    const PROTOCOL_VERSION = 3;
+    const LEASE_MILLIS = 48l * 3600l * 1000l;
+
+    // Storage keys. Short, because Storage keys count against the app's
+    // memory budget on older watches.
+    const K_CUSTODY = "custody";          // "PHONE" | "WATCH" | "REVOKED" | "SIGNED_OUT"
+    const K_CUSTODY_AT = "custodyAt";     // String of epoch millis
+    const K_CARD = "card";                // Dictionary: see Card below
+    const K_INSTALLATION_ID = "installId"; // the id, held only while transferred
+    const K_VERIFIED_AT = "verifiedAt";   // String of epoch millis
+    const K_DRIFT = "drift";              // Boolean
+    const K_RETURN_OUTBOX = "returnId";   // the id on its way back to the phone
+    const K_REVOKE_REASON = "revokeReason";
+    const K_REVOKE_ACK = "revokeAck";
+    const K_DEVICE_ID = "deviceId";       // this watch's own id, per install
+    const K_LANGUAGE = "lang";
+
+    // ── Reading ───────────────────────────────────────────────────────
+
+    function custody() as String {
+        var value = Storage.getValue(K_CUSTODY);
+        return value == null ? "PHONE" : value as String;
+    }
+
+    function isTransferred() as Boolean { return custody().equals("WATCH"); }
+    function isRevoked() as Boolean { return custody().equals("REVOKED"); }
+    function isSignedOut() as Boolean { return custody().equals("SIGNED_OUT"); }
+
+    function custodyAt() as Long { return readLong(K_CUSTODY_AT); }
+
+    // The card's public fields, as the phone sent them: number, plan, holder,
+    // active, and the credential's cardServiceId, countryCode, countryWindId.
+    function card() as Dictionary? {
+        var value = Storage.getValue(K_CARD);
+        return value instanceof Dictionary ? value as Dictionary : null;
+    }
+
+    // The installation id this watch holds. Null unless transferred.
+    function installationId() as String? {
+        var value = Storage.getValue(K_INSTALLATION_ID);
+        return value instanceof String ? value as String : null;
+    }
+
+    function verifiedAt() as Long? {
+        var value = Storage.getValue(K_VERIFIED_AT);
+        return value instanceof String ? (value as String).toLong() : null;
+    }
+
+    function hasDrifted() as Boolean {
+        return Storage.getValue(K_DRIFT) == true;
+    }
+
+    function returnOutbox() as String? {
+        var value = Storage.getValue(K_RETURN_OUTBOX);
+        return value instanceof String ? value as String : null;
+    }
+
+    function revokeReason() as String? {
+        var value = Storage.getValue(K_REVOKE_REASON);
+        return value instanceof String ? value as String : null;
+    }
+
+    function isRevokeAcknowledged() as Boolean {
+        return Storage.getValue(K_REVOKE_ACK) == true;
+    }
+
+    // This watch's own id, minted once per install, so a card handed to one
+    // watch is not picked up by another paired to the same phone.
+    function deviceId() as String {
+        var value = Storage.getValue(K_DEVICE_ID);
+        if (value instanceof String) { return value as String; }
+        var minted = mintDeviceId();
+        Storage.setValue(K_DEVICE_ID, minted);
+        return minted;
+    }
+
+    // Whether the lease is running: a verification within 48 hours and no
+    // drift seen since. A clock set back never expires it early.
+    function isLeaseValid(nowMillis as Long) as Boolean {
+        var at = verifiedAt();
+        if (at == null) { return false; }
+        if (hasDrifted()) { return false; }
+        return nowMillis - at < LEASE_MILLIS;
+    }
+
+    function leaseExpiresAt() as Long? {
+        var at = verifiedAt();
+        return at == null ? null : at + LEASE_MILLIS;
+    }
+
+    // Whether a code may be drawn right now. A transferred watch holds the id
+    // and could mint codes for ever; the lease is what makes it stop and ask.
+    function canShowCode(nowMillis as Long) as Boolean {
+        if (!isTransferred()) { return false; }
+        if (installationId() == null || card() == null) { return false; }
+        return isLeaseValid(nowMillis);
+    }
+
+    // ── Applying what the phone says ──────────────────────────────────
+
+    // Applies a custody instruction if it is newer than the last one applied.
+    // Returns whether it was. Stale or absent custody is ignored, and the
+    // retained-order problem the other platforms have does not arise here -
+    // Connect IQ delivers messages in order - but a phone can still resend.
+    function applyCustody(message as Dictionary) as Boolean {
+        var custodyValue = message.get("custody");
+        var stampText = message.get("custodyAt");
+        if (!(custodyValue instanceof String) || !(stampText instanceof String)) { return false; }
+        var stamp = (stampText as String).toLong();
+        if (stamp == null || stamp <= custodyAt()) { return false; }
+
+        // The stamp first, so a death between the two writes cannot come back
+        // with stamp zero and let an old instruction reapply.
+        Storage.setValue(K_CUSTODY_AT, stampText);
+
+        var next = custodyValue as String;
+        if (next.equals("WATCH")) {
+            var credential = message.get("credential");
+            var cardValue = message.get("card");
+            if (credential instanceof Dictionary) {
+                var id = (credential as Dictionary).get("installationId");
+                if (id instanceof String) { Storage.setValue(K_INSTALLATION_ID, (id as String).toLower()); }
+            }
+            if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue); }
+            // The hand-off itself is the first verification: the phone
+            // confirmed the registration when it built the card it is handing
+            // over. The lease runs from that refresh, not from arrival.
+            var verified = message.get("verifiedAt");
+            Storage.setValue(K_VERIFIED_AT, verified instanceof String ? verified : stampText);
+            Storage.setValue(K_DRIFT, false);
+            Storage.deleteValue(K_RETURN_OUTBOX);
+            Storage.deleteValue(K_REVOKE_REASON);
+            Storage.deleteValue(K_REVOKE_ACK);
+        } else if (next.equals("REVOKED")) {
+            // The id is lost with this watch, by the phone's decision: the
+            // phone mints a new one at its next setup. The card's public
+            // fields stay so the screen can explain itself.
+            Storage.deleteValue(K_INSTALLATION_ID);
+            Storage.deleteValue(K_VERIFIED_AT);
+            Storage.deleteValue(K_RETURN_OUTBOX);
+            var reason = message.get("reason");
+            if (reason instanceof String) { Storage.setValue(K_REVOKE_REASON, reason); }
+            if (!isRevoked()) { Storage.deleteValue(K_REVOKE_ACK); }
+        } else if (next.equals("SIGNED_OUT")) {
+            // Nothing survives: there is no account for any of it to belong to.
+            Storage.deleteValue(K_INSTALLATION_ID);
+            Storage.deleteValue(K_CARD);
+            Storage.deleteValue(K_VERIFIED_AT);
+            Storage.deleteValue(K_RETURN_OUTBOX);
+            Storage.deleteValue(K_REVOKE_REASON);
+            Storage.deleteValue(K_REVOKE_ACK);
+            Storage.deleteValue(K_DRIFT);
+        } else {
+            // PHONE: the reclaim. The id goes back - into the outbox first, so
+            // a death between here and the acknowledgement loses nothing -
+            // and this watch keeps nothing it could draw a code from. There is
+            // no mirror mode on a Garmin: with the card on the phone, the
+            // watch shows the card's face and says where the code is.
+            var held = installationId();
+            if (held != null) { Storage.setValue(K_RETURN_OUTBOX, held); }
+            Storage.deleteValue(K_INSTALLATION_ID);
+            Storage.deleteValue(K_VERIFIED_AT);
+            var cardValue = message.get("card");
+            if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue); }
+        }
+        Storage.setValue(K_CUSTODY, next);
+        return true;
+    }
+
+    // What the phone's fingerprint says about the id this watch holds. A
+    // match renews the lease from the phone's verification time; a mismatch
+    // means the registration moved on without this watch. Nothing when the
+    // message carries no fingerprint or this watch holds no id.
+    function applyAttestation(message as Dictionary) as Boolean {
+        var fingerprint = message.get("fingerprint");
+        var held = installationId();
+        if (!(fingerprint instanceof String) || held == null) { return false; }
+        if (fingerprintMatches(fingerprint as String, held)) {
+            var verified = message.get("verifiedAt");
+            var verifiedMillis = verified instanceof String ? (verified as String).toLong() : null;
+            if (verifiedMillis == null) { verifiedMillis = nowMillis(); }
+            // Forward only: a replayed older attestation must not shorten a
+            // lease a newer one has already extended.
+            var current = verifiedAt();
+            if (current == null || verifiedMillis > current) {
+                Storage.setValue(K_VERIFIED_AT, verifiedMillis.toString());
+            }
+            Storage.setValue(K_DRIFT, false);
+        } else {
+            Storage.setValue(K_DRIFT, true);
+        }
+        return true;
+    }
+
+    // The phone showing the card whole with custody on the phone is the phone
+    // saying it has the id again: the copy kept for the reclaim answer can go.
+    function clearReturnOutbox() as Void {
+        Storage.deleteValue(K_RETURN_OUTBOX);
+    }
+
+    function acknowledgeRevoke() as Void {
+        Storage.setValue(K_REVOKE_ACK, true);
+    }
+
+    // ── The fingerprint ───────────────────────────────────────────────
+
+    // SHA-256 of the canonical (lowercase, trimmed) GUID text, lowercase hex -
+    // byte for byte what DeviceFingerprint.of produces in the shared core.
+    function fingerprintOf(installationId as String) as String {
+        var hash = new Cryptography.Hash({ :algorithm => Cryptography.HASH_SHA256 });
+        hash.update((installationId.toLower() as String).toUtf8Array() as ByteArray);
+        var digest = hash.digest();
+        return (StringUtil.convertEncodedString(digest, {
+            :fromRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY,
+            :toRepresentation => StringUtil.REPRESENTATION_STRING_HEX
+        }) as String).toLower();
+    }
+
+    function fingerprintMatches(fingerprint as String, installationId as String) as Boolean {
+        return fingerprint.toLower().equals(fingerprintOf(installationId));
+    }
+
+    // ── Plumbing ──────────────────────────────────────────────────────
+
+    function nowMillis() as Long {
+        return Time.now().value().toLong() * 1000l;
+    }
+
+    private function readLong(key as String) as Long {
+        var value = Storage.getValue(key);
+        if (value instanceof String) {
+            var parsed = (value as String).toLong();
+            if (parsed != null) { return parsed; }
+        }
+        return 0l;
+    }
+
+    // A random hex id. Not a GUID - nothing here derives from it - just a
+    // name this watch answers to, stable per install.
+    private function mintDeviceId() as String {
+        var out = "garmin-";
+        var hex = "0123456789abcdef";
+        var seed = Time.now().value();
+        for (var i = 0; i < 24; i++) {
+            var r = Toybox.Math.rand();
+            out += hex.substring((r ^ seed) & 0xF, ((r ^ seed) & 0xF) + 1);
+            seed = seed >> 1;
+        }
+        return out;
+    }
+}

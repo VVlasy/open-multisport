@@ -39,6 +39,7 @@ import app.openmultisport.core.provider.SignInRequest
 import app.openmultisport.core.provider.SportsProvider
 import app.openmultisport.core.store.SecureStore
 import app.openmultisport.core.store.StoreKeys
+import app.openmultisport.core.sync.WatchKind
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
@@ -736,7 +737,13 @@ class OpenMultisportClient(
      * installation id, are the watch's from here: the id leaves this phone's
      * identity record and its cached snapshot, and the fingerprint stays.
      */
-    fun transferToWatch(watchDeviceId: String?) {
+    fun transferToWatch(watchDeviceId: String?) = transferToWatchOfKind(watchDeviceId, null)
+
+    /**
+     * @param watchKind which kind of watch took the card, so the phone knows
+     * which link to speak over from here. Null means the platform's own.
+     */
+    fun transferToWatchOfKind(watchDeviceId: String?, watchKind: WatchKind?) {
         // The standalone stamp is refreshed alongside the state's own field:
         // the 48-hour revoke window prefers the standalone one, and a stamp
         // left over from days ago would open the window the moment the card
@@ -748,10 +755,22 @@ class OpenMultisportClient(
                 transferredAtMillis = clock.nowMillis(),
                 lastWatchContactMillis = clock.nowMillis(),
                 watchDeviceId = watchDeviceId,
+                watchKind = watchKind,
                 custodyChangedAtMillis = clock.nowMillis(),
             ),
         )
         escrowInstallationId()
+    }
+
+    /** The kind of watch holding the card, or null when custody is not on a watch or the kind was never recorded. */
+    val holderWatchKind: WatchKind?
+        get() = readTransferState().let { if (it.location == CardLocation.WATCH) it.watchKind else null }
+
+    /** True when the card is on a watch of [kind], or on a watch of unrecorded kind and [kind] is the platform's own. */
+    fun isCardOnWatchOfKind(kind: WatchKind, platformOwn: Boolean): Boolean {
+        val state = readTransferState()
+        if (state.location != CardLocation.WATCH) return false
+        return state.watchKind == kind || (state.watchKind == null && platformOwn)
     }
 
     /**

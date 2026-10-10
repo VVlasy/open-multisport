@@ -1,0 +1,23 @@
+<strings>
+    <string id="AppName">Open Multisport</string>
+
+    <string id="NoCard">Žádná karta</string>
+    <string id="NoCardDetail">Přeneste kartu z aplikace Open Multisport v telefonu.</string>
+
+    <string id="CardOnPhone">Karta je v telefonu</string>
+    <string id="CardOnPhoneDetail">Přeneste kartu do těchto hodinek z aplikace v telefonu.</string>
+
+    <string id="ConfirmCard">Potvrďte kartu</string>
+    <string id="ConfirmCardDetail">Už 48 hodin nic nepotvrdilo, že je karta stále vaše. Otevřete aplikaci v telefonu poblíž a stiskněte tlačítko zde.</string>
+
+    <string id="CardElsewhere">Karta je na jiném zařízení</string>
+    <string id="CardElsewhereDetail">Karta byla aktivována na jiném zařízení, kód z těchto hodinek by byl odmítnut. Nastavte ji znovu z telefonu.</string>
+
+    <string id="NotSetUp">Karta ještě není nastavená</string>
+    <string id="NotSetUpDetail">Karta není nastavená na žádném zařízení. Dokončete nastavení v telefonu a přeneste ji sem.</string>
+
+    <string id="CardRemoved">Karta odebrána</string>
+    <string id="CardRemovedDetail">Tato karta už na těchto hodinkách není aktivní. Pošlete ji z telefonu znovu.</string>
+
+    <string id="CodeTooLong">Kód nelze vykreslit</string>
+</strings>

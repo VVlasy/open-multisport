@@ -1,0 +1,23 @@
+<strings>
+    <string id="AppName">Open Multisport</string>
+
+    <string id="NoCard">No card</string>
+    <string id="NoCardDetail">Transfer your card from the Open Multisport app on your phone.</string>
+
+    <string id="CardOnPhone">Card is on your phone</string>
+    <string id="CardOnPhoneDetail">Transfer the card to this watch from the phone app to use it here.</string>
+
+    <string id="ConfirmCard">Confirm the card</string>
+    <string id="ConfirmCardDetail">Nothing has confirmed for 48 hours that this card is still yours. Open the phone app nearby and press the button here.</string>
+
+    <string id="CardElsewhere">Card is on another device</string>
+    <string id="CardElsewhereDetail">The card was activated on a different device, so a code from this watch would be refused. Set it up again from your phone.</string>
+
+    <string id="NotSetUp">Card not set up yet</string>
+    <string id="NotSetUpDetail">The card is not set up on any device yet. Finish setting it up on your phone and transfer it here.</string>
+
+    <string id="CardRemoved">Card removed</string>
+    <string id="CardRemovedDetail">This card is no longer active on this watch. Send it from your phone to use it here again.</string>
+
+    <string id="CodeTooLong">Code cannot be drawn</string>
+</strings>

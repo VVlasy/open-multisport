@@ -156,7 +156,9 @@ struct CardScreen: View {
                 CustodyProgressSheet(
                     handoff: .toWatch,
                     blocked: TransferBlock.current(model: model, connectivity: connectivity),
-                    onConfirm: performTransfer
+                    targets: TransferTarget.available(connectivity: connectivity),
+                    onConfirm: {},
+                    onTransfer: performTransfer
                 )
             }
             .sheet(isPresented: $showReclaimSheet) {
@@ -342,18 +344,29 @@ struct CardScreen: View {
 
     /// Identical to the Settings flow on purpose - custody moves only when the
     /// watch confirms, wherever the hand-off started from.
-    private func performTransfer() {
+    private func performTransfer(to target: TransferTarget) {
         guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
-        let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        switch target {
+        case .apple:
+            let creds = model.client.storedCredentialsJson() ?? ""
+            connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        case .garmin(let device):
+            GarminConnectivity.shared.sendTransfer(snapshot: snapshot, to: device)
+        }
     }
 
     /// Identical to the Settings flow: custody flips locally at once (the
     /// phone is the authority and must not be stranded waiting on a watch in a
-    /// drawer), and the sheet reports when the watch confirms it let go.
+    /// drawer), and the sheet reports when the watch confirms it let go - and,
+    /// since the id travels with the card, when it has handed the id back.
     private func performReclaim() {
+        let fromGarmin = model.client.holderWatchKind == .garmin
         model.reclaimToPhone()
-        connectivity.sendReclaim()
+        if fromGarmin {
+            GarminConnectivity.shared.sendReclaim(stamp: model.client.custodyChangedAtMillis)
+        } else {
+            connectivity.sendReclaim()
+        }
     }
 
     /// Whether the photo, number and usage belong on screen.

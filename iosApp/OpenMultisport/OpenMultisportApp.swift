@@ -51,6 +51,11 @@ struct OpenMultisportApp: App {
                     // there is still a link to say it over.
                     model.willSignOut = { [weak connectivity] in
                         connectivity?.sendSignOut()
+                        GarminConnectivity.shared.sendSignOut()
+                    }
+                    GarminConnectivity.shared.onCustodyChange = { [weak model] in
+                        guard let model, let cached = model.client.cachedSnapshot() else { return }
+                        model.apply(cached)
                     }
                     connectivity.activate()
                     await model.load()
@@ -61,8 +66,10 @@ struct OpenMultisportApp: App {
                 .onReceive(model.$snapshot.compactMap { $0 }) { snapshot in
                     // Handles both halves: sync while the card is on the phone,
                     // and cut the watch off if the server changed the device id
-                    // the card is bound to.
+                    // the card is bound to. The Garmin gets its attestation
+                    // from the same refresh.
                     connectivity.reconcile(snapshot)
+                    GarminConnectivity.shared.reconcile(snapshot)
                 }
         }
     }

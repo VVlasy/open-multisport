@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Builds the Connect IQ watch app on macOS or Linux. The PowerShell twin,
+# build.ps1, documents the flags; this one takes the same ones.
+#
+#   ./build.sh                       # debug build for fenix7
+#   ./build.sh -d fr965 -r           # release build for another product
+#   ./build.sh --simulate            # run in the simulator
+#   ./build.sh --sideload            # copy to a USB-mounted watch
+#   ./build.sh --package             # the store upload (.iq)
+set -euo pipefail
+cd "$(dirname "$0")"
+
+device="fenix7"; release=""; sideload=""; simulate=""; package=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d) device="$2"; shift ;;
+    -r|--release) release="-r" ;;
+    --sideload) sideload=1 ;;
+    --simulate) simulate=1 ;;
+    --package) package=1 ;;
+    *) echo "unknown flag $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [ -n "${CIQ_SDK:-}" ]; then
+  sdk="$CIQ_SDK"
+elif [ -f "$HOME/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg" ]; then
+  sdk="$(tr -d '\n' < "$HOME/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg")"
+elif [ -f "$HOME/.Garmin/ConnectIQ/current-sdk.cfg" ]; then
+  sdk="$(tr -d '\n' < "$HOME/.Garmin/ConnectIQ/current-sdk.cfg")"
+else
+  echo "No Connect IQ SDK found. Install one with the SDK Manager, or set CIQ_SDK." >&2; exit 1
+fi
+key="${CIQ_DEVELOPER_KEY:-$HOME/.garmin/connectiq/developer_key}"
+[ -f "$key" ] || { echo "No developer key at $key (README.md, step 2)." >&2; exit 1; }
+
+mkdir -p bin
+if [ -n "$package" ]; then
+  "$sdk/bin/monkeyc" -e -r -o bin/OpenMultisport.iq -f monkey.jungle -y "$key" -w
+  echo "Store package: bin/OpenMultisport.iq"; exit 0
+fi
+
+out="bin/OpenMultisport-$device.prg"
+"$sdk/bin/monkeyc" -d "$device" -o "$out" -f monkey.jungle -y "$key" -w $release
+echo "Built: $out"
+
+if [ -n "$sideload" ]; then
+  target=""
+  for candidate in /Volumes/GARMIN /run/media/*/GARMIN /media/*/GARMIN; do
+    [ -d "$candidate/GARMIN/Apps" ] && target="$candidate/GARMIN/Apps" && break
+  done
+  [ -n "$target" ] || { echo "No Garmin watch mounted (looked for GARMIN/Apps). On macOS, Garmin watches mount only through Android File Transfer or OpenMTP." >&2; exit 1; }
+  cp "$out" "$target/OpenMultisport.prg"; echo "Sideloaded to $target"
+fi
+[ -n "$simulate" ] && "$sdk/bin/monkeydo" "$out" "$device"
+exit 0

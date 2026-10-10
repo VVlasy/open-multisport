@@ -20,6 +20,13 @@ data class CardTransferState(
      */
     val watchDeviceId: String? = null,
     /**
+     * Which kind of watch holds the card - Apple, Wear OS or Garmin - so the
+     * phone knows which link to speak over for the attestation, the reclaim
+     * and the revoke. Null for custody recorded before kinds existed, which
+     * every caller reads as "the platform's own watch".
+     */
+    val watchKind: app.openmultisport.core.sync.WatchKind? = null,
+    /**
      * When custody last changed, as decided by the phone.
      *
      * The watch cannot trust arrival order: an application context set before a

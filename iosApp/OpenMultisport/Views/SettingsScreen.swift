@@ -208,7 +208,13 @@ struct SettingsScreen: View {
                 CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
             }
             .sheet(isPresented: $showTransferProgress) {
-                CustodyProgressSheet(handoff: .toWatch, blocked: transferBlock, onConfirm: performTransfer)
+                CustodyProgressSheet(
+                    handoff: .toWatch,
+                    blocked: transferBlock,
+                    targets: TransferTarget.available(connectivity: connectivity),
+                    onConfirm: {},
+                    onTransfer: performTransfer
+                )
             }
             .task { await loadConsents() }
             .task { await loadDeviceInfo() }
@@ -321,6 +327,16 @@ struct SettingsScreen: View {
             )
 
         case .watch:
+            if model.client.holderWatchKind == .garmin {
+                return WatchStatus(
+                    symbol: .system("applewatch"),
+                    tint: .accentColor,
+                    title: L("Card is on your Garmin"),
+                    caption: watchContactCaption,
+                    captionSymbol: "applewatch.radiowaves.left.and.right",
+                    explanation: L("Your Garmin holds the card and its device id, and checks you in on its own. It has no internet, so this iPhone confirms the card to it whenever they meet; after 48 hours without that the watch asks for it. This iPhone keeps only a fingerprint of the id.")
+                )
+            }
             // Guarded on `hasActivatedSession` as well: every flag starts false,
             // so the bare check flashed an orange warning for the first moments
             // after every launch.
@@ -501,6 +517,44 @@ struct SettingsScreen: View {
         Text("\"Watch app open now\" is only yes while OpenMultisport is on screen on the watch. Checking in from your wrist does not need it.")
             .font(.footnote)
             .foregroundStyle(.secondary)
+
+        garminDetails
+    }
+
+    @ObservedObject private var garmin = GarminConnectivity.shared
+
+    /// The Garmin half of the connection details. iOS has no device list:
+    /// Garmin Connect Mobile is asked to show its picker and calls back with
+    /// the watches chosen, which are remembered from then on.
+    @ViewBuilder
+    private var garminDetails: some View {
+        LabeledContent("Garmin") {
+            if !garmin.isReady {
+                StatusPill(text: L("Checking"), color: .secondary)
+            } else if !garmin.isConnectMobileInstalled {
+                StatusPill(text: L("Garmin Connect not installed"), systemImage: "applewatch.slash", color: .secondary)
+            } else if garmin.devices.isEmpty {
+                StatusPill(text: L("No Garmin chosen yet"), systemImage: "applewatch.slash", color: .secondary)
+            } else {
+                StatusPill(text: "\(garmin.devices.count)", systemImage: "applewatch", color: .green)
+            }
+        }
+        ForEach(garmin.devices) { device in
+            LabeledContent(device.name) {
+                if device.appInstalled {
+                    StatusPill(text: L("Open Multisport installed"), systemImage: "checkmark.circle.fill", color: .green)
+                } else {
+                    StatusPill(text: L("Watch app not installed"), systemImage: "applewatch.slash", color: .orange)
+                }
+            }
+        }
+        if garmin.isConnectMobileInstalled {
+            Button {
+                garmin.chooseDevices()
+            } label: {
+                Label("Choose Garmin watches in Garmin Connect", systemImage: "applewatch.radiowaves.left.and.right")
+            }
+        }
     }
 
     /// Applies the language before the tree is rebuilt.
@@ -959,15 +1013,18 @@ struct SettingsScreen: View {
         return nil
     }
 
-    private func performTransfer() {
+    private func performTransfer(to target: TransferTarget) {
         guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
-        // Pins the card to this watch. Null when it has not checked in yet;
-        // the first check-in after the transfer fills it in.
-        // Custody is not flipped here. `PhoneConnectivity` moves it only when
-        // the watch confirms delivery - until then the card stays usable on
-        // this phone, so a hand-off that never lands cannot strand it.
-        let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        // Custody is not flipped here. The link moves it only when the watch
+        // confirms delivery - until then the card stays usable on this phone,
+        // so a hand-off that never lands cannot strand it.
+        switch target {
+        case .apple:
+            let creds = model.client.storedCredentialsJson() ?? ""
+            connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        case .garmin(let device):
+            GarminConnectivity.shared.sendTransfer(snapshot: snapshot, to: device)
+        }
     }
 
     /// Signing out has to take the card off the watch too: the watch holds
@@ -984,17 +1041,27 @@ struct SettingsScreen: View {
     }
 
     private func performRevoke() {
+        let fromGarmin = model.client.holderWatchKind == .garmin
         model.revokeFromWatch()
-        connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        if fromGarmin {
+            GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        } else {
+            connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
     }
 
     private func performReclaim() {
-        // Local custody flips at once - the phone is the authority, and making
-        // it wait on a watch that might be in a drawer is how someone ends up
-        // with a card they cannot use anywhere. The sheet then waits for the
-        // watch to confirm it has let go, which is the part worth watching.
+        // Local custody flips at once - the phone is the authority over
+        // custody. The id is another matter: it comes back only in the
+        // watch's answer, and the sheet waits for that, which is the part
+        // worth watching.
+        let fromGarmin = model.client.holderWatchKind == .garmin
         model.reclaimToPhone()
-        connectivity.sendReclaim()
+        if fromGarmin {
+            GarminConnectivity.shared.sendReclaim(stamp: model.client.custodyChangedAtMillis)
+        } else {
+            connectivity.sendReclaim()
+        }
     }
 
     private func loadConsents() async {

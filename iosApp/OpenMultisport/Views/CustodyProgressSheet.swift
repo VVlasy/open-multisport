@@ -18,15 +18,28 @@ struct CustodyProgressSheet: View {
     /// without a watch, rather than answered.
     var blocked: TransferBlock?
 
+    /// The watches a hand-off can go to. With more than one kind in reach -
+    /// an Apple Watch and a Garmin, say - the sheet asks which first; with
+    /// exactly one it goes straight to the confirmation.
+    var targets: [TransferTarget] = []
+
     /// Runs when the user confirms. The confirmation lives *inside* the sheet:
     /// an alert followed by a separate sheet meant two presentations stacked on
     /// one tap, when the whole thing is a single conversation - what will
     /// happen, go, watching it happen, done.
     let onConfirm: () -> Void
 
+    /// For a hand-off to a watch: runs with the chosen target instead of
+    /// `onConfirm`.
+    var onTransfer: ((TransferTarget) -> Void)? = nil
+
     @EnvironmentObject private var connectivity: PhoneConnectivity
+    @ObservedObject private var garmin = GarminConnectivity.shared
     @Environment(\.dismiss) private var dismiss
     @State private var confirmed = false
+    @State private var chosen: TransferTarget?
+
+    private var target: TransferTarget? { chosen ?? (targets.count == 1 ? targets.first : nil) }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -41,6 +54,20 @@ struct CustodyProgressSheet: View {
                     .multilineTextAlignment(.center)
                 Button("OK") { dismiss() }
                     .buttonStyle(.borderedProminent)
+            } else if handoff == .toWatch, target == nil, targets.count > 1 {
+                Image(systemName: "applewatch.and.arrow.forward")
+                    .font(.system(size: 40))
+                    .foregroundStyle(Color.accentColor)
+                Text("Which watch?").font(.headline)
+                Text("More than one watch can take the card. Only one holds it at a time.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                ForEach(Array(targets.enumerated()), id: \.offset) { _, candidate in
+                    Button(candidate.title) { chosen = candidate }
+                        .buttonStyle(.bordered)
+                }
+                Button("Cancel") { dismiss() }
             } else if !confirmed {
                 Group {
                     if handoff == .toWatch {
@@ -56,9 +83,19 @@ struct CustodyProgressSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if case .garmin(let device)? = target {
+                    Text("Going to \(device.name) through Garmin Connect. Open the Open Multisport app on the watch to receive it; the watch keeps working for 48 hours without this iPhone, then needs this iPhone nearby to confirm the card.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
                 Button(confirmAction) {
                     confirmed = true
-                    onConfirm()
+                    if handoff == .toWatch, let onTransfer, let target {
+                        onTransfer(target)
+                    } else {
+                        onConfirm()
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 Button("Cancel") { dismiss() }
@@ -118,7 +155,7 @@ struct CustodyProgressSheet: View {
 
     private var isPending: Bool {
         switch handoff {
-        case .toWatch: return connectivity.isTransferPending
+        case .toWatch: return connectivity.isTransferPending || garmin.isTransferPending
         // Custody back is half the return; the id is the other half, and the
         // sheet is not done until the code can actually be drawn here.
         case .toPhone: return connectivity.isReclaimPending || connectivity.isReturnPending
@@ -179,5 +216,31 @@ struct TransferToWatchGlyph: View {
                     .background(Circle().fill(.background).padding(-size * 0.06))
                     .offset(x: -size * 0.24, y: size * 0.12)
             }
+    }
+}
+
+/// Where a hand-off goes: the Apple Watch over WatchConnectivity, or one
+/// Garmin over Garmin Connect Mobile.
+enum TransferTarget {
+    case apple
+    case garmin(GarminConnectivity.GarminDevice)
+
+    var title: String {
+        switch self {
+        case .apple: return L("Apple Watch")
+        case .garmin(let device): return "Garmin · \(device.name)"
+        }
+    }
+
+    /// The hand-offs on offer: the Apple Watch when it has the app, and every
+    /// Garmin that does.
+    @MainActor
+    static func available(connectivity: PhoneConnectivity) -> [TransferTarget] {
+        var targets: [TransferTarget] = []
+        if connectivity.isWatchAppInstalled { targets.append(.apple) }
+        for device in GarminConnectivity.shared.devices where device.appInstalled {
+            targets.append(.garmin(device))
+        }
+        return targets
     }
 }

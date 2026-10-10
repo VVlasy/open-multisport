@@ -15,7 +15,10 @@ struct TransferBlock {
 
     @MainActor
     static func current(model: CardModel, connectivity: PhoneConnectivity) -> TransferBlock? {
-        if !connectivity.isWatchAppInstalled {
+        // A Garmin with the watch app is a watch too: the Apple Watch blocks
+        // below only apply when there is no watch of any kind to hand to.
+        let hasGarmin = GarminConnectivity.shared.hasWatchWithApp
+        if !connectivity.isWatchAppInstalled && !hasGarmin {
             // "Paired but no app" and "no watch at all" had one sentence between
             // them, which told half the audience to install an app on a watch
             // they do not own. `isWatchPaired` was published and rendered

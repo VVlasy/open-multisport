@@ -75,6 +75,7 @@ import app.openmultisport.android.LoginDeviceMode
 import app.openmultisport.android.ProviderChoice
 import app.openmultisport.android.R
 import app.openmultisport.core.model.CardLocation
+import app.openmultisport.core.sync.WatchKind
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.provider.demo.DemoBackend
 import app.openmultisport.link.AppLanguage
@@ -330,6 +331,30 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                             Text(lastSynced?.let { formatDateTime(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
                         }
                         Text(stringResource(R.string.watch_details_note), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, modifier = Modifier.padding(vertical = 6.dp))
+                        // ── Garmin ───────────────────────────────────
+                        // Through Garmin Connect Mobile, which is the only
+                        // way a Garmin is ever seen from here.
+                        val garminReady by viewModel.garmin.isReady.collectAsStateWithLifecycle()
+                        val garminAvailable by viewModel.garmin.isConnectMobileAvailable.collectAsStateWithLifecycle()
+                        val garminDevices by viewModel.garmin.devices.collectAsStateWithLifecycle()
+                        RowDivider()
+                        LabeledValue(stringResource(R.string.garmin_section)) {
+                            when {
+                                !garminReady -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)
+                                !garminAvailable -> StatusPill(stringResource(R.string.garmin_connect_missing), Tone.secondary, Icons.Default.WatchOff)
+                                garminDevices.isEmpty() -> StatusPill(stringResource(R.string.garmin_no_devices), Tone.secondary, Icons.Default.WatchOff)
+                                else -> StatusPill(garminDevices.size.toString(), Tone.green, Icons.Default.Watch)
+                            }
+                        }
+                        for (device in garminDevices) {
+                            LabeledValue(device.name) {
+                                if (device.appInstalled) StatusPill(stringResource(R.string.garmin_app_installed), Tone.green, Icons.Default.Watch)
+                                else StatusPill(stringResource(R.string.garmin_app_missing), Tone.orange, Icons.Default.WatchOff)
+                            }
+                        }
+                        if (garminAvailable) {
+                            ActionRow(Icons.Default.Sync, stringResource(R.string.garmin_refresh)) { viewModel.garmin.refreshDevices() }
+                        }
                     }
                 }
             }
@@ -569,7 +594,14 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
         CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending, onConfirm = viewModel::reclaimToPhone) { showReclaimProgress = false }
     }
     if (showTransferProgress) {
-        CustodyProgressSheet(Handoff.TO_WATCH, blocked = transferBlock(viewModel), isPending = isTransferPending, onConfirm = viewModel::transferToWatch) { showTransferProgress = false }
+        val garminPending by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()
+        CustodyProgressSheet(
+            Handoff.TO_WATCH,
+            blocked = transferBlock(viewModel),
+            isPending = isTransferPending || garminPending,
+            targets = viewModel.transferTargets(),
+            onConfirm = { target -> viewModel.transferToWatch(target ?: CardViewModel.TransferTarget.Wear) },
+        ) { showTransferProgress = false }
     }
     if (showRevokeConfirm) {
         AlertDialog(
@@ -665,7 +697,9 @@ private fun watchStatus(
         } else {
             WatchStatus(Icons.Default.Watch, MaterialTheme.colorScheme.primary, stringResource(R.string.watch_status_on_phone_title), explanation = stringResource(R.string.watch_status_on_phone_detail))
         }
-        CardLocation.WATCH -> if (hasActivated && isPaired && !isInstalled) {
+        CardLocation.WATCH -> if (facts.holderWatchKind == WatchKind.GARMIN) {
+            WatchStatus(Icons.Default.Watch, MaterialTheme.colorScheme.primary, stringResource(R.string.watch_status_on_garmin_title), caption = contactCaption, explanation = stringResource(R.string.watch_status_on_garmin_detail))
+        } else if (hasActivated && isPaired && !isInstalled) {
             WatchStatus(Icons.Default.WatchOff, Tone.orange, stringResource(R.string.watch_status_on_watch_title), caption = contactCaption, explanation = stringResource(R.string.watch_status_app_missing_detail))
         } else {
             WatchStatus(Icons.Default.Watch, MaterialTheme.colorScheme.primary, stringResource(R.string.watch_status_on_watch_title), caption = contactCaption, explanation = stringResource(R.string.watch_status_on_watch_detail))

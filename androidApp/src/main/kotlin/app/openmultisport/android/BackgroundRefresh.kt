@@ -27,6 +27,9 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val link = WearLink.get(applicationContext)
         val snapshot = link.loadSnapshot(forceRefresh = true) ?: return Result.retry()
         link.reconcile(snapshot)
+        // A Garmin holding the card has no internet of its own; this refresh
+        // is what renews its 48-hour lease.
+        GarminLink.get(applicationContext).reconcile(snapshot)
         return Result.success()
     }
 }

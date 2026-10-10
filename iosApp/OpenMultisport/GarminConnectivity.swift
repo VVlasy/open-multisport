@@ -1,0 +1,287 @@
+import Foundation
+import Shared
+import UIKit
+import ConnectIQ
+
+/// Phone side of the link to a Garmin watch, over Garmin Connect Mobile and
+/// the Connect IQ Mobile SDK.
+///
+/// `PhoneConnectivity`'s twin for a different wrist, with what is different
+/// about a Garmin shaping it - see docs/GARMIN.md:
+///   - everything goes through Garmin Connect Mobile (GCM); no GCM, no Garmin
+///   - iOS has no device list: GCM is asked to *show device selection*, calls
+///     back through this app's URL scheme (`openmultisport-ciq`) with the
+///     chosen devices, and they are kept in UserDefaults from then on
+///   - nothing is retained on the watch's behalf; GCM queues a message it
+///     cannot deliver, so every instruction is stamped and repeatable and a
+///     hand-off is committed only on the watch's acknowledgement
+///   - the watch has no internet, so the attestation after every refresh is
+///     the only thing that renews its 48-hour lease
+///
+/// Needs, in the project: the ConnectIQ XCFramework (project.yml adds the
+/// package), `-ObjC` in Other Linker Flags, `gcm-ciq` in
+/// `LSApplicationQueriesSchemes`, and the `openmultisport-ciq` URL type.
+final class GarminConnectivity: NSObject, ObservableObject {
+
+    static let shared = GarminConnectivity()
+
+    /// This app's URL scheme, for GCM to call back on. Must match the URL
+    /// type in project.yml.
+    static let urlScheme = "openmultisport-ciq"
+
+    /// False until the SDK has answered whether GCM is there.
+    @Published private(set) var isReady = false
+    @Published private(set) var isConnectMobileInstalled = false
+    @Published private(set) var devices: [GarminDevice] = []
+    @Published private(set) var isTransferPending = false
+    @Published private(set) var lastContactAt: Date?
+
+    struct GarminDevice: Identifiable, Equatable {
+        let id: UUID
+        let name: String
+        var connected: Bool
+        var appInstalled: Bool
+    }
+
+    /// A Garmin with the watch app, whatever its connection state right now.
+    var hasWatchWithApp: Bool { devices.contains { $0.appInstalled } }
+
+    private var sdkDevices: [UUID: IQDevice] = [:]
+    private let watchApp: IQApp
+    private var didActivate = false
+
+    private let defaults = UserDefaults.standard
+    private let pendingStampKey = "garmin.pendingTransferStamp"
+    private let pendingDeviceKey = "garmin.pendingTransferDevice"
+    private let holderKey = "garmin.holderDevice"
+    private let lastContactKey = "garmin.lastContactAt"
+    private let devicesKey = "garmin.devices"
+
+    private override init() {
+        watchApp = IQApp(uuid: UUID(uuidString: Self.uuidString(from: GarminSync.shared.APP_ID))!, store: nil, name: "Open Multisport")
+        super.init()
+    }
+
+    /// A 32-hex Connect IQ app id, as a UUID string the SDK takes.
+    private static func uuidString(from hex: String) -> String {
+        let h = Array(hex)
+        guard h.count == 32 else { return hex }
+        return String(h[0..<8]) + "-" + String(h[8..<12]) + "-" + String(h[12..<16]) + "-" + String(h[16..<20]) + "-" + String(h[20..<32])
+    }
+
+    /// Binds to GCM. Safe to call more than once. Nothing visible happens
+    /// when GCM is not installed: the flags stay false and the transfer sheet
+    /// says there is no Garmin.
+    func activate() {
+        guard !didActivate else { return }
+        didActivate = true
+        ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.urlScheme, uiOverrideDelegate: nil)
+        isConnectMobileInstalled = UIApplication.shared.canOpenURL(URL(string: "gcm-ciq://")!)
+        isTransferPending = defaults.object(forKey: pendingStampKey) != nil
+        if let stored = defaults.object(forKey: lastContactKey) as? Date { lastContactAt = stored }
+        restoreDevices()
+        isReady = true
+    }
+
+    /// Asks GCM to show its device picker; the answer arrives in `handle(url:)`.
+    func chooseDevices() {
+        ConnectIQ.sharedInstance().showDeviceSelection()
+    }
+
+    /// The URL GCM opens this app with after device selection.
+    /// - Returns: whether the URL was ours.
+    @discardableResult
+    func handle(url: URL) -> Bool {
+        guard url.scheme == Self.urlScheme else { return false }
+        guard let picked = ConnectIQ.sharedInstance().parseDeviceSelectionResponse(from: url) as? [IQDevice] else { return true }
+        for device in picked {
+            sdkDevices[device.uuid] = device
+            if !devices.contains(where: { $0.id == device.uuid }) {
+                devices.append(GarminDevice(id: device.uuid, name: device.friendlyName ?? "Garmin", connected: false, appInstalled: false))
+            }
+            ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
+            probeApp(on: device)
+        }
+        persistDevices()
+        return true
+    }
+
+    private func probeApp(on device: IQDevice) {
+        ConnectIQ.sharedInstance().getAppStatus(watchApp.withDevice(device)) { [weak self] status in
+            guard let self else { return }
+            let installed = status?.isInstalled ?? false
+            DispatchQueue.main.async {
+                self.update(device.uuid) { $0.appInstalled = installed }
+            }
+            if installed {
+                ConnectIQ.sharedInstance().register(forAppMessages: self.watchApp.withDevice(device), delegate: self)
+            }
+        }
+    }
+
+    private func update(_ id: UUID, _ change: (inout GarminDevice) -> Void) {
+        devices = devices.map { device in
+            var copy = device
+            if copy.id == id { change(&copy) }
+            return copy
+        }
+    }
+
+    // MARK: - Sending
+
+    /// The hand-off. Custody moves only on the watch's acknowledgement.
+    @discardableResult
+    func sendTransfer(snapshot: CardSnapshot, to device: GarminDevice) -> Bool {
+        let stamp = Int64(Date().timeIntervalSince1970 * 1000)
+        guard let message = GarminSync.shared.encodeTransfer(snapshot: snapshot, custodyAtMillis: stamp, language: Localization.effective.code) else {
+            return false
+        }
+        defaults.set(stamp, forKey: pendingStampKey)
+        defaults.set(device.id.uuidString, forKey: pendingDeviceKey)
+        isTransferPending = true
+        send(message, to: device.id)
+        return true
+    }
+
+    func sendReclaim(stamp: Int64) {
+        defaults.removeObject(forKey: pendingStampKey)
+        defaults.removeObject(forKey: pendingDeviceKey)
+        isTransferPending = false
+        let client = CoreEnvironment.client
+        send(GarminSync.shared.encodeSync(snapshot: client.cachedSnapshot(), custodyAtMillis: stamp, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil))
+    }
+
+    private func sendSync(_ snapshot: CardSnapshot) {
+        let client = CoreEnvironment.client
+        send(GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: client.custodyChangedAtMillis, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil))
+    }
+
+    func sendRevoke(reason: String) {
+        let client = CoreEnvironment.client
+        send(GarminSync.shared.encodeRevoke(custodyAtMillis: Int64(Date().timeIntervalSince1970 * 1000), reason: reason, fingerprint: client.serverFingerprint, language: Localization.effective.code))
+    }
+
+    func sendSignOut() {
+        defaults.removeObject(forKey: pendingStampKey)
+        defaults.removeObject(forKey: pendingDeviceKey)
+        defaults.removeObject(forKey: holderKey)
+        defaults.removeObject(forKey: lastContactKey)
+        isTransferPending = false
+        lastContactAt = nil
+        send(GarminSync.shared.encodeSignOut(custodyAtMillis: Int64(Date().timeIntervalSince1970 * 1000)))
+    }
+
+    /// The lease renewal, to the watch holding the card.
+    func sendAttest() {
+        let client = CoreEnvironment.client
+        guard let attestation = client.attestation() else { return }
+        send(GarminSync.shared.encodeAttest(fingerprint: attestation.fingerprint, verifiedAtMillis: attestation.verifiedAtMillis, custodyAtMillis: client.custodyChangedAtMillis))
+    }
+
+    /// What every fresh snapshot goes through when a Garmin is in the
+    /// picture. The device-binding verdict is the phone's
+    /// (`PhoneConnectivity.reconcile` makes it); this only speaks to the
+    /// Garmin about it.
+    func reconcile(_ snapshot: CardSnapshot) {
+        let client = CoreEnvironment.client
+        guard client.isCardOnWatchOfKind(kind: .garmin, platformOwn: false) else {
+            if defaults.string(forKey: holderKey) != nil, client.cardLocation == .phone { sendSync(snapshot) }
+            return
+        }
+        if client.isDeviceSuperseded {
+            sendRevoke(reason: WatchSync.shared.REASON_CARD_ELSEWHERE)
+            return
+        }
+        sendAttest()
+    }
+
+    /// To the holder, or to one named device; to every known Garmin with the app otherwise.
+    private func send(_ message: [String: Any], to deviceId: UUID? = nil) {
+        let target = deviceId ?? defaults.string(forKey: holderKey).flatMap(UUID.init(uuidString:))
+        for (id, device) in sdkDevices where target == nil || id == target {
+            ConnectIQ.sharedInstance().sendMessage(message, to: watchApp.withDevice(device), progress: nil) { status in
+                if status != .success {
+                    print("[garmin-sync] send to \(device.friendlyName ?? "Garmin"): \(status.rawValue)")
+                }
+            }
+        }
+    }
+
+    // MARK: - Receiving
+
+    private func handle(_ statement: GarminSyncWatchStatement, from device: IQDevice) {
+        noteContact()
+        let client = CoreEnvironment.client
+        let pending = defaults.object(forKey: pendingStampKey) as? Int64 ?? 0
+        if pending > 0, statement.custody == CardLocation.watch.name, statement.custodyAtMillis >= pending {
+            if client.cardLocation == .phone {
+                client.transferToWatchOfKind(watchDeviceId: statement.deviceId, watchKind: .garmin)
+            }
+            defaults.removeObject(forKey: pendingStampKey)
+            defaults.removeObject(forKey: pendingDeviceKey)
+            defaults.set(device.uuid.uuidString, forKey: holderKey)
+            isTransferPending = false
+            onCustodyChange?()
+        }
+        if let returned = statement.returnedInstallationId {
+            if client.acceptReturnedInstallationId(installationId: returned) {
+                onCustodyChange?()
+                if let snapshot = client.cachedSnapshot() { sendSync(snapshot) }
+            } else {
+                print("[garmin-sync] the watch returned an id that is not this phone's; ignoring")
+            }
+        }
+        if statement.wantsSnapshot, let snapshot = client.cachedSnapshot() {
+            reconcile(snapshot)
+        }
+    }
+
+    /// Set by the UI so a hand-off or the id coming home redraws the screen.
+    var onCustodyChange: (() -> Void)?
+
+    private func noteContact() {
+        let now = Date()
+        defaults.set(now, forKey: lastContactKey)
+        lastContactAt = now
+        CoreEnvironment.client.recordWatchContact()
+    }
+
+    // MARK: - Persistence
+
+    private func persistDevices() {
+        let rows = devices.map { ["id": $0.id.uuidString, "name": $0.name] }
+        defaults.set(rows, forKey: devicesKey)
+    }
+
+    private func restoreDevices() {
+        guard let rows = defaults.array(forKey: devicesKey) as? [[String: String]] else { return }
+        for row in rows {
+            guard let idText = row["id"], let id = UUID(uuidString: idText) else { continue }
+            let device = IQDevice(id: id, modelName: row["name"] ?? "Garmin", friendlyName: row["name"] ?? "Garmin")
+            sdkDevices[id] = device
+            devices.append(GarminDevice(id: id, name: row["name"] ?? "Garmin", connected: false, appInstalled: false))
+            ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
+            probeApp(on: device)
+        }
+    }
+}
+
+extension GarminConnectivity: IQDeviceEventDelegate {
+    func deviceStatusChanged(_ device: IQDevice, status: IQDeviceStatus) {
+        DispatchQueue.main.async {
+            self.update(device.uuid) { $0.connected = status == .connected }
+        }
+        if status == .connected { probeApp(on: device) }
+    }
+}
+
+extension GarminConnectivity: IQAppMessageDelegate {
+    func receivedMessage(_ message: Any, from app: IQApp) {
+        guard let payload = message as? [AnyHashable: Any],
+              let statement = GarminSync.shared.decodeStatement(payload: payload) else { return }
+        DispatchQueue.main.async { self.handle(statement, from: app.device) }
+    }
+}
+
+/// The Kotlin nested type, by the name the Objective-C bridge gives it.
+typealias GarminSyncWatchStatement = GarminSync.WatchStatement

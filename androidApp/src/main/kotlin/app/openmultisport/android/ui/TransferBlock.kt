@@ -37,8 +37,12 @@ fun transferBlock(viewModel: CardViewModel): TransferBlock? {
     val hasActivated by viewModel.link.hasActivatedSession.collectAsStateWithLifecycle()
     val isPaired by viewModel.link.isWatchPaired.collectAsStateWithLifecycle()
     val isInstalled by viewModel.link.isWatchAppInstalled.collectAsStateWithLifecycle()
+    val garminDevices by viewModel.garmin.devices.collectAsStateWithLifecycle()
+    val hasGarmin = garminDevices.any { it.appInstalled }
 
-    if (!isInstalled) {
+    // A Garmin with the watch app is a watch too: the Wear OS blocks below
+    // only apply when there is no watch of any kind to hand the card to.
+    if (!isInstalled && !hasGarmin) {
         // "Paired but no app" and "no watch at all" are two sentences.
         if (!hasActivated || !isPaired) {
             return TransferBlock(

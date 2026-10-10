@@ -1,0 +1,325 @@
+package app.openmultisport.android
+
+import android.content.Context
+import app.openmultisport.core.OpenMultisportClient
+import app.openmultisport.core.model.CardLocation
+import app.openmultisport.core.model.CardSnapshot
+import app.openmultisport.core.sync.GarminSync
+import app.openmultisport.core.sync.WatchKind
+import app.openmultisport.core.sync.WatchSync
+import app.openmultisport.link.Localization
+import com.garmin.android.connectiq.ConnectIQ
+import com.garmin.android.connectiq.IQApp
+import com.garmin.android.connectiq.IQDevice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Phone side of the link to a Garmin watch, over Garmin Connect Mobile and
+ * the Connect IQ companion SDK.
+ *
+ * The Data Layer's twin for a different wrist - see [WearLink] - with the
+ * differences that shape it:
+ *
+ *  - Everything goes through Garmin Connect Mobile. If GCM is not installed
+ *    or not signed in, there is no Garmin, whatever is on the wrist.
+ *  - There is no retained "latest value" slot. A message either reaches the
+ *    watch app while it is running, or GCM queues it for the next time it
+ *    runs; the phone learns nothing until the watch answers. So every
+ *    instruction is stamped and repeatable, and the phone commits a hand-off
+ *    only on the watch's acknowledgement, exactly as with the other links.
+ *  - The watch has no internet, so the attestation - the fingerprint of the
+ *    server's id - is the only way its 48-hour lease is renewed.
+ *
+ * A process singleton for the same reason as [WearLink]: the SDK calls back
+ * on its own schedule, and the custody rules must apply with no UI up.
+ */
+class GarminLink private constructor(context: Context) {
+
+    companion object {
+        @Volatile
+        private var instance: GarminLink? = null
+
+        fun get(context: Context): GarminLink =
+            instance ?: synchronized(this) {
+                instance ?: GarminLink(context.applicationContext).also { instance = it }
+            }
+
+        private const val PREFS = "open_multisport_garmin"
+        private const val KEY_PENDING_TRANSFER_STAMP = "pendingTransferStamp"
+        private const val KEY_PENDING_TRANSFER_DEVICE = "pendingTransferDevice"
+        private const val KEY_HOLDER_DEVICE = "holderDeviceIdentifier"
+        private const val KEY_LAST_CONTACT = "lastContactAt"
+    }
+
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val client: OpenMultisportClient get() = CoreEnvironment.client(app)
+    private val watchApp = IQApp(GarminSync.APP_ID)
+
+    private var connectIq: ConnectIQ? = null
+
+    /** False until the SDK has answered; before that "no Garmin" means nothing. */
+    private val _isReady = MutableStateFlow(false)
+    val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+
+    /** Garmin Connect Mobile is installed and the SDK bound to it. */
+    private val _isConnectMobileAvailable = MutableStateFlow(false)
+    val isConnectMobileAvailable: StateFlow<Boolean> = _isConnectMobileAvailable.asStateFlow()
+
+    /** The Garmin watches GCM knows about, with the app installed or not. */
+    private val _devices = MutableStateFlow<List<GarminDevice>>(emptyList())
+    val devices: StateFlow<List<GarminDevice>> = _devices.asStateFlow()
+
+    /** A Garmin with the watch app, connected right now. */
+    val hasWatchWithApp: Boolean get() = _devices.value.any { it.appInstalled }
+
+    private val _isTransferPending = MutableStateFlow(prefs.contains(KEY_PENDING_TRANSFER_STAMP))
+    val isTransferPending: StateFlow<Boolean> = _isTransferPending.asStateFlow()
+
+    private val _lastContactAt = MutableStateFlow(prefs.getLong(KEY_LAST_CONTACT, 0L).takeIf { it > 0 })
+    val lastContactAt: StateFlow<Long?> = _lastContactAt.asStateFlow()
+
+    /** Bumped whenever custody changes from a background path, so the UI re-reads it. */
+    private val _custodyRevision = MutableStateFlow(0)
+    val custodyRevision: StateFlow<Int> = _custodyRevision.asStateFlow()
+
+    data class GarminDevice(
+        val identifier: Long,
+        val name: String,
+        val connected: Boolean,
+        val appInstalled: Boolean,
+    )
+
+    private var activated = false
+
+    /**
+     * Binds to Garmin Connect Mobile. Safe to call more than once. Does
+     * nothing visible when GCM is absent: the SDK reports it, the flags stay
+     * false, and the transfer sheet says there is no Garmin.
+     */
+    fun activate() {
+        if (activated) return
+        activated = true
+        val sdk = ConnectIQ.getInstance(app, ConnectIQ.IQConnectType.WIRELESS)
+        connectIq = sdk
+        sdk.initialize(app, false, object : ConnectIQ.ConnectIQListener {
+            override fun onSdkReady() {
+                _isConnectMobileAvailable.value = true
+                _isReady.value = true
+                refreshDevices()
+            }
+
+            override fun onInitializeError(status: ConnectIQ.IQSdkErrorStatus?) {
+                // GCM missing, not signed in, or a version the SDK cannot
+                // talk to. Known, not an error to the member: no Garmin.
+                _isConnectMobileAvailable.value = false
+                _isReady.value = true
+            }
+
+            override fun onSdkShutDown() {
+                _isConnectMobileAvailable.value = false
+                _devices.value = emptyList()
+            }
+        })
+    }
+
+    /** Re-reads the device list and asks each connected watch whether it has the app. */
+    fun refreshDevices() {
+        val sdk = connectIq ?: return
+        val known = runCatching { sdk.knownDevices ?: emptyList() }.getOrDefault(emptyList<IQDevice>())
+        val list = known.map { device ->
+            val status = runCatching { sdk.getDeviceStatus(device) }.getOrNull()
+            GarminDevice(
+                identifier = device.deviceIdentifier,
+                name = device.friendlyName ?: "Garmin",
+                connected = status == IQDevice.IQDeviceStatus.CONNECTED,
+                appInstalled = false,
+            )
+        }
+        _devices.value = list
+        for (device in known) {
+            runCatching {
+                sdk.registerForDeviceEvents(device) { changed, status ->
+                    update(changed.deviceIdentifier) { it.copy(connected = status == IQDevice.IQDeviceStatus.CONNECTED) }
+                    if (status == IQDevice.IQDeviceStatus.CONNECTED) probeApp(changed)
+                }
+            }
+            probeApp(device)
+        }
+    }
+
+    private fun probeApp(device: IQDevice) {
+        val sdk = connectIq ?: return
+        runCatching {
+            sdk.getApplicationInfo(GarminSync.APP_ID, device, object : ConnectIQ.IQApplicationInfoListener {
+                override fun onApplicationInfoReceived(appInfo: IQApp?) {
+                    update(device.deviceIdentifier) { it.copy(appInstalled = true) }
+                    listen(device)
+                }
+
+                override fun onApplicationNotInstalled(applicationId: String?) {
+                    update(device.deviceIdentifier) { it.copy(appInstalled = false) }
+                }
+            })
+        }
+    }
+
+    private fun update(identifier: Long, change: (GarminDevice) -> GarminDevice) {
+        _devices.value = _devices.value.map { if (it.identifier == identifier) change(it) else it }
+    }
+
+    /** Hears what the watch app says: check-ins, acknowledgements, the returned id. */
+    private fun listen(device: IQDevice) {
+        val sdk = connectIq ?: return
+        runCatching {
+            sdk.registerForAppEvents(device, watchApp) { from, _, message, _ ->
+                for (item in message ?: emptyList<Any>()) {
+                    val payload = item as? Map<*, *> ?: continue
+                    val statement = GarminSync.decodeStatement(payload) ?: continue
+                    handle(from, statement)
+                }
+            }
+        }
+    }
+
+    // ── Receiving ─────────────────────────────────────────────────────
+
+    private fun handle(from: IQDevice, statement: GarminSync.WatchStatement) {
+        noteContact()
+        val pendingTransfer = prefs.getLong(KEY_PENDING_TRANSFER_STAMP, 0L)
+        if (pendingTransfer > 0 && statement.custody == CardLocation.WATCH.name && statement.custodyAtMillis >= pendingTransfer) {
+            // The watch has it. Only now does the phone let go.
+            if (client.cardLocation == CardLocation.PHONE) {
+                client.transferToWatchOfKind(statement.deviceId, WatchKind.GARMIN)
+            }
+            prefs.edit()
+                .remove(KEY_PENDING_TRANSFER_STAMP)
+                .remove(KEY_PENDING_TRANSFER_DEVICE)
+                .putLong(KEY_HOLDER_DEVICE, from.deviceIdentifier)
+                .apply()
+            _isTransferPending.value = false
+            custodyChanged()
+        }
+        statement.returnedInstallationId?.let { returned ->
+            if (client.acceptReturnedInstallationId(returned)) {
+                custodyChanged()
+                // A plain sync so the watch sees the phone has the id and
+                // drops the copy it kept for the answer.
+                client.cachedSnapshot()?.let { sendSync(it) }
+            } else {
+                println("[garmin-sync] the watch returned an id that is not this phone's; ignoring")
+            }
+        }
+        if (statement.wantsSnapshot) {
+            scope.launch {
+                val snapshot = client.cachedSnapshot() ?: return@launch
+                reconcile(snapshot)
+            }
+        }
+    }
+
+    /**
+     * What every fresh snapshot goes through when a Garmin is in the picture.
+     * The device-binding verdict is the phone's ([WearLink.reconcile] makes
+     * it); this only speaks to the Garmin about it. Returns nothing: there is
+     * no mirror mode on a Garmin, so a card on the phone sends only a sync
+     * saying so when the watch is the one that had it.
+     */
+    fun reconcile(snapshot: CardSnapshot) {
+        if (!client.isCardOnWatchOfKind(WatchKind.GARMIN, platformOwn = false)) {
+            // Custody is on the phone (or on another kind of watch). Tell a
+            // Garmin that held the card before, so it clears its outbox.
+            if (prefs.contains(KEY_HOLDER_DEVICE) && client.cardLocation == CardLocation.PHONE) sendSync(snapshot)
+            return
+        }
+        if (client.isDeviceSuperseded) {
+            sendRevoke(WatchSync.REASON_CARD_ELSEWHERE)
+            return
+        }
+        sendAttest()
+    }
+
+    // ── Sending ───────────────────────────────────────────────────────
+
+    /** The hand-off. Custody moves only on the watch's acknowledgement. */
+    fun sendTransfer(snapshot: CardSnapshot, device: GarminDevice): Boolean {
+        val stamp = System.currentTimeMillis()
+        val message = GarminSync.encodeTransfer(snapshot, stamp, Localization.effective(app).code) ?: return false
+        prefs.edit()
+            .putLong(KEY_PENDING_TRANSFER_STAMP, stamp)
+            .putString(KEY_PENDING_TRANSFER_DEVICE, device.identifier.toString())
+            .apply()
+        _isTransferPending.value = true
+        send(message, device.identifier)
+        return true
+    }
+
+    fun sendReclaim(stamp: Long) {
+        prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).apply()
+        _isTransferPending.value = false
+        send(GarminSync.encodeSync(client.cachedSnapshot(), stamp, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null))
+    }
+
+    private fun sendSync(snapshot: CardSnapshot) {
+        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null))
+    }
+
+    fun sendRevoke(reason: String, stamp: Long = System.currentTimeMillis()) {
+        send(GarminSync.encodeRevoke(stamp, reason, client.serverFingerprint, Localization.effective(app).code))
+    }
+
+    fun sendSignOut() {
+        prefs.edit().clear().apply()
+        _isTransferPending.value = false
+        _lastContactAt.value = null
+        send(GarminSync.encodeSignOut(System.currentTimeMillis()))
+    }
+
+    /** The lease renewal, to the watch holding the card. */
+    fun sendAttest() {
+        val attestation = client.attestation() ?: return
+        send(GarminSync.encodeAttest(attestation.fingerprint, attestation.verifiedAtMillis, client.custodyChangedAtMillis))
+    }
+
+    /** To the holder, or to one named device; to every connected Garmin with the app when neither is known. */
+    private fun send(message: Map<String, Any>, deviceIdentifier: Long? = null) {
+        val sdk = connectIq ?: return
+        val target = deviceIdentifier ?: prefs.getLong(KEY_HOLDER_DEVICE, 0L).takeIf { it > 0 }
+        val devices = runCatching { sdk.knownDevices ?: emptyList() }.getOrDefault(emptyList<IQDevice>())
+            .filter { target == null || it.deviceIdentifier == target }
+        for (device in devices) {
+            runCatching {
+                sdk.sendMessage(device, watchApp, message) { _, _, status ->
+                    if (status != ConnectIQ.IQMessageStatus.SUCCESS) {
+                        println("[garmin-sync] send to ${device.friendlyName}: $status")
+                    }
+                }
+            }.onFailure { println("[garmin-sync] send failed: $it") }
+        }
+    }
+
+    private fun noteContact() {
+        val now = System.currentTimeMillis()
+        prefs.edit().putLong(KEY_LAST_CONTACT, now).apply()
+        _lastContactAt.value = now
+        client.recordWatchContact()
+    }
+
+    fun custodyChanged() {
+        _custodyRevision.value = _custodyRevision.value + 1
+    }
+
+    fun shutdown() {
+        runCatching { connectIq?.unregisterAllForEvents() }
+        runCatching { connectIq?.shutdown(app) }
+        connectIq = null
+        activated = false
+    }
+}

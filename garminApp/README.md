@@ -1,0 +1,79 @@
+# The Garmin watch app
+
+The card on a Garmin wrist, over Garmin Connect Mobile. Same rules as the
+Apple and Wear OS apps - custody stamps, the 48-hour lease, the installation
+id handed back on reclaim - built around the one thing that is different: a
+Garmin reaches the phone only through Garmin Connect Mobile, over a link that
+is slower and less reliable than WatchConnectivity or the Data Layer, and it
+never reaches the server itself. Design in [docs/GARMIN.md](../docs/GARMIN.md);
+the store checklist in [docs/GARMIN-STORE.md](../docs/GARMIN-STORE.md).
+
+```
+source/
+  OpenMultisportApp.mc   app entry; opens the phone link, checks in
+  PhoneLink.mc           messages to and from the phone, acknowledgements
+  Custody.mc             storage, custody stamps, the lease, the fingerprint
+  VisitCode.mc           MultiSport's visit code, from the id and the clock
+  QrCode.mc              a QR encoder, ported from the Swift one
+  CardView.mc            the screen: the code, or the sentence saying why not
+  CardDelegate.mc        buttons: refresh, dismiss a revoke notice
+manifest.xml             products, permissions (Communications only), languages
+monkey.jungle            build description
+resources/               strings, launcher icon; resources-ces/ Czech
+build.ps1 / build.sh     build, sideload over USB, simulate, package
+```
+
+## One-time setup
+
+Nothing in the toolchain installs itself, and none of it is on this
+repository's CI. Three steps, once per machine:
+
+1. **Connect IQ SDK Manager.** Download it from
+   <https://developer.garmin.com/connect-iq/sdk/> (a Garmin account is
+   needed), run it, sign in, and install the newest SDK plus the device files
+   for your watch. It puts SDKs under `%APPDATA%\Garmin\ConnectIQ\Sdks`
+   (Windows) or `~/Library/Application Support/Garmin/ConnectIQ/Sdks` (macOS)
+   and the build scripts find the current one from `current-sdk.cfg`.
+2. **A developer key.** Every build is signed with it, and the store ties an
+   app to the key it was first uploaded with - keep it, and keep it out of
+   the repo (`.gitignore` already excludes `developer_key*`):
+   ```bash
+   mkdir -p ~/.garmin/connectiq
+   openssl genrsa -out /tmp/ciq.pem 4096
+   openssl pkcs8 -topk8 -inform PEM -outform DER -in /tmp/ciq.pem -out ~/.garmin/connectiq/developer_key -nocrypt
+   rm /tmp/ciq.pem
+   ```
+   The scripts look there, or at `CIQ_DEVELOPER_KEY`.
+3. **A Java runtime** (JDK 11 or newer) on `PATH`; `monkeyc` is a Java
+   program. The Windows script also looks in the usual Android JDK folders.
+
+The VS Code extension *Monkey C* (Garmin's) gives you a simulator launcher,
+completion and inline errors on top of this; it uses the same SDK Manager
+install.
+
+## Building and running
+
+```powershell
+.\build.ps1                       # debug build for fenix7 -> bin\
+.\build.ps1 -Device fr965 -Release
+.\build.ps1 -Simulate             # the simulator, with the phone side faked by the SDK
+.\build.ps1 -Sideload             # watch plugged in over USB and mounted as a drive
+.\build.ps1 -Package              # the store upload (.iq), all products
+```
+
+A watch over USB mounts as a drive with a `GARMIN` folder; the `.prg` goes to
+`GARMIN\Apps\`. Unplug, and the app appears under the watch's apps or
+activities list. Sideloaded builds run only on watches whose device files
+you installed, and show a "developer" tag in Garmin Connect.
+
+To talk to the phone a sideloaded watch app needs the companion app's
+Garmin link enabled (Settings → Watch → Garmin, in the phone app) and Garmin
+Connect Mobile running on the phone. The simulator can only fake the phone
+side; the real round trip needs the real watch.
+
+## Testing without a MultiSport account
+
+The phone app's Demo backend drives this watch exactly as it drives the
+others: sign in with any email on the phone with the backend set to Demo,
+set the card up with the fixed code, and transfer it. The visit code the
+watch draws is a real one for the demo's installation id.

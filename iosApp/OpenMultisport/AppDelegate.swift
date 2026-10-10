@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         FreshInstall.purgeKeychainIfReinstalled()
 
         PhoneConnectivity.shared.activate()
+        // Binds to Garmin Connect Mobile; nothing visible without it.
+        GarminConnectivity.shared.activate()
         SpotlightIndex.index()
 
         // Registration has to happen before launch finishes, hence here.
@@ -37,6 +39,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func applicationDidEnterBackground(_ application: UIApplication) {
         scheduleRefresh()
+    }
+
+    /// Garmin Connect Mobile calling back with the watches the user picked.
+    func application(
+        _ app: UIApplication,
+        open url: URL,
+        options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+    ) -> Bool {
+        GarminConnectivity.shared.handle(url: url)
     }
 
     /// Best effort by definition - the system decides if and when this runs, and
@@ -63,6 +74,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
             if let snapshot = await PhoneConnectivity.shared.loadSnapshot(forceRefresh: true) {
                 PhoneConnectivity.shared.reconcile(snapshot)
+                // A Garmin holding the card has no internet of its own; this
+                // refresh is what renews its 48-hour lease.
+                GarminConnectivity.shared.reconcile(snapshot)
             }
             task.setTaskCompleted(success: !Task.isCancelled)
         }

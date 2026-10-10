@@ -18,6 +18,7 @@ import app.openmultisport.core.model.Outcome
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.provider.demo.DemoBackend
+import app.openmultisport.core.sync.WatchKind
 import app.openmultisport.core.sync.WatchSync
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -87,6 +88,8 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         val isInstallationOnWatch: Boolean = false,
         /** Custody came back, the id has not yet: no code until the watch answers the reclaim. */
         val isAwaitingInstallationReturn: Boolean = false,
+        /** Which kind of watch holds the card; null when it is not on a watch, or the kind was not recorded (Wear). */
+        val holderWatchKind: WatchKind? = null,
         val isReviewMode: Boolean = false,
         val providerChoice: ProviderChoice = ProviderChoice.MULTISPORT,
     ) {
@@ -104,9 +107,16 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         const val FOREGROUND_REFRESH_MILLIS = 5 * 60_000L
     }
 
+    /** Where a hand-off goes: the Wear OS watch, or one Garmin by name. */
+    sealed interface TransferTarget {
+        data object Wear : TransferTarget
+        data class Garmin(val device: GarminLink.GarminDevice) : TransferTarget
+    }
+
     private val app: Application get() = getApplication()
     private var client: OpenMultisportClient = CoreEnvironment.client(application)
     val link: WearLink = WearLink.get(application)
+    val garmin: GarminLink = GarminLink.get(application)
 
     private val _snapshot = MutableStateFlow<CardSnapshot?>(null)
     val snapshot: StateFlow<CardSnapshot?> = _snapshot.asStateFlow()
@@ -169,6 +179,12 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         }
         publishFacts()
         viewModelScope.launch { link.snapshotEvents.collect { apply(it, syncWatch = false) } }
+        viewModelScope.launch {
+            garmin.custodyRevision.collect {
+                client.cachedSnapshot()?.let { apply(it, syncWatch = false) }
+                publishFacts()
+            }
+        }
         viewModelScope.launch {
             link.custodyRevision.collect {
                 // A custody change from a background path can also be the id
@@ -315,6 +331,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
      */
     suspend fun signOutNow() {
         link.sendSignOut()
+        garmin.sendSignOut()
         if (CoreEnvironment.isReviewMode(app)) {
             CoreEnvironment.setReviewMode(app, false)
             CoreEnvironment.setProviderChoice(app, ProviderChoice.MULTISPORT)
@@ -364,12 +381,30 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
      * confirms delivery - until then the card stays usable on this phone, so
      * a hand-off that never lands cannot strand it.
      */
-    fun transferToWatch() {
+    fun transferToWatch() = transferToWatch(TransferTarget.Wear)
+
+    /**
+     * To the Wear OS watch over the Data Layer, or to one Garmin over Garmin
+     * Connect Mobile. Same rule either way: custody moves when the watch
+     * confirms, and the id goes with it.
+     */
+    fun transferToWatch(target: TransferTarget) {
         val snapshot = _snapshot.value ?: return
         if (_facts.value.needsCardSetup) return
-        link.sendTransfer(snapshot, client.storedCredentialsJson() ?: "")
+        when (target) {
+            TransferTarget.Wear -> link.sendTransfer(snapshot, client.storedCredentialsJson() ?: "")
+            is TransferTarget.Garmin -> garmin.sendTransfer(snapshot, target.device)
+        }
         publishFacts()
     }
+
+    /** The hand-offs on offer: the Wear OS watch when it has the app, and every Garmin that does. */
+    fun transferTargets(): List<TransferTarget> = buildList {
+        if (link.isWatchAppInstalled.value) add(TransferTarget.Wear)
+        garmin.devices.value.filter { it.appInstalled }.forEach { add(TransferTarget.Garmin(it)) }
+    }
+
+    private val isHolderGarmin: Boolean get() = client.holderWatchKind == WatchKind.GARMIN
 
     /**
      * Local custody flips at once - the phone is the authority over custody.
@@ -379,19 +414,23 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
      * which is also the moment the watch has let go.
      */
     fun reclaimToPhone() {
+        val fromGarmin = isHolderGarmin
         client.reclaimToPhone()
-        link.sendReclaim(client.custodyChangedAtMillis)
+        if (fromGarmin) garmin.sendReclaim(client.custodyChangedAtMillis) else link.sendReclaim(client.custodyChangedAtMillis)
         publishFacts()
         _snapshot.value?.let { link.reconcile(it) }
     }
 
     /**
      * The 48-hour rule: a watch that has not spoken for two days can have its
-     * card withdrawn, and the code comes back here.
+     * card withdrawn. The id went with the watch and is lost with it; the
+     * card is set up here again with a fresh one.
      */
     fun revokeFromWatch() {
+        val fromGarmin = isHolderGarmin
         client.revokeFromWatch()
-        link.sendRevoke(WatchSync.REASON_WITHDRAWN, stamp = client.custodyChangedAtMillis)
+        if (fromGarmin) garmin.sendRevoke(WatchSync.REASON_WITHDRAWN, stamp = client.custodyChangedAtMillis)
+        else link.sendRevoke(WatchSync.REASON_WITHDRAWN, stamp = client.custodyChangedAtMillis)
         publishFacts()
     }
 
@@ -646,7 +685,10 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         startTicking()
         // Handles both halves: sync while the card is on the phone, and cut
         // the watch off if the server changed the device id the card is bound to.
-        if (syncWatch) link.reconcile(snapshot)
+        if (syncWatch) {
+            link.reconcile(snapshot)
+            garmin.reconcile(snapshot)
+        }
         publishFacts()
     }
 
@@ -693,6 +735,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             installationFingerprint = client.installationFingerprint ?: "",
             isInstallationOnWatch = client.isInstallationOnWatch,
             isAwaitingInstallationReturn = client.isAwaitingInstallationReturn,
+            holderWatchKind = client.holderWatchKind,
             isReviewMode = CoreEnvironment.isReviewMode(app),
             providerChoice = CoreEnvironment.providerChoice(app),
         )

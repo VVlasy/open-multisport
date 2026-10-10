@@ -25,6 +25,13 @@ settings:
     "EXCLUDED_ARCHS[sdk=watchsimulator*]": x86_64
     "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 
+packages:
+  # Garmin's Connect IQ Mobile SDK: the phone's side of talking to the Garmin
+  # watch app through Garmin Connect Mobile. Binary XCFramework.
+  ConnectIQ:
+    url: https://github.com/garmin/connectiq-companion-app-sdk-ios
+    from: "1.8.0"
+
 targets:
   # --------------------------------------------------------------- iPhone app
   OpenMultisport:
@@ -47,6 +54,11 @@ targets:
         FRAMEWORK_SEARCH_PATHS:
           - $(inherited)
           - $(SRCROOT)/Frameworks
+        # The Connect IQ SDK is Objective-C with categories; without -ObjC
+        # the linker drops them and the SDK fails at runtime.
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - -ObjC
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
@@ -79,6 +91,15 @@ targets:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
           - app.openmultisport.ios.refresh
+        # Garmin: the Connect IQ SDK opens Garmin Connect Mobile through this
+        # scheme, and GCM calls back on ours with the chosen watches. See
+        # GarminConnectivity.swift and docs/GARMIN.md.
+        LSApplicationQueriesSchemes:
+          - gcm-ciq
+        CFBundleURLTypes:
+          - CFBundleURLName: app.openmultisport.ios.connectiq
+            CFBundleURLSchemes:
+              - openmultisport-ciq
     dependencies:
       # Static framework: linked, not embedded, so there is nothing to re-sign.
       - framework: Frameworks/Shared.xcframework
@@ -88,6 +109,8 @@ targets:
         copy:
           destination: wrapper
           subpath: Watch
+      # The Connect IQ Mobile SDK, an XCFramework. Needs -ObjC (below).
+      - package: ConnectIQ
 
   # ----------------------------------------------------------- Apple Watch app
   OpenMultisportWatch:

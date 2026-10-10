@@ -1,0 +1,5 @@
+<drawables>
+    <!-- 40x40 is the launcher size most round faces use; the SDK scales it
+         for the rest. Replace with the real mark before a store submission. -->
+    <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+</drawables>

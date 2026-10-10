@@ -301,11 +301,13 @@ fun CardScreen(viewModel: CardViewModel) {
         )
     }
     if (showTransferSheet) {
+        val garminPending by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()
         CustodyProgressSheet(
             handoff = Handoff.TO_WATCH,
             blocked = transferBlock(viewModel),
-            isPending = isTransferPending,
-            onConfirm = viewModel::transferToWatch,
+            isPending = isTransferPending || garminPending,
+            targets = viewModel.transferTargets(),
+            onConfirm = { target -> viewModel.transferToWatch(target ?: CardViewModel.TransferTarget.Wear) },
             onDismiss = { showTransferSheet = false },
         )
     }

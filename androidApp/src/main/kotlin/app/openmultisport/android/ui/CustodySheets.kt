@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.openmultisport.android.CardViewModel
 import app.openmultisport.android.R
 
 enum class Handoff { TO_WATCH, TO_PHONE }
@@ -53,8 +54,25 @@ fun CustodyProgressSheet(
     isPending: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+) = CustodyProgressSheet(handoff, blocked, isPending, emptyList(), { onConfirm() }, onDismiss)
+
+/**
+ * @param targets the watches a hand-off can go to. With more than one kind in
+ * reach - a Wear OS watch and a Garmin, say - the sheet asks which first;
+ * with exactly one it goes straight to the confirmation.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CustodyProgressSheet(
+    handoff: Handoff,
+    blocked: TransferBlock?,
+    isPending: Boolean,
+    targets: List<CardViewModel.TransferTarget>,
+    onConfirm: (CardViewModel.TransferTarget?) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     var confirmed by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(targets.singleOrNull()) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -69,6 +87,22 @@ fun CustodyProgressSheet(
                     Text(blocked.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     Text(blocked.detail, style = MaterialTheme.typography.bodyMedium, color = Tone.secondary, textAlign = TextAlign.Center)
                     Button(onClick = onDismiss) { Text(stringResource(R.string.common_ok)) }
+                }
+                handoff == Handoff.TO_WATCH && chosen == null && targets.size > 1 -> {
+                    Icon(Icons.Default.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+                    Text(stringResource(R.string.custody_choose_watch_title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.custody_choose_watch_detail), style = MaterialTheme.typography.bodyMedium, color = Tone.secondary, textAlign = TextAlign.Center)
+                    for (target in targets) {
+                        Button(onClick = { chosen = target }, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                when (target) {
+                                    CardViewModel.TransferTarget.Wear -> stringResource(R.string.custody_target_wear)
+                                    is CardViewModel.TransferTarget.Garmin -> stringResource(R.string.custody_target_garmin, target.device.name)
+                                },
+                            )
+                        }
+                    }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
                 }
                 !confirmed -> {
                     Icon(
@@ -88,7 +122,16 @@ fun CustodyProgressSheet(
                         color = Tone.secondary,
                         textAlign = TextAlign.Center,
                     )
-                    Button(onClick = { confirmed = true; onConfirm() }) {
+                    val garmin = chosen as? CardViewModel.TransferTarget.Garmin
+                    if (garmin != null) {
+                        Text(
+                            stringResource(R.string.custody_confirm_garmin_note, garmin.device.name),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Tone.secondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Button(onClick = { confirmed = true; onConfirm(chosen) }) {
                         Text(stringResource(if (handoff == Handoff.TO_WATCH) R.string.custody_action_watch else R.string.custody_action_phone))
                     }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }

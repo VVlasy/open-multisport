@@ -336,3 +336,14 @@
 "Your watch has confirmed it let go of the card and handed its device id back." = "Hodinky potvrdily, že kartu pustily a vrátily její ID zařízení.";
 "Confirm the card" = "Potvrďte kartu";
 "Nothing has confirmed for 48 hours that this card is still yours. Bring your iPhone nearby, or refresh here with an internet connection, and the code comes back." = "Už 48 hodin nic nepotvrdilo, že je karta stále vaše. Přibližte iPhone, nebo zde obnovte s připojením k internetu, a kód se vrátí.";
+
+/* Garmin */
+"Which watch?" = "Které hodinky?";
+"More than one watch can take the card. Only one holds it at a time." = "Kartu může převzít více hodinek. Drží ji vždy jen jedny.";
+"Apple Watch" = "Apple Watch";
+"Card is on your Garmin" = "Karta je na vašich Garmin";
+"Your Garmin holds the card and its device id, and checks you in on its own. It has no internet, so this iPhone confirms the card to it whenever they meet; after 48 hours without that the watch asks for it. This iPhone keeps only a fingerprint of the id." = "Hodinky Garmin drží kartu i její ID zařízení a odbaví vás samy. Nemají internet, takže jim tento iPhone kartu potvrdí, kdykoli se potkají; po 48 hodinách bez toho si hodinky o potvrzení řeknou. Tento iPhone si nechává jen otisk ID.";
+"Garmin Connect not installed" = "Garmin Connect není nainstalován";
+"No Garmin chosen yet" = "Zatím nejsou vybrány žádné Garmin";
+"Open Multisport installed" = "Open Multisport nainstalován";
+"Choose Garmin watches in Garmin Connect" = "Vybrat hodinky Garmin v Garmin Connect";

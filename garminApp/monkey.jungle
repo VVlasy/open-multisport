@@ -1,0 +1,7 @@
+project.manifest = manifest.xml
+
+# One source tree for every product. Per-device resource overrides would go
+# under resources-<product>/ if a screen ever needs them; the card screen
+# measures the display at draw time instead.
+base.sourcePath = source
+base.resourcePath = resources
