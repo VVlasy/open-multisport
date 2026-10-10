@@ -269,7 +269,7 @@ class WearLink private constructor(context: Context) {
     }
 
     /** Transfers the card to the watch with credentials for independent auth. */
-    fun sendTransfer(snapshot: CardSnapshot, credentialsJson: String) {
+    fun sendTransfer(snapshot: CardSnapshot, credentialsJson: String, sessionJson: String?) {
         val stamp = freshStamp()
         val target = _lastWatchDeviceId.value
         // Written down before it is sent: a process that dies between send and
@@ -282,6 +282,8 @@ class WearLink private constructor(context: Context) {
         scope.launch {
             putItem(WearKeys.CARD_PATH) {
                 fill(WatchSync.encodeTransfer(snapshot, credentialsJson, CoreEnvironment.region(app) ?: "cz", stamp))
+                // The session too, not only the credentials: see WearKeys.WATCH_SESSION.
+                sessionJson?.let { putString(WearKeys.WATCH_SESSION, it) }
                 target?.let { putString(WearKeys.TARGET_DEVICE, it) }
                 common()
                 images(snapshot)
@@ -327,6 +329,16 @@ class WearLink private constructor(context: Context) {
         prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).apply()
         _isTransferPending.value = false
         sendReclaim(System.currentTimeMillis())
+    }
+
+    /**
+     * The return called off before the watch answered. The data item still
+     * carries it, so a watch that wakes may take it anyway and hand the id
+     * back - and custody then follows the id.
+     */
+    fun cancelReclaim() {
+        prefs.edit().remove(KEY_PENDING_RECLAIM_STAMP).apply()
+        _isReclaimPending.value = false
     }
 
     fun sendReclaim(stamp: Long) {
@@ -526,6 +538,9 @@ class WearLink private constructor(context: Context) {
             println("[watch-sync] the watch returned an id that is not this phone's; ignoring")
             return
         }
+        // Custody follows the id: a return called off, then answered by the
+        // watch after all, still ends with the card here.
+        if (client.cardLocation == CardLocation.WATCH) client.reclaimToPhone()
         custodyChanged()
         client.cachedSnapshot()?.let { snapshot ->
             _snapshotEvents.tryEmit(snapshot)

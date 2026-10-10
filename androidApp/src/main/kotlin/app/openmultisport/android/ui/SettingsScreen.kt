@@ -626,7 +626,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     if (showPhotoChange) PhotoChangeDialog(viewModel) { showPhotoChange = false }
     if (showCardSetup) CardSetupDialog(viewModel) { showCardSetup = false }
     if (showReclaimProgress) {
-        CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending || garminReclaimPending, onConfirm = viewModel::reclaimToPhone) { showReclaimProgress = false }
+        CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending || garminReclaimPending, onConfirm = viewModel::reclaimToPhone, onCancelReturn = viewModel::cancelReclaim) { showReclaimProgress = false }
     }
     if (showTransferProgress) {
         val garminPending by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()

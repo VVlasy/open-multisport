@@ -127,6 +127,14 @@ final class CardModel: ObservableObject {
         objectWillChange.send()
     }
 
+    /// The return called off before the watch answered: custody goes back to
+    /// the watch, which still holds the id. Should the watch answer after
+    /// all, the id's arrival flips custody here again - custody follows the id.
+    func cancelReclaim(watchDeviceId: String?, kind: WatchKind?) {
+        client.transferToWatchOfKind(watchDeviceId: watchDeviceId, watchKind: kind)
+        objectWillChange.send()
+    }
+
     func revokeFromWatch() {
         client.revokeFromWatch()
         objectWillChange.send()

@@ -101,6 +101,11 @@ fun CardScreen(viewModel: CardViewModel) {
     val lastContact by viewModel.link.lastWatchContactAt.collectAsStateWithLifecycle()
     val isTransferPending by viewModel.link.isTransferPending.collectAsStateWithLifecycle()
     val isReclaimPending by viewModel.link.isReclaimPending.collectAsStateWithLifecycle()
+    val garminReturning by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
+    // No code while a return is under way, whatever the identity mode: in copy
+    // mode the phone has no id of its own to miss, so the client's own test
+    // says nothing, and the links' pending flags say the watch has not let go.
+    val awaitingReturn = facts.isAwaitingInstallationReturn || isReclaimPending || garminReturning
     val failedVisit by viewModel.failedVisit.collectAsStateWithLifecycle()
 
     var showTransferSheet by remember { mutableStateOf(false) }
@@ -231,7 +236,7 @@ fun CardScreen(viewModel: CardViewModel) {
                             // hands it over when it next connects, and there is
                             // nothing to draw until then - by construction, not
                             // by policy.
-                            facts.isAwaitingInstallationReturn -> AwaitingReturnPanel()
+                            awaitingReturn -> AwaitingReturnPanel()
                             // Registered elsewhere is checked first: there *is*
                             // a code, it just is not this device's to use, so it
                             // is shown blurred rather than replaced.
@@ -248,7 +253,7 @@ fun CardScreen(viewModel: CardViewModel) {
                     }
                     val currentCode = code
                     when {
-                        facts.isAwaitingInstallationReturn -> Unit
+                        awaitingReturn -> Unit
                         facts.needsCardSetup -> SetupLabel(facts.isRegisteredElsewhere)
                         // No countdown: the blur says the code is not usable,
                         // and timing its next redraw says the opposite.
@@ -316,6 +321,7 @@ fun CardScreen(viewModel: CardViewModel) {
         val garminReclaimPending by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
         CustodyProgressSheet(
             handoff = Handoff.TO_PHONE,
+            onCancelReturn = viewModel::cancelReclaim,
             blocked = null,
             isPending = isReclaimPending || garminReclaimPending,
             onConfirm = viewModel::reclaimToPhone,

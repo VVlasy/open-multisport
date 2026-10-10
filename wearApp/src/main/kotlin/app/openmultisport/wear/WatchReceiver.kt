@@ -166,6 +166,7 @@ class WatchReceiver(context: Context) {
         val next: WearStore.Flags = when (custody) {
             CardLocation.WATCH.name -> {
                 map.getString(WatchSync.CREDENTIALS_KEY)?.takeIf { it.isNotEmpty() }?.let(store::writeCredentials)
+                map.getString(WearKeys.WATCH_SESSION)?.takeIf { it.isNotEmpty() }?.let(store::writeSession)
                 map.getString(WatchSync.REGION_KEY)?.takeIf { it.isNotEmpty() }?.let(store::writeRegion)
                 // The hand-off itself is the first verification: the phone
                 // confirmed the registration when it built the card it is

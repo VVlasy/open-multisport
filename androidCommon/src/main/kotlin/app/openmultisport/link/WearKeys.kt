@@ -52,6 +52,12 @@ object WearKeys {
 
     /** The phone's app language, adopted by the wrist. Last one wins, no stamp. */
     const val LANGUAGE: String = "appLanguage"
+    /**
+     * The phone's current session, with the hand-off. The shared client only
+     * signs in from credentials to renew a session it already has, so the
+     * watch needs one to start from.
+     */
+    const val WATCH_SESSION: String = "watchSession"
     /** The phone's developer mode, with every item: the gate for the watch's own diagnostics. */
     const val DEVELOPER: String = "developer"
 

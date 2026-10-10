@@ -623,6 +623,7 @@ final class WatchCardModel: ObservableObject {
                     // client finding no usable session, which is a different
                     // problem from the server saying no.
                     serverTest = "Refused after \(elapsed()) ms: \(result.failureReason?.name ?? "unknown") · \(result.failureMessage ?? "no message")"
+                        + (result.requiresSignIn ? " — no session on this watch. Return the card and hand it over again; the hand-off now carries one." : "")
                 }
             } catch {
                 serverTest = "Failed after \(elapsed()) ms: \(error.localizedDescription)"

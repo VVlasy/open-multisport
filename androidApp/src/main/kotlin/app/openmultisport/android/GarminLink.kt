@@ -277,6 +277,9 @@ class GarminLink private constructor(context: Context) {
         }
         statement.returnedInstallationId?.let { returned ->
             if (client.acceptReturnedInstallationId(returned)) {
+                // Custody follows the id: a return called off, then answered
+                // by the watch after all, still ends with the card here.
+                if (client.cardLocation == CardLocation.WATCH) client.reclaimToPhone()
                 prefs.edit().remove(KEY_RECLAIM_PENDING).apply()
                 _isReclaimPending.value = false
                 custodyChanged()
@@ -340,6 +343,19 @@ class GarminLink private constructor(context: Context) {
         _isTransferPending.value = true
         send(message + cardDetails(snapshot) + verifyFields(), device.identifier)
         return true
+    }
+
+    /** The Garmin holding the card, by the SDK's identifier for it. */
+    val holderDeviceIdentifier: Long? get() = prefs.getLong(KEY_HOLDER_DEVICE, 0L).takeIf { it > 0 }
+
+    /**
+     * The return called off before the watch answered. The watch may still
+     * have taken the reclaim and be holding the id for us; its next statement
+     * then brings the id home and custody follows it.
+     */
+    fun cancelReclaim() {
+        prefs.edit().remove(KEY_RECLAIM_PENDING).apply()
+        _isReclaimPending.value = false
     }
 
     fun sendReclaim(stamp: Long) {

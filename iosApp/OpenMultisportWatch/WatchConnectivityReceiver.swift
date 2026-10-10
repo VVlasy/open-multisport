@@ -530,6 +530,12 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             if let creds = WatchSync.shared.credentials(payload: payload), !creds.isEmpty {
                 try? creds.write(to: credentialsURL, atomically: true, encoding: .utf8)
             }
+            // The phone's session, where WatchFileStore looks for one: the
+            // client renews it from the credentials once it expires, but
+            // will not make one from nothing.
+            if let session = payload[WatchSession.key] as? String, !session.isEmpty {
+                try? session.write(to: Self.sessionURL, atomically: true, encoding: .utf8)
+            }
             if let region = WatchSync.shared.region(payload: payload), !region.isEmpty {
                 try? region.write(to: regionURL, atomically: true, encoding: .utf8)
             }
@@ -706,6 +712,13 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
 
     private func clearCredentials() {
         try? FileManager.default.removeItem(at: credentialsURL)
+        try? FileManager.default.removeItem(at: Self.sessionURL)
+    }
+
+    /// The session file WatchFileStore reads and writes.
+    static var sessionURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("watch_session.json")
     }
 }
 

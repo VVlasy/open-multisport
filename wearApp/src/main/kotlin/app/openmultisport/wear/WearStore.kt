@@ -52,7 +52,14 @@ class WearStore(context: Context) {
 
     fun readCredentials(): String? = readText("credentials.json")
     fun writeCredentials(json: String) = writeText("credentials.json", json)
-    fun deleteCredentials() = file("credentials.json").delete()
+    fun deleteCredentials() {
+        file("credentials.json").delete()
+        // And the session that came, or was made, with them.
+        file("watch_session.json").delete()
+    }
+
+    /** The phone's session, where WatchFileStore looks for one. */
+    fun writeSession(json: String) = writeText("watch_session.json", json)
 
     /** The provider region the phone was signed in to. Defaults to the first rather than failing outright. */
     fun readRegion(): String = readText("region.txt") ?: "cz"

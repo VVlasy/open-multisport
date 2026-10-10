@@ -63,8 +63,9 @@ fun CustodyProgressSheet(
     blocked: TransferBlock?,
     isPending: Boolean,
     onConfirm: () -> Unit,
+    onCancelReturn: (() -> Unit)? = null,
     onDismiss: () -> Unit,
-) = CustodyProgressSheet(handoff, blocked, isPending, null, { onConfirm() }, onDismiss = onDismiss)
+) = CustodyProgressSheet(handoff, blocked, isPending, null, { onConfirm() }, onCancelReturn = onCancelReturn, onDismiss = onDismiss)
 
 /**
  * @param targets the watches a hand-off can go to. With more than one kind in
@@ -81,6 +82,8 @@ fun CustodyProgressSheet(
     viewModel: CardViewModel? = null,
     onConfirm: (CardViewModel.TransferTarget?) -> Unit,
     onCancel: ((CardViewModel.TransferTarget?) -> Unit)? = null,
+    /** For a return: called off before the watch answered. */
+    onCancelReturn: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var confirmed by remember { mutableStateOf(false) }
@@ -114,6 +117,9 @@ fun CustodyProgressSheet(
     // nobody is looking at.
     val dismiss = {
         if (handoff == Handoff.TO_WATCH && confirmed && isPending) onCancel?.invoke(chosen)
+        // A return closed on before the watch let go is called off, and the
+        // card stays on the watch: two screens must not disagree on where it is.
+        if (handoff == Handoff.TO_PHONE && confirmed && isPending) onCancelReturn?.invoke()
         onDismiss()
     }
 
@@ -258,7 +264,7 @@ fun CustodyProgressSheet(
             // Only once underway: the confirm page has its own pair of buttons.
             if (confirmed && blocked == null) {
                 Button(onClick = dismiss) {
-                    Text(stringResource(if (isPending) R.string.common_close else R.string.common_done))
+                    Text(stringResource(if (handoff == Handoff.TO_PHONE && isPending) R.string.custody_cancel_return else if (isPending) R.string.common_close else R.string.common_done))
                 }
             }
         }

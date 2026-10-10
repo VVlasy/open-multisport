@@ -358,7 +358,8 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
                     // The reason, not the object: an instant refusal is the
                     // client finding no usable session, a different problem
                     // from the server saying no.
-                    "Refused after ${elapsed()} ms: ${result.failureReason?.name ?: "unknown"} · ${result.failureMessage ?: "no message"}"
+                    "Refused after ${elapsed()} ms: ${result.failureReason?.name ?: "unknown"} · ${result.failureMessage ?: "no message"}" +
+                        if (result.requiresSignIn) " — no session on this watch. Return the card and hand it over again; the hand-off now carries one." else ""
                 }
             } catch (e: Exception) {
                 "Failed after ${elapsed()} ms: ${e.message ?: e}"

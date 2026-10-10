@@ -76,7 +76,6 @@
     <string name="elsewhere_detail">Vaša je kartica aktivna na drugom uređaju. Postavljanjem ovdje premješta se na ovaj telefon — službena aplikacija prestaje prikazivati kod dok je tamo ponovno ne postavite.</string>
     <string name="custody_confirm_title_watch">Prenesi karticu na sat</string>
     <string name="custody_confirm_title_phone">Vrati karticu na telefon</string>
-    <string name="custody_confirm_detail_watch">Sat će prikazivati kod umjesto ovog telefona i radi samostalno — telefon nije potreban. ID uređaja kartice seli se na sat; ovaj telefon čuva samo njegov otisak.\n\nSat radi 48 sati bez ovog telefona i bez interneta, a zatim treba jedno od toga da potvrdi da je kartica još uvijek vaša. Ako je sat odspojen dulje od 48 sati, karticu možete opozvati odavde.</string>
     <string name="custody_confirm_detail_phone">Kartica će se vratiti na ovaj telefon, a sat će prestati prikazivati kod čim se sljedeći put spoji.</string>
     <string name="custody_action_watch">Prenesi na sat</string>
     <string name="custody_action_phone">Vrati na telefon</string>
@@ -211,6 +210,7 @@
     <string name="settings_return_to_phone">Vrati karticu na telefon</string>
     <string name="settings_revoke_48h">Opozovi sa sata (48 h bez veze)</string>
     <string name="settings_force_remove">Prisilno ukloni sa sata</string>
+    <string name="custody_cancel_return">Odustani od vraćanja</string>
     <string name="force_remove_title">Prisilno ukloniti karticu sa sata?</string>
     <string name="force_remove_action">Prisilno ukloni</string>
     <string name="force_remove_detail">Sat nije dostupan, pa se registracija kartice ne može vratiti s njega. Kartica se ovdje sada briše i blokira na satu kad se sljedeći put spoji.\n\nDa biste karticu ponovno koristili na ovom telefonu, odjavite se i ponovno prijavite: MultiSport to tretira kao novi uređaj i traži da ponovno potvrdite fotografiju. Ako sat još imate, približite ga i umjesto toga upotrijebite Vrati karticu na telefon.</string>

@@ -76,7 +76,6 @@
     <string name="elsewhere_detail">Vaše karta je aktivní na jiném zařízení. Nastavením zde se přesune na tento telefon — oficiální aplikace přestane zobrazovat kód, dokud ji tam znovu nenastavíte.</string>
     <string name="custody_confirm_title_watch">Přenést kartu do hodinek</string>
     <string name="custody_confirm_title_phone">Vrátit kartu do telefonu</string>
-    <string name="custody_confirm_detail_watch">Hodinky budou ukazovat kód místo tohoto telefonu a fungují samy — telefon není potřeba. ID zařízení karty se přesune na hodinky; tento telefon si nechá jen jeho otisk.\n\nHodinky fungují 48 hodin bez tohoto telefonu i bez internetu, pak potřebují jedno z toho k potvrzení, že karta je stále vaše. Pokud jsou hodinky přes 48 hodin bez spojení, můžete odsud kartu odvolat.</string>
     <string name="custody_confirm_detail_phone">Karta se vrátí na tento telefon a hodinky přestanou kód zobrazovat, jakmile se příště připojí.</string>
     <string name="custody_action_watch">Přenést do hodinek</string>
     <string name="custody_action_phone">Vrátit do telefonu</string>
@@ -211,6 +210,7 @@
     <string name="settings_return_to_phone">Vrátit kartu do telefonu</string>
     <string name="settings_revoke_48h">Odvolat z hodinek (48 h bez spojení)</string>
     <string name="settings_force_remove">Vynutit odebrání z hodinek</string>
+    <string name="custody_cancel_return">Zrušit vrácení</string>
     <string name="force_remove_title">Vynutit odebrání karty z hodinek?</string>
     <string name="force_remove_action">Vynutit odebrání</string>
     <string name="force_remove_detail">Hodinky nejsou v dosahu, takže registrace karty se z nich nemůže vrátit. Karta se tady teď smaže a na hodinkách se zablokuje, jakmile se příště připojí.\n\nAbyste kartu na tomto telefonu mohli používat znovu, odhlaste se a znovu přihlaste: MultiSport to bere jako nové zařízení a požádá vás o nové ověření fotky. Pokud hodinky ještě máte, dejte je blíž a použijte místo toho Vrátit kartu do telefonu.</string>

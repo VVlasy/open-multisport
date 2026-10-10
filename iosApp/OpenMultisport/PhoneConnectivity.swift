@@ -151,6 +151,10 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // out of range, and must not be replaced by a later plain sync.
         var enriched = payload as [String: Any]
         enriched[WatchLanguage.key] = Localization.effective.code
+        // The session too, not only the credentials: see WatchSession.
+        if let session = KeychainSecureStore().read(key: StoreKeys.shared.SESSION) {
+            enriched[WatchSession.key] = session
+        }
         enriched[WatchDeveloper.key] = WatchDeveloper.isOn
         let transfer = session.transferUserInfo(enriched)
         lock.withLock {
@@ -264,6 +268,18 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         try? session.updateApplicationContext(payload)
         sendLive(payload)
         isReclaimPending = true // synchronous for the same reason as the transfer
+        isReturnPending = CoreEnvironment.client.isAwaitingInstallationReturn
+    }
+
+    /// The return called off before the watch answered: the queued copy is
+    /// withdrawn. The context still carries it, so a watch that wakes may
+    /// take it anyway and hand the id back - and custody then follows the id.
+    func cancelReclaim() {
+        lock.withLock {
+            pendingReclaim?.cancel()
+            pendingReclaim = nil
+        }
+        isReclaimPending = false
         isReturnPending = CoreEnvironment.client.isAwaitingInstallationReturn
     }
 
@@ -789,8 +805,12 @@ extension PhoneConnectivity: WCSessionDelegate {
             print("[watch-sync] the watch returned an id that is not this phone's; ignoring")
             return
         }
+        // Custody follows the id: a return called off, then answered by the
+        // watch after all, still ends with the card here.
+        if client.cardLocation == .watch { client.reclaimToPhone() }
         DispatchQueue.main.async {
             self.isReturnPending = false
+            self.isReclaimPending = false
             self.onInstallationReturned?()
             if let snapshot = client.cachedSnapshot() {
                 self.reconcile(snapshot)

@@ -206,7 +206,7 @@ struct SettingsScreen: View {
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
             .sheet(isPresented: $showReclaimProgress) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim)
             }
             .sheet(isPresented: $showTransferProgress) {
                 CustodyProgressSheet(
@@ -1123,6 +1123,20 @@ struct SettingsScreen: View {
             GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
         } else {
             connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
+    }
+
+    /// The return called off: whichever link was waiting stops, and custody
+    /// goes back to the watch that still holds the id.
+    private func cancelReclaim() {
+        if GarminConnectivity.shared.isReclaimPending {
+            let id = GarminConnectivity.shared.holderDeviceId
+            GarminConnectivity.shared.cancelReclaim()
+            model.cancelReclaim(watchDeviceId: id, kind: .garmin)
+        } else {
+            let id = connectivity.lastWatchDeviceId
+            connectivity.cancelReclaim()
+            model.cancelReclaim(watchDeviceId: id, kind: nil)
         }
     }
 

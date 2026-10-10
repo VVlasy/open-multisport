@@ -16,6 +16,7 @@ import app.openmultisport.core.provider.multisport.MultisportRegion
 import app.openmultisport.core.store.AndroidKeystoreSecureStore
 import app.openmultisport.core.store.StoreKeys
 import java.io.File
+import android.app.Application
 
 
 /** Which backend the app talks to. The real one by default; the demo is a developer tool. */
@@ -154,6 +155,9 @@ object CoreEnvironment {
      * and moves the real card. Sticky once found.
      */
     fun developerMode(context: Context): Boolean = prefs(context).getBoolean(KEY_DEVELOPER, false)
+
+    /** The current session as stored, for the hand-off to a watch; null when signed out. */
+    fun storedSessionJson(app: Application): String? = AndroidKeystoreSecureStore(app).read(StoreKeys.SESSION)
 
     fun setDeveloperMode(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_DEVELOPER, enabled).apply()

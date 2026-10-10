@@ -222,9 +222,9 @@ final class GarminConnectivity: NSObject, ObservableObject {
         // The SDK sometimes never answers at all - after Bluetooth was
         // toggled, say - and the screens would wait for ever: twenty
         // seconds, then the question is given up on as unanswered.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, !answered, self.probeGeneration[device.uuid] == generation else { return }
-            print("[garmin-sync] app status on \(device.friendlyName ?? "Garmin"): no answer in 20 s")
+            print("[garmin-sync] app status on \(device.friendlyName ?? "Garmin"): no answer in 10 s")
             self.update(device.uuid) { $0.appChecked = false }
             self.probing = max(0, self.probing - 1)
         }
@@ -312,6 +312,17 @@ final class GarminConnectivity: NSObject, ObservableObject {
         isReclaimPending = false
         lastContactAt = nil
         transferFailure = nil
+    }
+
+    /// The Garmin holding the card, by Garmin Connect's id for it.
+    var holderDeviceId: String? { defaults.string(forKey: holderKey) }
+
+    /// The return called off before the watch answered. The watch may still
+    /// have taken the reclaim and be holding the id for us; its next
+    /// statement then brings the id home and custody follows it.
+    func cancelReclaim() {
+        defaults.removeObject(forKey: reclaimPendingKey)
+        isReclaimPending = false
     }
 
     func sendReclaim(stamp: Int64) {
@@ -532,6 +543,9 @@ final class GarminConnectivity: NSObject, ObservableObject {
         }
         if let returned = statement.returnedInstallationId {
             if client.acceptReturnedInstallationId(installationId: returned) {
+                // Custody follows the id: a return called off, then answered
+                // by the watch after all, still ends with the card here.
+                if client.cardLocation == .watch { client.reclaimToPhone() }
                 defaults.removeObject(forKey: reclaimPendingKey)
                 isReclaimPending = false
                 onCustodyChange?()

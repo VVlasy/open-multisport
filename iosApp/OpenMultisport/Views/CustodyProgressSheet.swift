@@ -27,6 +27,8 @@ struct CustodyProgressSheet: View {
     /// For a hand-off to a watch: runs with the chosen target instead of
     /// `onConfirm`.
     var onTransfer: ((TransferTarget) -> Void)? = nil
+    /// For a return: called off before the watch answered.
+    var onCancelReturn: (() -> Void)? = nil
 
     @EnvironmentObject private var connectivity: PhoneConnectivity
     @ObservedObject private var garmin = GarminConnectivity.shared
@@ -40,6 +42,11 @@ struct CustodyProgressSheet: View {
     /// picker is up, or a watch's app status is being asked for, and the
     /// sheet carries on by itself when an answer arrives.
     @State private var awaitingGarmin = false
+    /// Since when the sheet has been waiting - for Garmin Connect's picker,
+    /// or for the Garmin to confirm - and whether that has gone on too long.
+    @State private var waitStartedAt: Date?
+    @State private var waitedTooLong = false
+    private let waitTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     /// Several Garmins have the app: which one.
     @State private var pickingGarmin = false
 
@@ -123,6 +130,11 @@ struct CustodyProgressSheet: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
+                        Button("Cancel") {
+                            awaitingGarmin = false
+                            garmin.cancelTransfer()
+                        }
+                        .font(.footnote)
                     }
                 }
                 Button("Cancel") { dismiss() }
@@ -142,7 +154,7 @@ struct CustodyProgressSheet: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 if case .garmin(let device)? = target {
-                    Text("Going to \(device.name) through Garmin Connect. Open the Open Multisport app on the watch to receive it; the watch keeps working for 48 hours without this iPhone, then needs this iPhone nearby to confirm the card.")
+                    Text("Open the Open Multisport app on \(device.name) to receive the card. The watch then works for 48 hours without this iPhone and needs it nearby to confirm the card after that.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -181,6 +193,21 @@ struct CustodyProgressSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                    if waitedTooLong, case .garmin? = target {
+                        // Half a minute without the watch's word: the one
+                        // thing that usually mends it is said again, with
+                        // the hand-off sent once more.
+                        Text("Still waiting. The Open Multisport app must be open on the watch to receive the card.")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .multilineTextAlignment(.center)
+                        Button("Send again") {
+                            waitStartedAt = nil
+                            waitedTooLong = false
+                            if let onTransfer, let target { onTransfer(target) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
                 }
             } else {
                 Image(systemName: "checkmark.circle.fill")
@@ -197,12 +224,55 @@ struct CustodyProgressSheet: View {
             // buttons, and a third one saying "Done" on a step that has not
             // started is an invitation to dismiss the wrong thing.
             if confirmed {
-                Button(isPending ? L("Close") : L("Done")) { dismiss() }
-                    .buttonStyle(.borderedProminent)
+                if handoff == .toPhone, isPending {
+                    // Not to be closed on: the watch has not let go, and a
+                    // sheet that goes away leaves the two screens disagreeing
+                    // about where the card is. The way out is to call the
+                    // return off; the card stays on the watch.
+                    Button("Cancel return") {
+                        onCancelReturn?()
+                        dismiss()
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Button(isPending ? L("Close") : L("Done")) { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
         .padding(24)
         .presentationDetents([.medium])
+        .interactiveDismissDisabled(handoff == .toPhone && confirmed && isPending)
+        // The waits have an end: twenty seconds for Garmin Connect's picker
+        // to come back, half a minute for the watch to confirm.
+        .onReceive(waitTimer) { now in
+            let pendingGarmin: Bool = {
+                if case .garmin? = target { return isPending && garmin.transferFailure == nil }
+                return false
+            }()
+            guard awaitingGarmin || pendingGarmin else {
+                waitStartedAt = nil
+                waitedTooLong = false
+                return
+            }
+            guard let since = waitStartedAt else {
+                waitStartedAt = now
+                return
+            }
+            if awaitingGarmin, now.timeIntervalSince(since) > 20 {
+                awaitingGarmin = false
+                waitStartedAt = nil
+                kindBlock = TransferBlock(
+                    title: L("No answer from Garmin Connect"),
+                    detail: L("Garmin Connect didn't hand a watch back. Open it once, check that your watch is connected there, and try again."),
+                    symbol: "applewatch.slash",
+                    tint: .orange,
+                    isGarmin: true
+                )
+            } else if pendingGarmin, now.timeIntervalSince(since) > 30 {
+                waitedTooLong = true
+            }
+        }
         .onAppear {
             // Opened on the way back from Garmin Connect's picker: the
             // watch's app status is still being asked for.
@@ -311,7 +381,7 @@ struct CustodyProgressSheet: View {
     private var confirmDetail: String {
         switch handoff {
         case .toWatch:
-            return L("Your watch will show the code instead of this iPhone, and works on its own — no phone needed. The card's device id moves to the watch; this iPhone keeps only a fingerprint of it.\n\nThe watch keeps working for 48 hours without this iPhone or the internet, then needs one of them to confirm the card is still yours. If the watch is disconnected for over 48 hours, you can revoke the card from here.")
+            return L("Your watch will show the code instead of this iPhone, and works on its own — no phone needed.\n\nThe watch keeps working for 48 hours without this iPhone or the internet, then needs one of them to confirm the card is still yours.")
         case .toPhone:
             return L("The card will return to this iPhone. The watch stops showing the code when it next connects and hands the card's device id back; the code appears here once it has.")
         }

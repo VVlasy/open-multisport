@@ -76,7 +76,6 @@
     <string name="elsewhere_detail">Vaša karta je aktívna na inom zariadení. Nastavením tu sa presunie na tento telefón — oficiálna aplikácia prestane zobrazovať kód, kým ju tam znova nenastavíte.</string>
     <string name="custody_confirm_title_watch">Preniesť kartu do hodiniek</string>
     <string name="custody_confirm_title_phone">Vrátiť kartu do telefónu</string>
-    <string name="custody_confirm_detail_watch">Kód budú namiesto tohto telefónu ukazovať hodinky a fungujú samy — telefón nie je potrebný. ID zariadenia karty sa presunie do hodiniek; tento telefón si z neho necháva len odtlačok.\n\nHodinky fungujú 48 hodín bez tohto telefónu aj bez internetu, potom potrebujú jedno z toho na potvrdenie, že karta je stále vaša. Ak sú hodinky odpojené viac ako 48 hodín, môžete kartu odtiaľto odvolať.</string>
     <string name="custody_confirm_detail_phone">Karta sa vráti na tento telefón a hodinky prestanú kód zobrazovať, len čo sa najbližšie pripoja.</string>
     <string name="custody_action_watch">Preniesť na hodinky</string>
     <string name="custody_action_phone">Vrátiť do telefónu</string>
@@ -211,6 +210,7 @@
     <string name="settings_return_to_phone">Vrátiť kartu do telefónu</string>
     <string name="settings_revoke_48h">Odvolať z hodiniek (48 h bez spojenia)</string>
     <string name="settings_force_remove">Vynútiť odobratie z hodiniek</string>
+    <string name="custody_cancel_return">Zrušiť vrátenie</string>
     <string name="force_remove_title">Vynútiť odobratie karty z hodiniek?</string>
     <string name="force_remove_action">Vynútiť odobratie</string>
     <string name="force_remove_detail">Hodinky nie sú v dosahu, takže registrácia karty sa z nich nemôže vrátiť. Karta sa tu teraz vymaže a na hodinkách sa zablokuje, keď sa nabudúce pripoja.\n\nAby ste kartu na tomto telefón mohli používať znova, odhláste sa a znova prihláste: MultiSport to berie ako nové zariadenie a požiada vás o nové overenie fotky. Ak hodinky ešte máte, dajte ich bližšie a použite namiesto toho Vrátiť kartu do telefónu.</string>

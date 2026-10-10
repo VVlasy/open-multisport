@@ -398,7 +398,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         val snapshot = _snapshot.value ?: return
         if (_facts.value.needsCardSetup) return
         when (target) {
-            TransferTarget.Wear -> link.sendTransfer(snapshot, client.storedCredentialsJson() ?: "")
+            TransferTarget.Wear -> link.sendTransfer(snapshot, client.storedCredentialsJson() ?: "", CoreEnvironment.storedSessionJson(getApplication()))
             is TransferTarget.Garmin -> garmin.sendTransfer(snapshot, target.device)
         }
         // The watch taken is the member's watch from now on.
@@ -446,6 +446,25 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
      * true and the screen draws no code. The sheet waits for that answer,
      * which is also the moment the watch has let go.
      */
+    /**
+     * The return called off before the watch answered: whichever link was
+     * waiting stops, and custody goes back to the watch, which still holds
+     * the id. Should the watch answer after all, the id's arrival flips
+     * custody here again - custody follows the id.
+     */
+    fun cancelReclaim() {
+        if (garmin.isReclaimPending.value) {
+            val holder = garmin.holderDeviceIdentifier
+            garmin.cancelReclaim()
+            client.transferToWatchOfKind(holder?.toString(), WatchKind.GARMIN)
+        } else {
+            val holder: String? = link.lastWatchDeviceId.value
+            link.cancelReclaim()
+            client.transferToWatchOfKind(holder, null)
+        }
+        publishFacts()
+    }
+
     fun reclaimToPhone() {
         val fromGarmin = isHolderGarmin
         client.reclaimToPhone()

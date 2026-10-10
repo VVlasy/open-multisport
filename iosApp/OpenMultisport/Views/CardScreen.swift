@@ -79,7 +79,7 @@ struct CardScreen: View {
                                 // watch hands it over when it next connects,
                                 // and there is nothing to draw until then -
                                 // by construction, not by policy.
-                                if model.isAwaitingInstallationReturn {
+                                if awaitingReturn {
                                     awaitingReturnPanel
                                 } else if model.isRegisteredElsewhere, let code = model.code {
                                     blurredCode(code)
@@ -94,7 +94,7 @@ struct CardScreen: View {
                             .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
 
                             Group {
-                                if model.isAwaitingInstallationReturn {
+                                if awaitingReturn {
                                     EmptyView()
                                 } else if model.needsCardSetup {
                                     setupLabel
@@ -168,7 +168,7 @@ struct CardScreen: View {
                 )
             }
             .sheet(isPresented: $showReclaimSheet) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim)
             }
             .sheet(isPresented: $showCardSetup, onDismiss: {
                 // Cancelling setup must put the explanation back. The blurred
@@ -367,6 +367,28 @@ struct CardScreen: View {
     /// phone is the authority and must not be stranded waiting on a watch in a
     /// drawer), and the sheet reports when the watch confirms it let go - and,
     /// since the id travels with the card, when it has handed the id back.
+    /// The return called off: whichever link was waiting stops, and custody
+    /// goes back to the watch that still holds the id.
+    /// No code while a return is under way, whatever the identity mode: in
+    /// copy mode the phone has no id of its own to miss, so the client's own
+    /// test says nothing, and the links' pending flags are what says the
+    /// watch has not let go yet.
+    private var awaitingReturn: Bool {
+        model.isAwaitingInstallationReturn || connectivity.isReclaimPending || garmin.isReclaimPending
+    }
+
+    private func cancelReclaim() {
+        if GarminConnectivity.shared.isReclaimPending {
+            let id = GarminConnectivity.shared.holderDeviceId
+            GarminConnectivity.shared.cancelReclaim()
+            model.cancelReclaim(watchDeviceId: id, kind: .garmin)
+        } else {
+            let id = connectivity.lastWatchDeviceId
+            connectivity.cancelReclaim()
+            model.cancelReclaim(watchDeviceId: id, kind: nil)
+        }
+    }
+
     private func performReclaim() {
         let fromGarmin = model.client.holderWatchKind == .garmin
         model.reclaimToPhone()
