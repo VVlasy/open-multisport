@@ -17,8 +17,6 @@
     <string id="Inactive">Kartica neaktivna</string>
     <string id="CodeHere">Aktivna · kod na ovom satu</string>
     <string id="CodeWithheld">Kod zadržan · pogledajte stranicu s kodom</string>
-    <string id="ConfirmedUntil">Potvrđeno do $1$</string>
-    <string id="TapForCode">Dodirnite za kod</string>
     <string id="OnThisWatch" scope="glance">Kartica na ovom satu</string>
     <string id="OnPhone" scope="glance">Kartica na telefonu</string>
     <string id="PhoneAway">Telefon izvan dometa</string>

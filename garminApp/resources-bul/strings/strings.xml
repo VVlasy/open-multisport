@@ -17,8 +17,6 @@
     <string id="Inactive">Картата е неактивна</string>
     <string id="CodeHere">Активна · код на този часовник</string>
     <string id="CodeWithheld">Кодът е задържан · вижте страницата с кода</string>
-    <string id="ConfirmedUntil">Потвърдена до $1$</string>
-    <string id="TapForCode">Докоснете за кода</string>
     <string id="OnThisWatch" scope="glance">Картата е на този часовник</string>
     <string id="OnPhone" scope="glance">Картата е в телефона</string>
     <string id="PhoneAway">Телефонът е извън обхват</string>

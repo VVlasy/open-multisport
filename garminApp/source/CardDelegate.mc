@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
 
 // Input, the Wear app's where a Garmin has the parts for it.
@@ -20,6 +21,14 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     private var _link as PhoneLink?;
     private var _dragY as Number = -1;
     private var _lastDelta as Number = 0;
+    // Where the finger last left the screen, and when: on the epix a tap
+    // never reaches onTap - it arrives as a plain onSelect, with no
+    // coordinates - so the release just before it is what says where it
+    // was. A select within this long of a release is that tap.
+    private var _touchX as Number = -1;
+    private var _touchY as Number = -1;
+    private var _touchAt as Number = 0;
+    const TOUCH_MILLIS = 1500;
 
     function initialize(view as CardView, link as PhoneLink?) {
         BehaviorDelegate.initialize();
@@ -27,10 +36,19 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
         _link = link;
     }
 
+    // The select key - or, on a touch screen, a tap that came without its
+    // coordinates: then the release just before it says where it was, and
+    // it is handled as the tap it is.
     function onSelect() as Boolean {
         if (_view.isShowingPhoto()) {
             _view.hidePhoto();
             return true;
+        }
+        if (_touchY >= 0 && System.getTimer() - _touchAt < TOUCH_MILLIS) {
+            var x = _touchX;
+            var y = _touchY;
+            _touchY = -1;
+            return tapped(x, y);
         }
         _view.jump(!_view.isAtCode());
         return true;
@@ -42,11 +60,28 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             return true;
         }
         var xy = event.getCoordinates();
-        if (_view.hasPhotoAt(xy[0], xy[1])) {
+        _touchY = -1;
+        return tapped(xy[0], xy[1]);
+    }
+
+    // The finger leaving the screen: remembered for the select that follows.
+    function onRelease(event as WatchUi.ClickEvent) as Boolean {
+        var xy = event.getCoordinates();
+        _touchX = xy[0];
+        _touchY = xy[1];
+        _touchAt = System.getTimer();
+        System.println("release " + _touchX + "," + _touchY);
+        return false;
+    }
+
+    // A tap at (x, y): the photo if it is there, else the code or the
+    // profile by the screen's thirds.
+    private function tapped(x as Number, y as Number) as Boolean {
+        if (_view.hasPhotoAt(x, y)) {
             _view.showPhoto();
             return true;
         }
-        _view.jump(xy[1] < _view.screenHeight() * 2 / 3);
+        _view.jump(y < _view.screenHeight() * 2 / 3);
         return true;
     }
 

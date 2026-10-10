@@ -44,9 +44,8 @@ inscribed square) on a white panel, redrawn from the clock every three
 seconds - or, with no code to show, the sentence saying why - and a line
 below saying where the card is. Below that, a scroll or a tap away, the
 profile as Wear draws it: the member's photo beside the holder's name and
-the number, the card's art beside its status and plan, the visits left
-this period, until when the phone's last confirmation is good, and the
-way back. A tap on the upper two thirds of the screen brings the code
+the number, the card's art beside its status and plan, and the visits
+left this period. A tap on the upper two thirds of the screen brings the code
 back, on the lower third the profile; the select key goes to whichever
 is not showing; the finger drags, a flick carries on, the up and down
 keys move a page, all eased by `WatchUi.animate`; the menu key asks the

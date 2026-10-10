@@ -17,8 +17,6 @@
     <string id="Inactive">Kart etkin değil</string>
     <string id="CodeHere">Etkin · kod bu saatte</string>
     <string id="CodeWithheld">Kod bekletiliyor · kod sayfasına bakın</string>
-    <string id="ConfirmedUntil">$1$ tarihine kadar doğrulandı</string>
-    <string id="TapForCode">Kod için dokunun</string>
     <string id="OnThisWatch" scope="glance">Kart bu saatte</string>
     <string id="OnPhone" scope="glance">Kart telefonunuzda</string>
     <string id="PhoneAway">Telefon erişim dışında</string>

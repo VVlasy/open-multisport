@@ -17,8 +17,6 @@
     <string id="Inactive">Karta neaktivní</string>
     <string id="CodeHere">Aktivní · kód na těchto hodinkách</string>
     <string id="CodeWithheld">Kód pozastaven · viz stránka s kódem</string>
-    <string id="ConfirmedUntil">Potvrzeno do $1$</string>
-    <string id="TapForCode">Ťukněte pro kód</string>
     <string id="OnThisWatch" scope="glance">Karta na těchto hodinkách</string>
     <string id="OnPhone" scope="glance">Karta v telefonu</string>
     <string id="PhoneAway">Telefon mimo dosah</string>

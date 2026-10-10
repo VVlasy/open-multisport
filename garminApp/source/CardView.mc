@@ -491,14 +491,9 @@ class CardView extends WatchUi.View {
             y2 += lineHeight + 2;
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         }
-        var until = Custody.leaseExpiresAt();
-        if (Custody.isTransferred() && until != null && !Custody.hasDrifted()) {
-            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, Lang.format(str(Rez.Strings.ConfirmedUntil), [clockText(until)]), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
-            y2 += lineHeight + 2;
-        }
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        drawFitted(dc, cx, y2, Graphics.FONT_XTINY, str(Rez.Strings.TapForCode), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
-        y2 += lineHeight;
+        // Neither the lease's end nor a "tap for the code" line: the first
+        // is a date nobody at a desk needs, the second says what the tap
+        // zones already do.
         // What this page needs: its content and a margin that clears the
         // bottom of the circle, where the last line would otherwise sit.
         _profileHeight = (y2 - top) + height * 14 / 100;
@@ -622,11 +617,6 @@ class CardView extends WatchUi.View {
         return Lang.format("$1$:$2$$3$", [hour, clock.min.format("%02d"), suffix]);
     }
 
-    // "Tue 14:32", in the watch's clock, for a moment in epoch millis.
-    private function clockText(millis as Long) as String {
-        var info = Time.Gregorian.info(new Time.Moment((millis / 1000l).toNumber()), Time.FORMAT_MEDIUM);
-        return Lang.format("$1$ $2$:$3$", [info.day_of_week, info.hour, info.min.format("%02d")]);
-    }
 
     private function str(id as ResourceId) as String {
         return WatchUi.loadResource(id) as String;
