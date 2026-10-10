@@ -6,6 +6,7 @@ import Toybox.Test;
 // the shape GarminSync builds, applied to a cleared Storage. Covers the
 // stamp guard, the 48-hour lease, the attestation, the reclaim outbox, the
 // revoke and the sign-out. Run with build.sh --test.
+(:test)
 module CustodyTest {
 
     const ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";

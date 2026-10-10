@@ -295,31 +295,73 @@ module QrCode {
 
     // ── Reed-Solomon over GF(256) ──────────────────────────────────────
 
+    // Exp and log tables for the field, built on first use. A product done
+    // as eight shift-and-xor steps tripped the watchdog on a real watch
+    // ("Code Executed Too Long"): the 26-byte check sequence over 108 data
+    // bytes is 2800 products, and the divisor another 676. Two lookups each.
+    var _exp as Array<Number>? = null;   // exp[i] = 2^i, doubled past 255 so a sum of logs needs no modulo
+    var _log as Array<Number>? = null;
+
+    function gfTables() as Void {
+        if (_exp != null) { return; }
+        var exp = new [512] as Array<Number>;
+        var log = new [256] as Array<Number>;
+        var x = 1;
+        for (var i = 0; i < 255; i++) {
+            exp[i] = x;
+            log[x] = i;
+            x = x << 1;
+            if (x >= 256) { x = x ^ 0x11D; }
+        }
+        for (var i = 255; i < 512; i++) { exp[i] = exp[i - 255]; }
+        log[0] = 0;
+        _exp = exp;
+        _log = log;
+    }
+
+    // The generator polynomial for [degree] check bytes. The same for every
+    // symbol of one version and level, so it is kept between codes.
+    var _divisorDegree as Number = -1;
+    var _divisor as ByteArray? = null;
+
     function reedSolomonDivisor(degree as Number) as ByteArray {
+        if (_divisorDegree == degree) { return _divisor as ByteArray; }
+        gfTables();
+        var exp = _exp as Array<Number>;
+        var log = _log as Array<Number>;
         var result = new [degree]b;
         result[degree - 1] = 1;
         var root = 1;
         for (var i = 0; i < degree; i++) {
+            var logRoot = log[root];
             for (var index = 0; index < degree; index++) {
-                result[index] = gfMultiply(result[index], root);
-                if (index + 1 < degree) {
-                    result[index] = result[index] ^ result[index + 1];
-                }
+                var r = result[index];
+                var product = r == 0 ? 0 : exp[log[r] + logRoot];
+                result[index] = index + 1 < degree ? product ^ result[index + 1] : product;
             }
-            root = gfMultiply(root, 2);
+            root = exp[log[root] + 1];
         }
+        _divisorDegree = degree;
+        _divisor = result;
         return result;
     }
 
     function reedSolomonRemainder(data as ByteArray, divisor as ByteArray) as ByteArray {
+        gfTables();
+        var exp = _exp as Array<Number>;
+        var log = _log as Array<Number>;
         var n = divisor.size();
         var result = new [n]b;
         for (var d = 0; d < data.size(); d++) {
             var factor = data[d] ^ result[0];
             for (var i = 0; i < n - 1; i++) { result[i] = result[i + 1]; }
             result[n - 1] = 0;
-            for (var index = 0; index < n; index++) {
-                result[index] = result[index] ^ gfMultiply(divisor[index], factor);
+            if (factor != 0) {
+                var logFactor = log[factor];
+                for (var index = 0; index < n; index++) {
+                    var dv = divisor[index];
+                    if (dv != 0) { result[index] = result[index] ^ exp[log[dv] + logFactor]; }
+                }
             }
         }
         return result;
@@ -327,12 +369,9 @@ module QrCode {
 
     // Product in GF(2^8) modulo x^8+x^4+x^3+x^2+1.
     function gfMultiply(x as Number, y as Number) as Number {
-        var z = 0;
-        for (var shift = 7; shift >= 0; shift--) {
-            z = (z << 1) ^ ((z >> 7) * 0x11D);
-            z = z ^ (((y >> shift) & 1) * x);
-        }
-        return z & 0xFF;
+        if (x == 0 || y == 0) { return 0; }
+        gfTables();
+        return (_exp as Array<Number>)[(_log as Array<Number>)[x] + (_log as Array<Number>)[y]];
     }
 
     // ── Module placement ───────────────────────────────────────────────
@@ -403,6 +442,12 @@ module QrCode {
         }
 
         function drawFormatBits(level as Number, mask as Number) as Void {
+            putFormatBits(modules, level, mask, true);
+        }
+
+        // The 15 format bits, twice, into [target]; [mark] also records
+        // them as function modules, which only the symbol itself needs.
+        private function putFormatBits(target as ByteArray, level as Number, mask as Number, mark as Boolean) as Void {
             var data = (formatBits(level) << 3) | mask;
             var remainder = data;
             for (var i = 0; i < 10; i++) {
@@ -410,15 +455,20 @@ module QrCode {
             }
             var bits = ((data << 10) | remainder) ^ 0x5412;
 
-            for (var index = 0; index <= 5; index++) { setFunction(8, index, bit(bits, index)); }
-            setFunction(8, 7, bit(bits, 6));
-            setFunction(8, 8, bit(bits, 7));
-            setFunction(7, 8, bit(bits, 8));
-            for (var index = 9; index <= 14; index++) { setFunction(14 - index, 8, bit(bits, index)); }
+            for (var index = 0; index <= 5; index++) { put(target, 8, index, bit(bits, index), mark); }
+            put(target, 8, 7, bit(bits, 6), mark);
+            put(target, 8, 8, bit(bits, 7), mark);
+            put(target, 7, 8, bit(bits, 8), mark);
+            for (var index = 9; index <= 14; index++) { put(target, 14 - index, 8, bit(bits, index), mark); }
 
-            for (var index = 0; index <= 7; index++) { setFunction(size - 1 - index, 8, bit(bits, index)); }
-            for (var index = 8; index <= 14; index++) { setFunction(8, size - 15 + index, bit(bits, index)); }
-            setFunction(8, size - 8, true);
+            for (var index = 0; index <= 7; index++) { put(target, size - 1 - index, 8, bit(bits, index), mark); }
+            for (var index = 8; index <= 14; index++) { put(target, 8, size - 15 + index, bit(bits, index), mark); }
+            put(target, 8, size - 8, true, mark);
+        }
+
+        private function put(target as ByteArray, x as Number, y as Number, dark as Boolean, mark as Boolean) as Void {
+            target[y * size + x] = dark ? 1 : 0;
+            if (mark) { isFunction[y * size + x] = 1; }
         }
 
         private function drawVersionBits() as Void {
@@ -459,44 +509,54 @@ module QrCode {
         }
 
         // Tries all eight masks and keeps the one the spec's penalty rules
-        // like best.
+        // like best. Each candidate is written once into a scratch grid, with
+        // its own format bits, and scored there; the symbol is touched only
+        // for the winner. The first version applied, scored and undid each
+        // mask in place, with a call per module and an eleven-step probe at
+        // every position for the finder-like rule - which the watchdog on a
+        // real watch does not allow in one screen update.
         function applyBestMask(level as Number) as Void {
+            var scratch = new [size * size]b;
             var best = 0;
             var bestPenalty = 0x7FFFFFFF;
             for (var mask = 0; mask < 8; mask++) {
-                applyMask(mask);
-                drawFormatBits(level, mask);
-                var penalty = penaltyScore();
+                maskInto(scratch, mask);
+                putFormatBits(scratch, level, mask, false);
+                var penalty = penaltyScoreOf(scratch);
                 if (penalty < bestPenalty) {
                     bestPenalty = penalty;
                     best = mask;
                 }
-                applyMask(mask); // its own inverse
             }
-            applyMask(best);
+            maskInto(modules, best);
             drawFormatBits(level, best);
         }
 
-        private function applyMask(mask as Number) as Void {
-            for (var y = 0; y < size; y++) {
-                for (var x = 0; x < size; x++) {
-                    var i = y * size + x;
-                    if (isFunction[i] != 0) { continue; }
-                    if (maskBit(mask, x, y)) { modules[i] = modules[i] ^ 1; }
+        // [target] becomes the symbol with [mask] applied. Reading each cell
+        // before writing it is what lets the symbol be its own target.
+        private function maskInto(target as ByteArray, mask as Number) as Void {
+            var n = size;
+            for (var y = 0; y < n; y++) {
+                var row = y * n;
+                for (var x = 0; x < n; x++) {
+                    var i = row + x;
+                    var v = modules[i];
+                    if (isFunction[i] == 0) {
+                        var flip = false;
+                        switch (mask) {
+                            case 0: flip = (x + y) % 2 == 0; break;
+                            case 1: flip = y % 2 == 0; break;
+                            case 2: flip = x % 3 == 0; break;
+                            case 3: flip = (x + y) % 3 == 0; break;
+                            case 4: flip = (y / 2 + x / 3) % 2 == 0; break;
+                            case 5: flip = x * y % 2 + x * y % 3 == 0; break;
+                            case 6: flip = (x * y % 2 + x * y % 3) % 2 == 0; break;
+                            default: flip = ((x + y) % 2 + x * y % 3) % 2 == 0; break;
+                        }
+                        if (flip) { v = v ^ 1; }
+                    }
+                    target[i] = v;
                 }
-            }
-        }
-
-        private function maskBit(mask as Number, x as Number, y as Number) as Boolean {
-            switch (mask) {
-                case 0: return (x + y) % 2 == 0;
-                case 1: return y % 2 == 0;
-                case 2: return x % 3 == 0;
-                case 3: return (x + y) % 3 == 0;
-                case 4: return (y / 2 + x / 3) % 2 == 0;
-                case 5: return x * y % 2 + x * y % 3 == 0;
-                case 6: return (x * y % 2 + x * y % 3) % 2 == 0;
-                default: return ((x + y) % 2 + x * y % 3) % 2 == 0;
             }
         }
 
@@ -504,82 +564,67 @@ module QrCode {
             return ((value >> index) & 1) == 1;
         }
 
-        // The four penalty rules from the spec, with its weights.
-        private function penaltyScore() as Number {
+        // The four penalty rules from the spec, with its weights, over [m]:
+        // runs of five or more (1), 2x2 blocks (2), the 1:1:3:1:1 run with
+        // four light modules on one side that a reader could take for a
+        // finder (3), and the dark-module balance (4). One pass along the
+        // rows does 1, 2, 3 and the count for 4; one along the columns does
+        // 1 and 3 again. Rule 3 reads an eleven-module window kept as bits,
+        // compared to the two patterns as numbers.
+        private function penaltyScoreOf(m as ByteArray) as Number {
+            var n = size;
             var result = 0;
+            var dark = 0;
 
-            for (var y = 0; y < size; y++) {
+            for (var y = 0; y < n; y++) {
+                var row = y * n;
+                var above = row - n;
                 var runColor = 0;
                 var runLength = 0;
-                for (var x = 0; x < size; x++) {
-                    var dark = modules[y * size + x];
-                    if (dark == runColor) {
+                var window = 0;
+                for (var x = 0; x < n; x++) {
+                    var v = m[row + x];
+                    dark += v;
+                    if (v == runColor) {
                         runLength++;
                         if (runLength == 5) { result += 3; }
                         else if (runLength > 5) { result += 1; }
                     } else {
-                        runColor = dark;
+                        runColor = v;
                         runLength = 1;
                     }
-                }
-            }
-            for (var x = 0; x < size; x++) {
-                var runColor = 0;
-                var runLength = 0;
-                for (var y = 0; y < size; y++) {
-                    var dark = modules[y * size + x];
-                    if (dark == runColor) {
-                        runLength++;
-                        if (runLength == 5) { result += 3; }
-                        else if (runLength > 5) { result += 1; }
-                    } else {
-                        runColor = dark;
-                        runLength = 1;
-                    }
-                }
-            }
-
-            for (var y = 0; y < size - 1; y++) {
-                for (var x = 0; x < size - 1; x++) {
-                    var corner = modules[y * size + x];
-                    if (corner == modules[y * size + x + 1]
-                        && corner == modules[(y + 1) * size + x]
-                        && corner == modules[(y + 1) * size + x + 1]) {
+                    window = ((window << 1) | v) & 0x7FF;
+                    if (x >= 10 && (window == 0x5D0 || window == 0x05D)) { result += 40; }
+                    if (y > 0 && x > 0
+                        && v == m[row + x - 1] && v == m[above + x] && v == m[above + x - 1]) {
                         result += 3;
                     }
                 }
             }
 
-            // The 1:1:3:1:1 run a reader could mistake for a finder, with four
-            // light modules on one side, in both directions.
-            for (var line = 0; line < size; line++) {
-                for (var start = 0; start <= size - 11; start++) {
-                    if (finderLike(line, start, true, false)) { result += 40; }
-                    if (finderLike(line, start, true, true)) { result += 40; }
-                    if (finderLike(line, start, false, false)) { result += 40; }
-                    if (finderLike(line, start, false, true)) { result += 40; }
+            for (var x = 0; x < n; x++) {
+                var runColor = 0;
+                var runLength = 0;
+                var window = 0;
+                for (var y = 0; y < n; y++) {
+                    var v = m[y * n + x];
+                    if (v == runColor) {
+                        runLength++;
+                        if (runLength == 5) { result += 3; }
+                        else if (runLength > 5) { result += 1; }
+                    } else {
+                        runColor = v;
+                        runLength = 1;
+                    }
+                    window = ((window << 1) | v) & 0x7FF;
+                    if (y >= 10 && (window == 0x5D0 || window == 0x05D)) { result += 40; }
                 }
             }
 
-            var dark = 0;
-            var total = size * size;
-            for (var i = 0; i < total; i++) { dark += modules[i]; }
+            var total = n * n;
             var deviation = ((dark * 20 - total * 10).abs() + total - 1) / total - 1;
             result += deviation * 10;
-
             return result;
-        }
-
-        private const FORWARD = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0];
-
-        private function finderLike(line as Number, start as Number, row as Boolean, reversed as Boolean) as Boolean {
-            for (var k = 0; k < 11; k++) {
-                var expected = reversed ? FORWARD[10 - k] : FORWARD[k];
-                var i = start + k;
-                var value = row ? modules[line * size + i] : modules[i * size + line];
-                if (value != expected) { return false; }
-            }
-            return true;
         }
     }
 

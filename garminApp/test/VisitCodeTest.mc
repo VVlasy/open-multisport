@@ -5,6 +5,7 @@ import Toybox.Test;
 // Those were produced by a Python reimplementation checked byte for byte
 // against codes read off the official app, so a match here means the Monkey C
 // port draws the same code the phone would. Run with build.sh --test.
+(:test)
 module VisitCodeTest {
 
     const GUID = "00112233-4455-6677-8899-aabbccddeeff";

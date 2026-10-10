@@ -8,6 +8,7 @@ import Toybox.Test;
 // numbers agreeing across 1681 modules is, for practical purposes, the same
 // symbol - and the same symbol is the point: the phone and the watch must
 // draw what the other would.
+(:test)
 module QrCodeTest {
 
     const VISIT_CODE = "0112345678.63923596800.051034017000085068119102136153170187204221238255"
