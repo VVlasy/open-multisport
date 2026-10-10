@@ -41,8 +41,9 @@ fun transferBlock(viewModel: CardViewModel): TransferBlock? {
     val garminDevices by viewModel.garmin.devices.collectAsStateWithLifecycle()
     val choice by viewModel.watchChoice.collectAsStateWithLifecycle()
 
-    // The member's choice of watch decides which absence counts.
-    if (choice == WatchChoice.Kind.GARMIN && garminDevices.none { it.appInstalled }) {
+    // Every watch present counts; the wording of an absence follows the
+    // member's choice of watch.
+    if (choice == WatchChoice.Kind.GARMIN && !isInstalled && garminDevices.none { it.appInstalled }) {
         return if (garminDevices.isEmpty()) {
             TransferBlock(
                 stringResource(R.string.transfer_block_no_garmin_title),
@@ -59,10 +60,10 @@ fun transferBlock(viewModel: CardViewModel): TransferBlock? {
             )
         }
     }
-    // A Garmin with the watch app is a watch too, unless the member chose
-    // Wear OS: the blocks below only apply with no watch to hand the card to.
-    val hasGarmin = choice != WatchChoice.Kind.WEAR && garminDevices.any { it.appInstalled }
-    if (choice != WatchChoice.Kind.GARMIN && !isInstalled && !hasGarmin) {
+    // A Garmin with the watch app is a watch too: the blocks below only
+    // apply with no watch of any kind to hand the card to.
+    val hasGarmin = garminDevices.any { it.appInstalled }
+    if (!isInstalled && !hasGarmin) {
         // "Paired but no app" and "no watch at all" are two sentences.
         if (!hasActivated || !isPaired) {
             return TransferBlock(

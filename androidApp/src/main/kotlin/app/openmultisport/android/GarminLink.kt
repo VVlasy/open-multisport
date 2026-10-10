@@ -55,6 +55,7 @@ class GarminLink private constructor(context: Context) {
         private const val KEY_PENDING_TRANSFER_DEVICE = "pendingTransferDevice"
         private const val KEY_HOLDER_DEVICE = "holderDeviceIdentifier"
         private const val KEY_LAST_CONTACT = "lastContactAt"
+        private const val KEY_RECLAIM_PENDING = "reclaimPending"
     }
 
     private val app = context.applicationContext
@@ -82,6 +83,14 @@ class GarminLink private constructor(context: Context) {
 
     private val _isTransferPending = MutableStateFlow(prefs.contains(KEY_PENDING_TRANSFER_STAMP))
     val isTransferPending: StateFlow<Boolean> = _isTransferPending.asStateFlow()
+
+    /**
+     * True from a reclaim until the watch has handed the id back: the watch
+     * keeps showing the code until it hears, and it hears only with its app
+     * open, so this can take a while.
+     */
+    private val _isReclaimPending = MutableStateFlow(prefs.getBoolean(KEY_RECLAIM_PENDING, false))
+    val isReclaimPending: StateFlow<Boolean> = _isReclaimPending.asStateFlow()
 
     private val _lastContactAt = MutableStateFlow(prefs.getLong(KEY_LAST_CONTACT, 0L).takeIf { it > 0 })
     val lastContactAt: StateFlow<Long?> = _lastContactAt.asStateFlow()
@@ -228,6 +237,8 @@ class GarminLink private constructor(context: Context) {
         }
         statement.returnedInstallationId?.let { returned ->
             if (client.acceptReturnedInstallationId(returned)) {
+                prefs.edit().remove(KEY_RECLAIM_PENDING).apply()
+                _isReclaimPending.value = false
                 custodyChanged()
                 // A plain sync so the watch sees the phone has the id and
                 // drops the copy it kept for the answer.
@@ -235,6 +246,12 @@ class GarminLink private constructor(context: Context) {
             } else {
                 println("[garmin-sync] the watch returned an id that is not this phone's; ignoring")
             }
+        }
+        // A watch that still believes it holds a card the phone has taken
+        // back - it was asleep for the reclaim, and hears only with its app
+        // open - is told again, on this contact.
+        if (statement.custody == CardLocation.WATCH.name && client.cardLocation == CardLocation.PHONE && !_isTransferPending.value) {
+            client.cachedSnapshot()?.let { sendSync(it) }
         }
         if (statement.wantsSnapshot) {
             scope.launch {
@@ -281,8 +298,9 @@ class GarminLink private constructor(context: Context) {
     }
 
     fun sendReclaim(stamp: Long) {
-        prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).apply()
+        prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).putBoolean(KEY_RECLAIM_PENDING, true).apply()
         _isTransferPending.value = false
+        _isReclaimPending.value = true
         val snapshot = client.cachedSnapshot()
         val message = GarminSync.encodeSync(snapshot, stamp, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null)
         send((if (snapshot != null) message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) else message) + verifyFields())
@@ -337,9 +355,24 @@ class GarminLink private constructor(context: Context) {
         send(GarminSync.encodeRevoke(stamp, reason, client.serverFingerprint, Localization.effective(app).code))
     }
 
+    /**
+     * The member closed the sheet before the watch took the card: the hand-off
+     * is withdrawn. Garmin Connect may still deliver it, so the watch is told,
+     * with a stamp newer than the hand-off's, that the card is on the phone -
+     * and its stamp guard then drops the hand-off.
+     */
+    fun cancelTransfer() {
+        val device = prefs.getString(KEY_PENDING_TRANSFER_DEVICE, null)?.toLongOrNull()
+        prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).apply()
+        _isTransferPending.value = false
+        val message = GarminSync.encodeSync(client.cachedSnapshot(), System.currentTimeMillis(), Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null)
+        send(message + verifyFields(), device)
+    }
+
     fun sendSignOut() {
         prefs.edit().clear().apply()
         _isTransferPending.value = false
+        _isReclaimPending.value = false
         _lastContactAt.value = null
         send(GarminSync.encodeSignOut(System.currentTimeMillis()))
     }

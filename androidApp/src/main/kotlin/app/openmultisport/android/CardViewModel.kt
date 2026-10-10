@@ -395,6 +395,17 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             TransferTarget.Wear -> link.sendTransfer(snapshot, client.storedCredentialsJson() ?: "")
             is TransferTarget.Garmin -> garmin.sendTransfer(snapshot, target.device)
         }
+        // The watch taken is the member's watch from now on.
+        WatchChoice.set(getApplication(), if (target is TransferTarget.Garmin) WatchChoice.Kind.GARMIN else WatchChoice.Kind.WEAR)
+        publishFacts()
+    }
+
+    /** The sheet was closed with the hand-off still unconfirmed: it is withdrawn. */
+    fun cancelTransfer(target: TransferTarget?) {
+        when (target) {
+            is TransferTarget.Garmin -> garmin.cancelTransfer()
+            else -> link.cancelTransfer()
+        }
         publishFacts()
     }
 
@@ -411,14 +422,13 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The hand-offs on offer, within the member's choice of watch: the Wear OS
-     * watch when it has the app, and every Garmin that does. With no choice
-     * made yet, both kinds, and the sheet asks.
+     * The hand-offs on offer: the Wear OS watch when it has the app, and every
+     * Garmin that does. More than one and the sheet asks; the one taken becomes
+     * the member's choice of watch.
      */
     fun transferTargets(): List<TransferTarget> = buildList {
-        val choice = WatchChoice.current.value
-        if (choice != WatchChoice.Kind.GARMIN && link.isWatchAppInstalled.value) add(TransferTarget.Wear)
-        if (choice != WatchChoice.Kind.WEAR) garmin.devices.value.filter { it.appInstalled }.forEach { add(TransferTarget.Garmin(it)) }
+        if (link.isWatchAppInstalled.value) add(TransferTarget.Wear)
+        garmin.devices.value.filter { it.appInstalled }.forEach { add(TransferTarget.Garmin(it)) }
     }
 
     private val isHolderGarmin: Boolean get() = client.holderWatchKind == WatchKind.GARMIN

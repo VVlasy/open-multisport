@@ -84,9 +84,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.system.exitProcess
 import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import app.openmultisport.android.WatchChoice
 
 /**
@@ -116,6 +113,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     val watchChoice by viewModel.watchChoice.collectAsStateWithLifecycle()
     val garminPendingAny by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()
     val garminLastContact by viewModel.garmin.lastContactAt.collectAsStateWithLifecycle()
+    val garminReclaimPending by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
 
     var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
     var developerTaps by remember { mutableIntStateOf(0) }
@@ -287,29 +285,21 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
 
                 // ── Watch ────────────────────────────────────────────
                 val block = transferBlock(viewModel)
-                val watchStatus = watchStatus(facts, block, isTransferPending, isReclaimPending, hasActivated, isPaired, isInstalled, lastContact, garminPendingAny, garminLastContact, watchChoice)
-                val watchSectionTitle = when (watchChoice) {
+                // The watch this section is about: the one holding the card, else
+                // the one the member last handed it to or chose. Not a setting -
+                // what was selected at the transfer is what shows here.
+                val sectionKind = if (facts.cardLocation == CardLocation.WATCH && facts.holderWatchKind != null) {
+                    if (facts.holderWatchKind == WatchKind.GARMIN) WatchChoice.Kind.GARMIN else WatchChoice.Kind.WEAR
+                } else {
+                    watchChoice
+                }
+                val watchStatus = watchStatus(facts, block, isTransferPending, isReclaimPending || garminReclaimPending, hasActivated, isPaired, isInstalled, lastContact, garminPendingAny, garminLastContact, sectionKind)
+                val watchSectionTitle = when (sectionKind) {
                     WatchChoice.Kind.GARMIN -> stringResource(R.string.watch_kind_garmin)
                     WatchChoice.Kind.WEAR -> stringResource(R.string.watch_kind_wear)
                     null -> stringResource(R.string.settings_watch)
                 }
                 SettingsSection(title = watchSectionTitle, footer = watchStatus.explanation) {
-                    // The member's choice of watch, changeable here; choosing
-                    // Garmin starts the Garmin link.
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        SegmentedButton(
-                            selected = watchChoice == WatchChoice.Kind.WEAR,
-                            onClick = { viewModel.chooseWatch(WatchChoice.Kind.WEAR) },
-                            shape = SegmentedButtonDefaults.itemShape(0, 2),
-                            icon = { Icon(Icons.Default.Watch, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        ) { Text(stringResource(R.string.watch_kind_wear)) }
-                        SegmentedButton(
-                            selected = watchChoice == WatchChoice.Kind.GARMIN,
-                            onClick = { viewModel.chooseWatch(WatchChoice.Kind.GARMIN) },
-                            shape = SegmentedButtonDefaults.itemShape(1, 2),
-                            icon = { Icon(Icons.Default.Sensors, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        ) { Text(stringResource(R.string.watch_kind_garmin)) }
-                    }
                     Spacer(Modifier.size(4.dp))
                     SectionStatusPanel(
                         tint = watchStatus.tint,
@@ -341,7 +331,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                     RowDivider()
                     DisclosureRow(stringResource(R.string.settings_connection_details), showWatchDetails) { showWatchDetails = !showWatchDetails }
                     // The chosen kind's details; the other kind's are not this section's.
-                    if (showWatchDetails && watchChoice == WatchChoice.Kind.GARMIN) {
+                    if (showWatchDetails && sectionKind == WatchChoice.Kind.GARMIN) {
                         val garminReady by viewModel.garmin.isReady.collectAsStateWithLifecycle()
                         val garminAvailable by viewModel.garmin.isConnectMobileAvailable.collectAsStateWithLifecycle()
                         val garminDevices by viewModel.garmin.devices.collectAsStateWithLifecycle()
@@ -622,7 +612,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     if (showPhotoChange) PhotoChangeDialog(viewModel) { showPhotoChange = false }
     if (showCardSetup) CardSetupDialog(viewModel) { showCardSetup = false }
     if (showReclaimProgress) {
-        CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending, onConfirm = viewModel::reclaimToPhone) { showReclaimProgress = false }
+        CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending || garminReclaimPending, onConfirm = viewModel::reclaimToPhone) { showReclaimProgress = false }
     }
     if (showTransferProgress) {
         val garminPending by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()
@@ -632,6 +622,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
             isPending = isTransferPending || garminPending,
             targets = viewModel.transferTargets(),
             onConfirm = { target -> viewModel.transferToWatch(target ?: CardViewModel.TransferTarget.Wear) },
+            onCancel = { target -> viewModel.cancelTransfer(target) },
         ) { showTransferProgress = false }
     }
     if (showRevokeConfirm) {
@@ -703,7 +694,7 @@ private fun watchStatus(
     choice: WatchChoice.Kind? = null,
 ): WatchStatus {
     // The Garmin's contact counts when the Garmin is the watch.
-    val garminIsTheWatch = facts.holderWatchKind == WatchKind.GARMIN || (facts.cardLocation == CardLocation.PHONE && choice == WatchChoice.Kind.GARMIN)
+    val garminIsTheWatch = choice == WatchChoice.Kind.GARMIN
     val contactCaption = (if (garminIsTheWatch) garminContact else lastContact)?.let { stringResource(R.string.watch_checked_in, formatRelative(it)) }
     if (facts.cardLocation == CardLocation.WATCH && facts.isDeviceSuperseded) {
         return WatchStatus(Icons.Default.Warning, Tone.red, stringResource(R.string.watch_status_moved_title), explanation = stringResource(R.string.watch_status_moved_detail))

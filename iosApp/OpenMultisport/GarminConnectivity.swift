@@ -34,6 +34,10 @@ final class GarminConnectivity: NSObject, ObservableObject {
     @Published private(set) var isConnectMobileInstalled = false
     @Published private(set) var devices: [GarminDevice] = []
     @Published private(set) var isTransferPending = false
+    /// True from a reclaim until the watch has handed the id back: the
+    /// watch keeps showing the code until it hears, and it hears only with
+    /// its app open, so this can take a while.
+    @Published private(set) var isReclaimPending = false
     @Published private(set) var lastContactAt: Date?
 
     struct GarminDevice: Identifiable, Equatable {
@@ -56,6 +60,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
     private let pendingStampKey = "garmin.pendingTransferStamp"
     private let pendingDeviceKey = "garmin.pendingTransferDevice"
     private let holderKey = "garmin.holderDevice"
+    private let reclaimPendingKey = "garmin.reclaimPending"
     private let lastContactKey = "garmin.lastContactAt"
     private let devicesKey = "garmin.devices"
 
@@ -103,6 +108,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
         ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.urlScheme, uiOverrideDelegate: nil, stateRestorationIdentifier: "app.openmultisport.ios.connectiq")
         isConnectMobileInstalled = UIApplication.shared.canOpenURL(URL(string: "gcm-ciq://")!)
         isTransferPending = defaults.object(forKey: pendingStampKey) != nil
+        isReclaimPending = defaults.bool(forKey: reclaimPendingKey)
         if let stored = defaults.object(forKey: lastContactKey) as? Date { lastContactAt = stored }
         restoreDevices()
         isReady = true
@@ -176,6 +182,8 @@ final class GarminConnectivity: NSObject, ObservableObject {
         defaults.removeObject(forKey: pendingStampKey)
         defaults.removeObject(forKey: pendingDeviceKey)
         isTransferPending = false
+        defaults.set(true, forKey: reclaimPendingKey)
+        isReclaimPending = true
         let client = CoreEnvironment.client
         let snapshot = client.cachedSnapshot()
         var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: stamp, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
@@ -251,12 +259,29 @@ final class GarminConnectivity: NSObject, ObservableObject {
         send(GarminSync.shared.encodeRevoke(custodyAtMillis: Int64(Date().timeIntervalSince1970 * 1000), reason: reason, fingerprint: client.serverFingerprint, language: Localization.effective.code))
     }
 
+    /// The member closed the sheet before the watch took the card: the
+    /// hand-off is withdrawn. Garmin Connect may still deliver it, so the
+    /// watch is told, with a stamp newer than the hand-off's, that the card
+    /// is on the phone - and its stamp guard then drops the hand-off.
+    func cancelTransfer() {
+        let device = defaults.string(forKey: pendingDeviceKey).flatMap(UUID.init(uuidString:))
+        defaults.removeObject(forKey: pendingStampKey)
+        defaults.removeObject(forKey: pendingDeviceKey)
+        isTransferPending = false
+        let client = CoreEnvironment.client
+        var message = GarminSync.shared.encodeSync(snapshot: client.cachedSnapshot(), custodyAtMillis: Int64(Date().timeIntervalSince1970 * 1000), language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
+        message.merge(verifyFields()) { _, new in new }
+        send(message, to: device)
+    }
+
     func sendSignOut() {
         defaults.removeObject(forKey: pendingStampKey)
         defaults.removeObject(forKey: pendingDeviceKey)
         defaults.removeObject(forKey: holderKey)
         defaults.removeObject(forKey: lastContactKey)
+        defaults.removeObject(forKey: reclaimPendingKey)
         isTransferPending = false
+        isReclaimPending = false
         lastContactAt = nil
         send(GarminSync.shared.encodeSignOut(custodyAtMillis: Int64(Date().timeIntervalSince1970 * 1000)))
     }
@@ -332,6 +357,8 @@ final class GarminConnectivity: NSObject, ObservableObject {
         }
         if let returned = statement.returnedInstallationId {
             if client.acceptReturnedInstallationId(installationId: returned) {
+                defaults.removeObject(forKey: reclaimPendingKey)
+                isReclaimPending = false
                 onCustodyChange?()
                 if let snapshot = client.cachedSnapshot() { sendSync(snapshot) }
             } else {
@@ -340,6 +367,13 @@ final class GarminConnectivity: NSObject, ObservableObject {
         }
         if statement.wantsSnapshot, let snapshot = client.cachedSnapshot() {
             reconcile(snapshot)
+        }
+        // A watch that still believes it holds a card the phone has taken
+        // back - it was asleep for the reclaim, and hears only with its app
+        // open - is told again, on this contact.
+        if statement.custody == CardLocation.watch.name, client.cardLocation == .phone, !isTransferPending,
+           let snapshot = client.cachedSnapshot() {
+            sendSync(snapshot)
         }
     }
 

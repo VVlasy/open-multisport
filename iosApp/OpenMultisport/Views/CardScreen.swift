@@ -407,6 +407,8 @@ struct CardScreen: View {
         case .garmin(let device):
             GarminConnectivity.shared.sendTransfer(snapshot: snapshot, to: device)
         }
+        // The watch taken is the member's watch from now on.
+        WatchChoice.current = target.kind
     }
 
     /// Identical to the Settings flow: custody flips locally at once (the

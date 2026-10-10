@@ -15,10 +15,11 @@ struct TransferBlock {
 
     @MainActor
     static func current(model: CardModel, connectivity: PhoneConnectivity) -> TransferBlock? {
-        // The member's choice of watch decides which absence counts.
+        // Every watch present counts; the wording of an absence follows the
+        // member's choice of watch.
         let choice = WatchChoice.current
-        if choice == .garmin {
-            let garmin = GarminConnectivity.shared
+        let garmin = GarminConnectivity.shared
+        if choice == .garmin, !connectivity.isWatchAppInstalled {
             if !garmin.hasWatchWithApp {
                 return garmin.devices.isEmpty
                     ? TransferBlock(
@@ -35,8 +36,8 @@ struct TransferBlock {
         }
         // A Garmin with the watch app is a watch too, unless the member chose
         // the Apple Watch: the blocks below only apply with no watch to hand to.
-        let hasGarmin = choice != .apple && GarminConnectivity.shared.hasWatchWithApp
-        if choice != .garmin && !connectivity.isWatchAppInstalled && !hasGarmin {
+        let hasGarmin = garmin.hasWatchWithApp
+        if !connectivity.isWatchAppInstalled && !hasGarmin {
             // "Paired but no app" and "no watch at all" had one sentence between
             // them, which told half the audience to install an app on a watch
             // they do not own. `isWatchPaired` was published and rendered

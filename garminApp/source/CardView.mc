@@ -49,6 +49,7 @@ class CardView extends WatchUi.View {
     var scrollOffset as Numeric = 0;
     private var _contentHeight as Number = 0;
     private var _screenHeight as Number = 0;
+    private var _profileHeight as Number = 0;
 
     function initialize() {
         View.initialize();
@@ -70,14 +71,15 @@ class CardView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    // Storage changed under us - the phone said something. Drop everything
-    // derived from it, so the next draw re-reads and re-paints.
+    // Storage changed under us - the phone said something. Anything under
+    // way is dropped and the next draw re-reads Storage; the symbol and the
+    // painted pictures stay. The code page asks for a fresh symbol on its
+    // own cadence, and the profile repaints a picture only when the bytes
+    // in Storage no longer match the one painted - every attestation and
+    // sync used to blank them for half a second.
     function reload() as Void {
-        _symbol = null;
         _symbolSecond = -1;
         _tooLong = false;
-        _avatar = null;
-        _art = null;
         dropAll();
         WatchUi.requestUpdate();
     }
@@ -144,11 +146,14 @@ class CardView extends WatchUi.View {
             return;
         }
 
-        // The code's screen, then the profile's: two screens' worth.
-        _contentHeight = 2 * height;
+        // The code's screen, then the profile, as tall as its content plus
+        // room to clear the bezel - measured as it is drawn, so the scroll
+        // ends where the content does rather than a screen later.
+        if (_profileHeight == 0) { _profileHeight = height; }
+        _contentHeight = height + _profileHeight;
         var top = -scrollOffset.toNumber();
         if (top + height > 0) { drawCodeScreen(dc, top, nowMillis, card); }
-        if (top < 0) { drawProfile(dc, top + height, nowMillis, card); }
+        if (top + height < height) { drawProfile(dc, top + height, nowMillis, card); }
     }
 
     // The clock, the code on its panel - or the sentence saying why there is
@@ -379,6 +384,10 @@ class CardView extends WatchUi.View {
         }
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
         drawFitted(dc, cx, y2, Graphics.FONT_XTINY, str(Rez.Strings.TapForCode), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
+        y2 += lineHeight;
+        // What this page needs: its content and a margin that clears the
+        // bottom of the circle, where the last line would otherwise sit.
+        _profileHeight = (y2 - top) + height * 14 / 100;
     }
 
     // [text, colour] for the card's status: by name as the phone last said
@@ -503,27 +512,32 @@ class CardView extends WatchUi.View {
         startStepping();
     }
 
-    // The photo first, then the art, one painter at a time, each started the
-    // first time the profile is drawn with its bytes in Storage.
+    // The photo first, then the art, one painter at a time: started when
+    // the profile is drawn with bytes in Storage that no painted picture
+    // matches - the first time, after the phone sent a different picture,
+    // or after the watch reclaimed the bitmap's memory.
     private function ensurePainted() as Void {
         if (_painting != null || !Avatar.supported()) { return; }
-        if (_avatar == null) {
-            var photo = Custody.photo();
-            if (photo != null) {
-                _painting = new Avatar.Builder(photo, Custody.photoWidth(), Custody.photoHeight(), true);
-                _paintingArt = false;
-                startStepping();
-                return;
-            }
+        var photo = Custody.photo();
+        if (photo != null && !isPainted(_avatar, photo)) {
+            _painting = new Avatar.Builder(photo, Custody.photoWidth(), Custody.photoHeight(), true);
+            _paintingArt = false;
+            startStepping();
+            return;
         }
-        if (_art == null) {
-            var art = Custody.art();
-            if (art != null) {
-                _painting = new Avatar.Builder(art, Custody.artWidth(), Custody.artHeight(), false);
-                _paintingArt = true;
-                startStepping();
-            }
+        var art = Custody.art();
+        if (art != null && !isPainted(_art, art)) {
+            _painting = new Avatar.Builder(art, Custody.artWidth(), Custody.artHeight(), false);
+            _paintingArt = true;
+            startStepping();
         }
+    }
+
+    private function isPainted(painted as Avatar.Builder?, bytes as ByteArray) as Boolean {
+        if (painted == null) { return false; }
+        var reference = painted.bitmap;
+        if (reference == null || reference.get() == null) { return false; }
+        return painted.signature == Avatar.signature(bytes);
     }
 
     private function startStepping() as Void {

@@ -19,6 +19,20 @@ module Avatar {
         return Graphics has :createBufferedBitmap;
     }
 
+    // A cheap fingerprint of an image's bytes - its size and a sample of
+    // its pixels - so a painted bitmap is kept across phone messages and
+    // repainted only when the phone sent a different picture.
+    function signature(bytes as ByteArray) as Number {
+        var n = bytes.size();
+        var h = n;
+        if (n > 0) {
+            var step = n / 32;
+            if (step < 1) { step = 1; }
+            for (var i = 0; i < n; i += step) { h = (h * 31 + bytes[i]) & 0xFFFFFF; }
+        }
+        return h;
+    }
+
     // 0xRRGGBB for an RGB332 byte, each channel stretched to eight bits.
     function colorOf(b as Number) as Number {
         var r = ((b >> 5) & 7) * 255 / 7;
@@ -30,6 +44,8 @@ module Avatar {
     class Builder {
         // The painted bitmap; complete once step() has returned true.
         var bitmap as Graphics.BufferedBitmapReference?;
+        // Of the bytes it was painted from, so a change can be told.
+        var signature as Number = 0;
 
         private var _bytes as ByteArray;
         private var _width as Number;
@@ -44,6 +60,7 @@ module Avatar {
             _width = width;
             _height = height;
             _circular = circular;
+            signature = Avatar.signature(bytes);
             var reference = Graphics.createBufferedBitmap({ :width => width, :height => height });
             var surface = reference.get();
             if (surface != null) {

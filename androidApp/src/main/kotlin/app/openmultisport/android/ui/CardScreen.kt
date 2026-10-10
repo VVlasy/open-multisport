@@ -321,14 +321,16 @@ fun CardScreen(viewModel: CardViewModel) {
             isPending = isTransferPending || garminPending,
             targets = viewModel.transferTargets(),
             onConfirm = { target -> viewModel.transferToWatch(target ?: CardViewModel.TransferTarget.Wear) },
+            onCancel = { target -> viewModel.cancelTransfer(target) },
             onDismiss = { showTransferSheet = false },
         )
     }
     if (showReclaimSheet) {
+        val garminReclaimPending by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
         CustodyProgressSheet(
             handoff = Handoff.TO_PHONE,
             blocked = null,
-            isPending = isReclaimPending,
+            isPending = isReclaimPending || garminReclaimPending,
             onConfirm = viewModel::reclaimToPhone,
             onDismiss = { showReclaimSheet = false },
         )

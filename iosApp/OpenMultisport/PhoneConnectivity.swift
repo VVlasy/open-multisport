@@ -231,6 +231,26 @@ final class PhoneConnectivity: NSObject, ObservableObject {
 
     /// Tells the watch the card has come back to the phone. The watch keeps it
     /// and goes back to being a mirror; see `WatchSync.encodeReclaim`.
+    /// The member closed the sheet before the watch took the card. A hand-off
+    /// still in flight is cancelled; one already delivered is answered with
+    /// a reclaim, so the watch lets go again whatever it did with it.
+    func cancelTransfer() {
+        let outstanding = lock.withLock { () -> WCSessionUserInfoTransfer? in
+            let transfer = pendingTransfer
+            pendingTransfer = nil
+            pendingTransferDeviceId = nil
+            return transfer
+        }
+        UserDefaults.standard.removeObject(forKey: "pendingTransferMarker")
+        DispatchQueue.main.async { self.isTransferPending = false }
+        guard let outstanding else { return }
+        if outstanding.isTransferring {
+            outstanding.cancel()
+        } else {
+            sendReclaim()
+        }
+    }
+
     func sendReclaim() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
         var payload = WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]

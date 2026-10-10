@@ -54,7 +54,7 @@ fun CustodyProgressSheet(
     isPending: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-) = CustodyProgressSheet(handoff, blocked, isPending, emptyList(), { onConfirm() }, onDismiss)
+) = CustodyProgressSheet(handoff, blocked, isPending, emptyList(), { onConfirm() }, onDismiss = onDismiss)
 
 /**
  * @param targets the watches a hand-off can go to. With more than one kind in
@@ -69,13 +69,21 @@ fun CustodyProgressSheet(
     isPending: Boolean,
     targets: List<CardViewModel.TransferTarget>,
     onConfirm: (CardViewModel.TransferTarget?) -> Unit,
+    onCancel: ((CardViewModel.TransferTarget?) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var confirmed by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(targets.singleOrNull()) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Closed with the hand-off still unconfirmed: it is withdrawn. A sheet
+    // that goes away leaving a hand-off queued hands the card to a watch
+    // nobody is looking at.
+    val dismiss = {
+        if (handoff == Handoff.TO_WATCH && confirmed && isPending) onCancel?.invoke(chosen)
+        onDismiss()
+    }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheetState) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -167,7 +175,7 @@ fun CustodyProgressSheet(
             }
             // Only once underway: the confirm page has its own pair of buttons.
             if (confirmed && blocked == null) {
-                Button(onClick = onDismiss) {
+                Button(onClick = dismiss) {
                     Text(stringResource(if (isPending) R.string.common_close else R.string.common_done))
                 }
             }

@@ -317,6 +317,18 @@ class WearLink private constructor(context: Context) {
      * The id comes back in the acknowledgement - see [handleWatchState] -
      * and until it does the phone draws no code.
      */
+    /**
+     * The member closed the sheet before the watch took the card. The item
+     * may already be on the watch, so a reclaim stamped now follows it:
+     * applied before the hand-off, the hand-off is then too old to apply;
+     * applied after, the watch lets go again and hands the id back.
+     */
+    fun cancelTransfer() {
+        prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).apply()
+        _isTransferPending.value = false
+        sendReclaim(System.currentTimeMillis())
+    }
+
     fun sendReclaim(stamp: Long) {
         prefs.edit()
             .putLong(KEY_PENDING_RECLAIM_STAMP, stamp)

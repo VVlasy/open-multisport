@@ -232,31 +232,19 @@ struct SettingsScreen: View {
     /// Observed here so the section re-reads the choice as it changes.
     @AppStorage(WatchChoice.key) private var watchChoiceRaw = ""
 
-    private var watchChoiceBinding: Binding<String> {
-        Binding(
-            get: { WatchChoice.current?.rawValue ?? "" },
-            set: { raw in
-                watchChoiceRaw = raw
-                // Garmin chosen here for the first time: start the SDK and,
-                // with no watch remembered, go straight to the picker.
-                if raw == WatchChoice.garmin.rawValue {
-                    GarminConnectivity.shared.activate()
-                    if GarminConnectivity.shared.devices.isEmpty { GarminConnectivity.shared.chooseDevices() }
-                }
-            }
-        )
+    /// The watch this section is about: the one holding the card, else the
+    /// one the member last handed it to or chose. Not a setting - what was
+    /// selected at the transfer is what shows here.
+    private var sectionKind: WatchChoice? {
+        if model.cardLocation == .watch, let holder = model.client.holderWatchKind {
+            return holder == .garmin ? .garmin : .apple
+        }
+        return WatchChoice.current
     }
 
     @ViewBuilder
     private var watchSection: some View {
         Section {
-            Picker("Watch", selection: watchChoiceBinding) {
-                Label(WatchChoice.apple.title, systemImage: WatchChoice.apple.systemImage).tag(WatchChoice.apple.rawValue)
-                Label(WatchChoice.garmin.title, systemImage: WatchChoice.garmin.systemImage).tag(WatchChoice.garmin.rawValue)
-            }
-            .pickerStyle(.segmented)
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-
             watchStatusPanel
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
 
@@ -266,7 +254,7 @@ struct SettingsScreen: View {
                 watchDetails
             }
         } header: {
-            Text(WatchChoice.current?.title ?? L("Watch"))
+            Text(sectionKind?.title ?? L("Watch"))
         } footer: {
             // The explanation still belongs where a Form puts explanations, not
             // floating inside a disabled button's label. What changed is that it
@@ -322,7 +310,7 @@ struct SettingsScreen: View {
             )
         }
 
-        if connectivity.isReclaimPending || connectivity.isReturnPending {
+        if connectivity.isReclaimPending || connectivity.isReturnPending || garmin.isReclaimPending {
             // Custody is home; the id is still on its way. One state for both
             // halves of the wait, since the member cannot act on the difference.
             return WatchStatus(
@@ -428,7 +416,7 @@ struct SettingsScreen: View {
     /// question: the stamp only accrues while the card is on the watch, so it
     /// read "Never" forever for someone who wears one daily.
     private var watchContactCaption: String? {
-        let garminHolds = model.client.holderWatchKind == .garmin || (model.cardLocation == .phone && WatchChoice.current == .garmin)
+        let garminHolds = sectionKind == .garmin
         guard let seen = garminHolds ? garmin.lastContactAt : connectivity.lastWatchContactAt else { return nil }
         return L("Checked in \(seen.formatted(.relative(presentation: .named).locale(Localization.locale)))")
     }
@@ -500,7 +488,7 @@ struct SettingsScreen: View {
     /// The chosen kind's details; the other kind's are not this section's.
     @ViewBuilder
     private var watchDetails: some View {
-        if WatchChoice.current == .garmin {
+        if sectionKind == .garmin {
             garminDetails
         } else {
             appleDetails
@@ -1069,6 +1057,7 @@ struct SettingsScreen: View {
         case .garmin(let device):
             GarminConnectivity.shared.sendTransfer(snapshot: snapshot, to: device)
         }
+        WatchChoice.current = target.kind
     }
 
     /// Signing out has to take the card off the watch too: the watch holds

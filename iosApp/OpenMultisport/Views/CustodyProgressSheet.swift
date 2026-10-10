@@ -130,6 +130,17 @@ struct CustodyProgressSheet: View {
         }
         .padding(24)
         .presentationDetents([.medium])
+        // Closed with the hand-off still unconfirmed: it is withdrawn. A
+        // sheet that goes away leaving a hand-off queued hands the card to a
+        // watch nobody is looking at.
+        .onDisappear {
+            guard handoff == .toWatch, confirmed, isPending else { return }
+            if case .garmin? = target {
+                garmin.cancelTransfer()
+            } else {
+                connectivity.cancelTransfer()
+            }
+        }
     }
 
     /// The way to a Garmin that is not on offer yet. iOS has no device list:
@@ -138,7 +149,7 @@ struct CustodyProgressSheet: View {
     /// and not only from Settings.
     @ViewBuilder
     private var garminPicker: some View {
-        if handoff == .toWatch, WatchChoice.current != .apple, garmin.isReady, garmin.isConnectMobileInstalled, !garmin.hasWatchWithApp {
+        if handoff == .toWatch, garmin.isConnectMobileInstalled || !garmin.isReady, !garmin.hasWatchWithApp {
             Button {
                 garmin.chooseDevices()
             } label: {
@@ -185,7 +196,7 @@ struct CustodyProgressSheet: View {
         case .toWatch: return connectivity.isTransferPending || garmin.isTransferPending
         // Custody back is half the return; the id is the other half, and the
         // sheet is not done until the code can actually be drawn here.
-        case .toPhone: return connectivity.isReclaimPending || connectivity.isReturnPending
+        case .toPhone: return connectivity.isReclaimPending || connectivity.isReturnPending || garmin.isReclaimPending
         }
     }
 
@@ -265,19 +276,23 @@ enum TransferTarget {
         }
     }
 
-    /// The hand-offs on offer, within the member's choice of watch: the Apple
-    /// Watch when it has the app, and every Garmin that does. With no choice
-    /// made yet, both kinds, and the sheet asks.
+    /// The hand-offs on offer: the Apple Watch when it has the app, and every
+    /// Garmin that does. More than one and the sheet asks; the one taken
+    /// becomes the member's choice of watch.
     @MainActor
     static func available(connectivity: PhoneConnectivity) -> [TransferTarget] {
-        let choice = WatchChoice.current
         var targets: [TransferTarget] = []
-        if choice != .garmin, connectivity.isWatchAppInstalled { targets.append(.apple) }
-        if choice != .apple {
-            for device in GarminConnectivity.shared.devices where device.appInstalled {
-                targets.append(.garmin(device))
-            }
+        if connectivity.isWatchAppInstalled { targets.append(.apple) }
+        for device in GarminConnectivity.shared.devices where device.appInstalled {
+            targets.append(.garmin(device))
         }
         return targets
+    }
+
+    var kind: WatchChoice {
+        switch self {
+        case .apple: return .apple
+        case .garmin: return .garmin
+        }
     }
 }
