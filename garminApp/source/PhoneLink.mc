@@ -83,9 +83,11 @@ class PhoneLink {
         if (status instanceof String) {
             var used = payload.get("visitsUsed");
             var left = payload.get("visitsRemaining");
+            var photoStatus = payload.get("photoStatus");
             Custody.storeCardDetails(status as String,
                 used instanceof Number ? used as Number : -1,
-                left instanceof Number ? left as Number : -1);
+                left instanceof Number ? left as Number : -1,
+                photoStatus instanceof String ? photoStatus as String : null);
         }
 
         // A message with no instruction in it - a picture, the recipe, the

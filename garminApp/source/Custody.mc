@@ -46,6 +46,7 @@ module Custody {
     const K_CARD_STATUS = "cardStatus";   // "ACTIVE" | "SUSPENDED" | "EXPIRED" | "UNKNOWN"
     const K_VISITS_USED = "visitsUsed";
     const K_VISITS_LEFT = "visitsLeft";
+    const K_PHOTO_STATUS = "photoStatus"; // "VERIFIED" | "UNVERIFIED" | "REVERIFICATION" | "REJECTED", as the phone last said
     const K_VERIFY = "verify";            // Dictionary: url, headers, idField - see Verify.mc
     const K_VERIFY_STATUS = "verifyStatus"; // the HTTP status the last check got, 0 for none
     const K_VERIFY_ATTEMPT = "verifyAt";  // String of epoch millis, the last attempt
@@ -182,16 +183,34 @@ module Custody {
     function visitsUsed() as Number { return readNumberOr(K_VISITS_USED, -1); }
     function visitsLeft() as Number { return readNumberOr(K_VISITS_LEFT, -1); }
 
-    function storeCardDetails(status as String, used as Number, left as Number) as Void {
+    function storeCardDetails(status as String, used as Number, left as Number, photoStatus as String?) as Void {
         Storage.setValue(K_CARD_STATUS, status);
         Storage.setValue(K_VISITS_USED, used);
         Storage.setValue(K_VISITS_LEFT, left);
+        if (photoStatus != null) { Storage.setValue(K_PHOTO_STATUS, photoStatus); } else { Storage.deleteValue(K_PHOTO_STATUS); }
+    }
+
+    // The photo's standing with MultiSport, as the phone last said: a
+    // rejected or unchecked photo withholds the code, as it does on the
+    // other watches.
+    function photoStatus() as String? {
+        var value = Storage.getValue(K_PHOTO_STATUS);
+        return value instanceof String ? value as String : null;
+    }
+    function isPhotoRejected() as Boolean {
+        var status = photoStatus();
+        return status != null && status.equals("REJECTED");
+    }
+    function isPhotoPending() as Boolean {
+        var status = photoStatus();
+        return status != null && (status.equals("UNVERIFIED") || status.equals("REVERIFICATION"));
     }
 
     function clearCardDetails() as Void {
         Storage.deleteValue(K_CARD_STATUS);
         Storage.deleteValue(K_VISITS_USED);
         Storage.deleteValue(K_VISITS_LEFT);
+        Storage.deleteValue(K_PHOTO_STATUS);
     }
 
     function hasDrifted() as Boolean {
@@ -261,6 +280,7 @@ module Custody {
     // and a code here with the phone gone is the duplicate custody exists to
     // prevent.
     function canShowCode(nowMillis as Long) as Boolean {
+        if (isPhotoRejected() || isPhotoPending()) { return false; }
         if (isMirroring()) { return System.getDeviceSettings().phoneConnected; }
         if (!isTransferred()) { return false; }
         if (installationId() == null || card() == null) { return false; }
@@ -278,7 +298,16 @@ module Custody {
         var stampText = message.get("custodyAt");
         if (!(custodyValue instanceof String) || !(stampText instanceof String)) { return false; }
         var stamp = (stampText as String).toLong();
-        if (stamp == null || stamp <= custodyAt()) { return false; }
+        if (stamp == null) { return false; }
+        if (stamp <= custodyAt()) {
+            // Not an instruction - the stamp was applied already - but a sync
+            // while the phone holds the card is also the mirror's state: the
+            // card afresh, and the credential, or its absence, which ends the
+            // mirror. The stamp does not move for those, so they are taken
+            // here, and acknowledged as nothing new.
+            if (custodyValue.equals("PHONE") && custody().equals("PHONE")) { applyMirror(message); }
+            return false;
+        }
 
         // The stamp first, so a death between the two writes cannot come back
         // with stamp zero and let an old instruction reapply.
@@ -339,18 +368,25 @@ module Custody {
             if (held != null) { Storage.setValue(K_RETURN_OUTBOX, held); }
             Storage.deleteValue(K_INSTALLATION_ID);
             Storage.deleteValue(K_VERIFIED_AT);
-            var cardValue = message.get("card");
-            if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue as Dictionary<Storage.KeyType, Storage.ValueType>); }
-            var credential = message.get("credential");
-            var mirror = credential instanceof Dictionary ? (credential as Dictionary).get("installationId") : null;
-            if (mirror instanceof String) {
-                Storage.setValue(K_MIRROR_ID, (mirror as String).toLower());
-            } else {
-                Storage.deleteValue(K_MIRROR_ID);
-            }
+            applyMirror(message);
         }
         Storage.setValue(K_CUSTODY, next);
         return true;
+    }
+
+    // What a sync says for the mirror: the card as the phone has it, and the
+    // credential to draw a code from while the phone is in reach - or none,
+    // when the card went elsewhere, which ends the mirror.
+    function applyMirror(message as Dictionary) as Void {
+        var cardValue = message.get("card");
+        if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue as Dictionary<Storage.KeyType, Storage.ValueType>); }
+        var credential = message.get("credential");
+        var mirror = credential instanceof Dictionary ? (credential as Dictionary).get("installationId") : null;
+        if (mirror instanceof String) {
+            Storage.setValue(K_MIRROR_ID, (mirror as String).toLower());
+        } else {
+            Storage.deleteValue(K_MIRROR_ID);
+        }
     }
 
     // What the phone's fingerprint says about the id this watch holds. A

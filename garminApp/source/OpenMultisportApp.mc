@@ -22,19 +22,24 @@ class OpenMultisportApp extends Application.AppBase {
         AppBase.initialize();
     }
 
+    // Nothing here: onStart runs for the glance too, which loads only what
+    // is marked for it, so the link and the check are made when the full
+    // app's view is.
     function onStart(state as Dictionary?) as Void {
-        _link = new PhoneLink(method(:onCustodyChanged));
-        // Every launch is a contact worth recording on the phone, and an id
-        // still owed to it is owed again.
-        _link.checkIn();
-        // And a chance to check the registration ourselves, through the
-        // phone's Garmin Connect, if it has been a while.
-        _verify = new Verify.Check(method(:onCustodyChanged));
-        verifyNow(false);
+    }
+
+    // The glance, in the watch's glance loop: where the card is and what is
+    // left this period, read straight from Storage.
+    function getGlanceView() as [GlanceView] or [GlanceView, GlanceViewDelegate] or Null {
+        return [new CardGlance()];
     }
 
     // The watch's own check against the server; [force] ignores the
-    // interval between checks, for the menu key.
+    // interval between checks, for the menu key. The annotation on this and
+    // the methods below: the app class is compiled for the glance as well,
+    // where the full app's classes are not loaded, and the type checker is
+    // told so rather than asked to find them there.
+    (:typecheck(disableGlanceCheck))
     function verifyNow(force as Boolean) as Void {
         var check = _verify;
         if (check != null) { check.run(force); }
@@ -45,11 +50,21 @@ class OpenMultisportApp extends Application.AppBase {
         _verify = null;
     }
 
+    (:typecheck(disableGlanceCheck))
     function getInitialView() as [Views] or [Views, InputDelegates] {
+        _link = new PhoneLink(method(:onCustodyChanged));
+        // Every launch is a contact worth recording on the phone, and an id
+        // still owed to it is owed again.
+        _link.checkIn();
+        // And a chance to check the registration ourselves, through the
+        // phone's Garmin Connect, if it has been a while.
+        _verify = new Verify.Check(method(:onCustodyChanged));
+        verifyNow(false);
         _view = new CardView();
         return [_view, new CardDelegate(_view, _link)];
     }
 
+    (:typecheck(disableGlanceCheck))
     function onCustodyChanged() as Void {
         if (_view != null) { _view.reload(); }
         WatchUi.requestUpdate();

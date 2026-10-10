@@ -33,6 +33,8 @@
     <string name="watch_revoked_not_set_up_detail">Картата още не е активирана на никое устройство. Завършете активирането на телефона и тя ще се върне тук.</string>
     <string name="watch_revoked_title">Картата е премахната</string>
     <string name="watch_revoked_detail">Картата вече не е активна на този часовник. Изпратете я от телефона, за да я ползвате тук отново.</string>
+    <string name="watch_lease_expired_title">Потвърдете картата</string>
+    <string name="watch_lease_expired_detail">От 48 часа нищо не е потвърдило, че тази карта все още е ваша. Приближете телефона или обновете тук с интернет връзка и кодът ще се върне.</string>
     <string name="watch_phone_away_title">телефона не е наблизо</string>
     <string name="watch_photo_rejected_title">Снимката е отхвърлена</string>
     <string name="watch_photo_rejected_detail">Снимката на картата беше отхвърлена. Сменете я на телефона и кодът ще се върне тук веднага щом новата бъде качена.</string>

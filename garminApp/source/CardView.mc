@@ -459,6 +459,18 @@ class CardView extends WatchUi.View {
             drawFitted(dc, cx, y2, Graphics.FONT_XTINY, Lang.format(str(Rez.Strings.VisitsUsed), [used]), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
             y2 += lineHeight + 2;
         }
+        // The photo's standing, when it is in the way of the code.
+        if (Custody.isPhotoRejected()) {
+            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, str(Rez.Strings.PhotoRejectedLine), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
+            y2 += lineHeight + 2;
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        } else if (Custody.isPhotoPending()) {
+            dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
+            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, str(Rez.Strings.PhotoPendingLine), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
+            y2 += lineHeight + 2;
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        }
         var until = Custody.leaseExpiresAt();
         if (Custody.isTransferred() && until != null && !Custody.hasDrifted()) {
             drawFitted(dc, cx, y2, Graphics.FONT_XTINY, Lang.format(str(Rez.Strings.ConfirmedUntil), [clockText(until)]), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
@@ -510,7 +522,15 @@ class CardView extends WatchUi.View {
     private function drawUnavailable(dc as Dc, y as Number, card as Dictionary) as Void {
         var lines = [] as Array<String>;
         var colour = Graphics.COLOR_LT_GRAY;
-        if (Custody.isRevoked()) {
+        if (Custody.isPhotoRejected()) {
+            colour = Graphics.COLOR_RED;
+            lines.add(str(Rez.Strings.PhotoRejected));
+            lines.add(str(Rez.Strings.PhotoRejectedDetail));
+        } else if (Custody.isPhotoPending()) {
+            colour = Graphics.COLOR_ORANGE;
+            lines.add(str(Rez.Strings.PhotoPending));
+            lines.add(str(Rez.Strings.PhotoPendingDetail));
+        } else if (Custody.isRevoked()) {
             colour = Graphics.COLOR_RED;
             var reason = Custody.revokeReason();
             if (reason != null && reason.equals("CARD_ELSEWHERE")) {

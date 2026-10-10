@@ -366,6 +366,9 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// name, and the visits used and left this period.
     private func cardDetails(for snapshot: CardSnapshot) -> [String: Any] {
         var out: [String: Any] = ["cardStatus": snapshot.card.status.name]
+        // The photo's standing too: a rejected or unchecked photo withholds
+        // the code on the watch, as on the other watches.
+        if let photo = snapshot.photoVerificationStatus?.name { out["photoStatus"] = photo }
         if let usage = snapshot.usage {
             out["visitsUsed"] = Int(usage.visitsUsed)
             if let remaining = usage.visitsRemaining { out["visitsRemaining"] = Int(truncating: remaining) }

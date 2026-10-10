@@ -33,6 +33,8 @@
     <string name="watch_revoked_not_set_up_detail">Kart henüz hiçbir cihazda kurulu değil. Kurulumu telefonda tamamlayın, buraya geri gelir.</string>
     <string name="watch_revoked_title">Kart kaldırıldı</string>
     <string name="watch_revoked_detail">Kart bu saatte artık etkin değil. Yeniden kullanmak için telefondan gönderin.</string>
+    <string name="watch_lease_expired_title">Kartı doğrulayın</string>
+    <string name="watch_lease_expired_detail">48 saattir hiçbir şey bu kartın hâlâ sizin olduğunu doğrulamadı. telefonunuzu yaklaştırın veya internet bağlantısıyla burada yenileyin, kod geri gelir.</string>
     <string name="watch_phone_away_title">telefon yakında değil</string>
     <string name="watch_photo_rejected_title">Fotoğraf reddedildi</string>
     <string name="watch_photo_rejected_detail">Kartınızdaki fotoğraf reddedildi. telefonda değiştirin; yenisi yüklenir yüklenmez kod buraya geri gelir.</string>

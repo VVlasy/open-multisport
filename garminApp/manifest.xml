@@ -62,6 +62,10 @@
         <iq:languages>
             <iq:language>eng</iq:language>
             <iq:language>ces</iq:language>
+            <iq:language>slo</iq:language>
+            <iq:language>bul</iq:language>
+            <iq:language>hrv</iq:language>
+            <iq:language>tur</iq:language>
         </iq:languages>
         <iq:barrels/>
     </iq:application>

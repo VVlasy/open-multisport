@@ -405,6 +405,9 @@ class GarminLink private constructor(context: Context) {
     /** The profile's small print, with every message: the card's status by name, and the visits used and left this period. */
     private fun cardDetails(snapshot: CardSnapshot): Map<String, Any> = buildMap {
         put("cardStatus", snapshot.card.status.name)
+        // The photo's standing too: a rejected or unchecked photo withholds
+        // the code on the watch, as on the other watches.
+        snapshot.photoVerificationStatus?.let { put("photoStatus", it.name) }
         snapshot.usage?.let { usage ->
             put("visitsUsed", usage.visitsUsed)
             usage.visitsRemaining?.let { put("visitsRemaining", it) }

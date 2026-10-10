@@ -1,0 +1,38 @@
+<strings>
+    <string id="AppName" scope="glance">Open Multisport</string>
+    <string id="NoCard" scope="glance">Няма карта</string>
+    <string id="NoCardDetail">Прехвърлете картата си от приложението Open Multisport на телефона.</string>
+    <string id="CardOnPhone">Картата е в телефона</string>
+    <string id="CardOnPhoneDetail">Прехвърлете картата в този часовник от приложението на телефона, за да я използвате тук.</string>
+    <string id="ConfirmCard">Потвърдете картата</string>
+    <string id="ConfirmCardDetail">От 48 часа нищо не е потвърдило, че тази карта все още е ваша. Отворете приложението на телефона наблизо и натиснете бутона тук.</string>
+    <string id="CardElsewhere">Картата е на друго устройство</string>
+    <string id="CardElsewhereDetail">Картата е активирана на друго устройство, затова код от този часовник ще бъде отхвърлен. Настройте я отново от телефона.</string>
+    <string id="NotSetUp">Картата още не е настроена</string>
+    <string id="NotSetUpDetail">Картата още не е настроена на никое устройство. Завършете настройката на телефона и я прехвърлете тук.</string>
+    <string id="CardRemoved" scope="glance">Картата е премахната</string>
+    <string id="CardRemovedDetail">Тази карта вече не е активна на този часовник. Изпратете я от телефона, за да я използвате тук отново.</string>
+    <string id="CodeTooLong">Кодът не може да се начертае</string>
+    <string id="PreparingCode">Подготовка на кода…</string>
+    <string id="Inactive">Картата е неактивна</string>
+    <string id="CodeHere">Активна · код на този часовник</string>
+    <string id="CodeWithheld">Кодът е задържан · вижте страницата с кода</string>
+    <string id="ConfirmedUntil">Потвърдена до $1$</string>
+    <string id="TapForCode">Докоснете за кода</string>
+    <string id="OnThisWatch" scope="glance">Картата е на този часовник</string>
+    <string id="OnPhone" scope="glance">Картата е в телефона</string>
+    <string id="PhoneAway">Телефонът е извън обхват</string>
+    <string id="PhoneAwayDetail">Картата е в телефона. Приближете го и кодът ще се покаже тук.</string>
+    <string id="StatusActive">Активна</string>
+    <string id="StatusSuspended">Спряна</string>
+    <string id="StatusExpired">Изтекла</string>
+    <string id="StatusUnknown">Неизвестен статус</string>
+    <string id="LeftThisPeriod" scope="glance">Остават $1$ за този период</string>
+    <string id="VisitsUsed">$1$ посещения</string>
+    <string id="PhotoRejected">Снимката е отхвърлена</string>
+    <string id="PhotoRejectedDetail">Снимката на картата ви беше отхвърлена. Сменете я на телефона и кодът ще се върне тук веднага щом новата бъде приета.</string>
+    <string id="PhotoPending">Снимката чака проверка</string>
+    <string id="PhotoPendingDetail">Снимката ви още не е проверена. Дотогава използвайте картата на телефона.</string>
+    <string id="PhotoRejectedLine">Снимката е отхвърлена · поправете на телефона</string>
+    <string id="PhotoPendingLine">Снимката чака проверка</string>
+</strings>

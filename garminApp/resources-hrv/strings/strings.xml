@@ -1,0 +1,38 @@
+<strings>
+    <string id="AppName" scope="glance">Open Multisport</string>
+    <string id="NoCard" scope="glance">Nema kartice</string>
+    <string id="NoCardDetail">Prenesite karticu iz aplikacije Open Multisport na telefonu.</string>
+    <string id="CardOnPhone">Kartica je na telefonu</string>
+    <string id="CardOnPhoneDetail">Prenesite karticu na ovaj sat iz aplikacije na telefonu da biste je koristili ovdje.</string>
+    <string id="ConfirmCard">Potvrdite karticu</string>
+    <string id="ConfirmCardDetail">Već 48 sati ništa nije potvrdilo da je ova kartica još uvijek vaša. Otvorite aplikaciju na telefonu u blizini i pritisnite gumb ovdje.</string>
+    <string id="CardElsewhere">Kartica je na drugom uređaju</string>
+    <string id="CardElsewhereDetail">Kartica je aktivirana na drugom uređaju, pa bi kod s ovog sata bio odbijen. Postavite je ponovno s telefona.</string>
+    <string id="NotSetUp">Kartica još nije postavljena</string>
+    <string id="NotSetUpDetail">Kartica još nije postavljena ni na jednom uređaju. Dovršite postavljanje na telefonu i prenesite je ovamo.</string>
+    <string id="CardRemoved" scope="glance">Kartica uklonjena</string>
+    <string id="CardRemovedDetail">Ova kartica više nije aktivna na ovom satu. Pošaljite je s telefona da biste je ovdje ponovno koristili.</string>
+    <string id="CodeTooLong">Kod se ne može iscrtati</string>
+    <string id="PreparingCode">Priprema koda…</string>
+    <string id="Inactive">Kartica neaktivna</string>
+    <string id="CodeHere">Aktivna · kod na ovom satu</string>
+    <string id="CodeWithheld">Kod zadržan · pogledajte stranicu s kodom</string>
+    <string id="ConfirmedUntil">Potvrđeno do $1$</string>
+    <string id="TapForCode">Dodirnite za kod</string>
+    <string id="OnThisWatch" scope="glance">Kartica na ovom satu</string>
+    <string id="OnPhone" scope="glance">Kartica na telefonu</string>
+    <string id="PhoneAway">Telefon izvan dometa</string>
+    <string id="PhoneAwayDetail">Kartica je na telefonu. Približite ga i kod se prikazuje ovdje.</string>
+    <string id="StatusActive">Aktivna</string>
+    <string id="StatusSuspended">Obustavljena</string>
+    <string id="StatusExpired">Istekla</string>
+    <string id="StatusUnknown">Status nepoznat</string>
+    <string id="LeftThisPeriod" scope="glance">Preostalo $1$ u ovom razdoblju</string>
+    <string id="VisitsUsed">$1$ posjeta</string>
+    <string id="PhotoRejected">Fotografija odbijena</string>
+    <string id="PhotoRejectedDetail">Fotografija na vašoj kartici je odbijena. Promijenite je na telefonu i kod se vraća ovamo čim nova bude prihvaćena.</string>
+    <string id="PhotoPending">Fotografija čeka provjeru</string>
+    <string id="PhotoPendingDetail">Vaša fotografija još nije provjerena. Do tada koristite karticu na telefonu.</string>
+    <string id="PhotoRejectedLine">Fotografija odbijena · ispravite na telefonu</string>
+    <string id="PhotoPendingLine">Fotografija čeka provjeru</string>
+</strings>

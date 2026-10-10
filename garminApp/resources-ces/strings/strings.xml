@@ -1,39 +1,38 @@
 <strings>
-    <string id="AppName">Open Multisport</string>
-
-    <string id="NoCard">Žádná karta</string>
+    <string id="AppName" scope="glance">Open Multisport</string>
+    <string id="NoCard" scope="glance">Žádná karta</string>
     <string id="NoCardDetail">Přeneste kartu z aplikace Open Multisport v telefonu.</string>
-
     <string id="CardOnPhone">Karta je v telefonu</string>
     <string id="CardOnPhoneDetail">Přeneste kartu do těchto hodinek z aplikace v telefonu.</string>
-
     <string id="ConfirmCard">Potvrďte kartu</string>
-    <string id="ConfirmCardDetail">Už 48 hodin nic nepotvrdilo, že je karta stále vaše. Otevřete aplikaci v telefonu poblíž a stiskněte tlačítko zde.</string>
-
+    <string id="ConfirmCardDetail">Už 48 hodin nic nepotvrdilo, že tato karta je stále vaše. Otevřete aplikaci v telefonu poblíž a stiskněte tady tlačítko.</string>
     <string id="CardElsewhere">Karta je na jiném zařízení</string>
-    <string id="CardElsewhereDetail">Karta byla aktivována na jiném zařízení, kód z těchto hodinek by byl odmítnut. Nastavte ji znovu z telefonu.</string>
-
+    <string id="CardElsewhereDetail">Karta byla aktivována na jiném zařízení, takže kód z těchto hodinek by byl odmítnut. Nastavte ji znovu z telefonu.</string>
     <string id="NotSetUp">Karta ještě není nastavená</string>
-    <string id="NotSetUpDetail">Karta není nastavená na žádném zařízení. Dokončete nastavení v telefonu a přeneste ji sem.</string>
-
-    <string id="CardRemoved">Karta odebrána</string>
-    <string id="CardRemovedDetail">Tato karta už na těchto hodinkách není aktivní. Pošlete ji z telefonu znovu.</string>
-
+    <string id="NotSetUpDetail">Karta ještě není nastavená na žádném zařízení. Dokončete nastavení v telefonu a přeneste ji sem.</string>
+    <string id="CardRemoved" scope="glance">Karta odebrána</string>
+    <string id="CardRemovedDetail">Tato karta už na těchto hodinkách není aktivní. Pošlete ji z telefonu, pokud ji tu chcete používat znovu.</string>
+    <string id="CodeTooLong">Kód nelze vykreslit</string>
     <string id="PreparingCode">Připravuje se kód…</string>
     <string id="Inactive">Karta neaktivní</string>
     <string id="CodeHere">Aktivní · kód na těchto hodinkách</string>
     <string id="CodeWithheld">Kód pozastaven · viz stránka s kódem</string>
     <string id="ConfirmedUntil">Potvrzeno do $1$</string>
-    <string id="TapForCode">Klepnutím zobrazíte kód</string>
-    <string id="OnThisWatch">Karta na těchto hodinkách</string>
-    <string id="OnPhone">Karta v telefonu</string>
+    <string id="TapForCode">Ťukněte pro kód</string>
+    <string id="OnThisWatch" scope="glance">Karta na těchto hodinkách</string>
+    <string id="OnPhone" scope="glance">Karta v telefonu</string>
     <string id="PhoneAway">Telefon mimo dosah</string>
     <string id="PhoneAwayDetail">Karta je v telefonu. Dejte ho blíž a kód se ukáže tady.</string>
     <string id="StatusActive">Aktivní</string>
-    <string id="StatusSuspended">Pozastavena</string>
-    <string id="StatusExpired">Platnost vypršela</string>
+    <string id="StatusSuspended">Pozastavená</string>
+    <string id="StatusExpired">Vypršelá</string>
     <string id="StatusUnknown">Stav neznámý</string>
-    <string id="LeftThisPeriod">Zbývá $1$ v tomto období</string>
+    <string id="LeftThisPeriod" scope="glance">$1$ zbývá v tomto období</string>
     <string id="VisitsUsed">$1$ návštěv</string>
-    <string id="CodeTooLong">Kód nelze vykreslit</string>
+    <string id="PhotoRejected">Fotka zamítnuta</string>
+    <string id="PhotoRejectedDetail">Fotka na vaší kartě byla zamítnuta. Změňte ji v telefonu a kód se sem vrátí, jakmile bude nová přijata.</string>
+    <string id="PhotoPending">Fotka čeká na ověření</string>
+    <string id="PhotoPendingDetail">Vaše fotka ještě nebyla zkontrolována. Do té doby používejte kartu v telefonu.</string>
+    <string id="PhotoRejectedLine">Fotka zamítnuta · opravte v telefonu</string>
+    <string id="PhotoPendingLine">Fotka čeká na ověření</string>
 </strings>

@@ -78,7 +78,7 @@ Phone → watch:
 | transfer | `custody: WATCH`, `custodyAt`, `credential {cardServiceId, installationId, countryCode, countryWindId}`, `card {number, plan, holder, active}`, `verifiedAt`, `fingerprint`, `lang` | the hand-off; the only message that carries the id |
 | sync | `custody: PHONE`, `custodyAt`, `card`, `hasInstallationId`, and `credential` while the phone holds the card | the reclaim, after the id came home, every refresh while the phone holds the card (the mirror), and the answer to a check-in |
 | (media) | `photo`, `photoW`, `photoH`, or `art`, `artW`, `artH`, each alone with `protocol` | the member's photo (96x96) and the card's art (90x58) for the profile: raw RGB332 pixels, one byte each, from the same sources the phone's own watch gets. Never with the hand-off: the pictures are 15 KB, the better part of a minute over the link, so the card goes first, small, and each picture follows in a message of its own once the watch's statement says `hasPhoto` or `hasArt` is false. A picture-only message is not acknowledged |
-| (details) | `cardStatus`, `visitsUsed`, `visitsRemaining` on a transfer, a sync or an attestation | the profile's small print, fresh with every refresh |
+| (details) | `cardStatus`, `photoStatus`, `visitsUsed`, `visitsRemaining` on a transfer, a sync or an attestation | the profile's small print, fresh with every refresh |
 | (verify) | `verify: {url, headers, idField}` on a transfer, a sync or an attestation | the request the watch may make itself, written by the core's provider (`WatchVerificationRequest`); the token in it is the session's at the time |
 | (developer) | `developer: Boolean` on every message | the phone's developer mode, the gate for the watch's developer page: the menu key then opens a menu whose second entry shows what the watch holds and runs its own request to the server, with the HTTP code, the outcome and the round trip |
 | revoke | `custody: REVOKED`, `custodyAt`, `reason`, `fingerprint` | 48-hour revoke, card moved elsewhere, not set up |
@@ -132,6 +132,18 @@ identifier, is what lets the attestation reach the watch while the app is
 in the background; on Android the SDK goes through Garmin Connect
 Mobile, which is always up. The profile shows the lease as "Confirmed
 until", 48 hours from the refresh the last attestation came from.
+
+## Glance and photo
+
+A watch app can sit in the glance loop, and this one does (`CardGlance.mc`,
+marked `(:glance)` with the few strings it uses): the app's name, and under
+it where the card is and what is left this period, read straight from
+Storage. The app's `onStart` does nothing because it runs for the glance
+too; the link and the check are made with the full app's view.
+
+The photo's standing with MultiSport rides with the small print
+(`photoStatus`): a rejected or unchecked photo withholds the code and says
+so, with a line on the profile, as the Apple Watch and Wear OS do.
 
 ## Reclaim
 
