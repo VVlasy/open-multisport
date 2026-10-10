@@ -29,11 +29,15 @@ object WatchChoice {
     private val _current = MutableStateFlow<Kind?>(null)
     val current: StateFlow<Kind?> = _current.asStateFlow()
 
-    /** Reads the stored choice, once, at app start. */
+    /**
+     * Reads the stored choice, once, at app start - the stored choice and
+     * nothing else: a Garmin the link remembers is not a Garmin chosen, or
+     * Settings and the sheet would keep calling it the watch after the card
+     * came back.
+     */
     fun load(context: Context) {
         val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
         _current.value = stored?.let { name -> Kind.entries.firstOrNull { it.name == name } }
-            ?: if (GarminLink.get(context).remembersAWatch) Kind.GARMIN else null
     }
 
     fun set(context: Context, kind: Kind?) {

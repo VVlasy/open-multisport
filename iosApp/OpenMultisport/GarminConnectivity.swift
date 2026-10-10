@@ -47,6 +47,11 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// Garmin over the app's own Bluetooth link, not through Garmin Connect,
     /// so a refused permission is a watch that can never be reached.
     @Published private(set) var bluetoothDenied = false
+    /// Whether the iPhone's Bluetooth is switched off altogether.
+    @Published private(set) var bluetoothOff = false
+    /// Watches Bluetooth's power and this app's permission for it. The SDK
+    /// has a central of its own; this one only listens.
+    private var bluetoothWatcher: CBCentralManager?
     /// Why the hand-off could not even be sent, in the member's words, or
     /// nil while it is on its way or has arrived. The watch's own answer -
     /// custody moving - is what settles a pending transfer; this speaks
@@ -155,6 +160,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
         let bluetooth = CBManager.authorization
         bluetoothDenied = bluetooth == .denied || bluetooth == .restricted
         print("[garmin-sync] bluetooth authorization \(bluetooth.rawValue), Garmin Connect installed \(isConnectMobileInstalled)")
+        bluetoothWatcher = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
         isTransferPending = defaults.object(forKey: pendingStampKey) != nil
         isReclaimPending = defaults.bool(forKey: reclaimPendingKey)
         if let stored = defaults.object(forKey: lastContactKey) as? Date { lastContactAt = stored }
@@ -581,6 +587,14 @@ final class GarminConnectivity: NSObject, ObservableObject {
             ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
             probeApp(on: device)
         }
+    }
+}
+
+extension GarminConnectivity: CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        bluetoothOff = central.state == .poweredOff
+        bluetoothDenied = central.state == .unauthorized
+        print("[garmin-sync] bluetooth state \(central.state.rawValue)")
     }
 }
 

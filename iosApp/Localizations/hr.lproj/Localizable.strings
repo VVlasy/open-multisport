@@ -381,3 +381,6 @@
 "No watch found" = "Sat nije pronađen";
 "No Apple Watch is paired with this iPhone, and no Garmin has been chosen in Garmin Connect. Pair an Apple Watch and install Open Multisport on it, or pick a Garmin that has the app, to check in from your wrist." = "S ovim iPhoneom nije uparen Apple Watch, a u Garmin Connectu nije odabran Garmin. Uparite Apple Watch i instalirajte Open Multisport na njega, ili odaberite Garmin koji ima aplikaciju, da biste se prijavljivali sa zapešća.";
 "Garmin Connect opens with the watches it is paired with. Pick yours with the Open Multisport app installed and come back here." = "Garmin Connect otvara se sa satovima s kojima je uparen. Odaberite svoj s instaliranom aplikacijom Open Multisport i vratite se ovamo.";
+"Bluetooth is off" = "Bluetooth je isključen";
+"The card reaches your Garmin over Bluetooth. Turn Bluetooth on in this iPhone's Settings, then try again." = "Kartica do vašeg Garmina stiže preko Bluetootha. Uključite Bluetooth u Postavkama ovog iPhonea i pokušajte ponovno.";
+"Open Settings" = "Otvori Postavke";

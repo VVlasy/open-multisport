@@ -210,9 +210,9 @@
     <string name="settings_transfer_to_watch">Přenést kartu do hodinek</string>
     <string name="settings_return_to_phone">Vrátit kartu do telefonu</string>
     <string name="settings_revoke_48h">Odvolat z hodinek (48 h bez spojení)</string>
-    <string name="settings_force_remove">Odebrat z hodinek násilím</string>
-    <string name="force_remove_title">Odebrat kartu z hodinek násilím?</string>
-    <string name="force_remove_action">Odebrat násilím</string>
+    <string name="settings_force_remove">Vynutit odebrání z hodinek</string>
+    <string name="force_remove_title">Vynutit odebrání karty z hodinek?</string>
+    <string name="force_remove_action">Vynutit odebrání</string>
     <string name="force_remove_detail">Hodinky nejsou v dosahu, takže registrace karty se z nich nemůže vrátit. Karta se tady teď smaže a na hodinkách se zablokuje, jakmile se příště připojí.\n\nAbyste kartu na tomto telefonu mohli používat znovu, odhlaste se a znovu přihlaste: MultiSport to bere jako nové zařízení a požádá vás o nové ověření fotky. Pokud hodinky ještě máte, dejte je blíž a použijte místo toho Vrátit kartu do telefonu.</string>
     <string name="settings_use_here_again">Používat kartu znovu na tomto telefonu</string>
     <string name="settings_connection_details">Podrobnosti spojení</string>

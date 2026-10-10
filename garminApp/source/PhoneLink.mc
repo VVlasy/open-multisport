@@ -46,6 +46,9 @@ class PhoneLink {
             // A newer phone build: keep what we have rather than half-read it.
             return;
         }
+        // Any word from the phone is the phone answering: what a mirror
+        // needs to keep drawing.
+        Custody.notePhoneContact(Custody.nowMillis());
 
         var lang = payload.get("lang");
         if (lang instanceof String) { Toybox.Application.Storage.setValue(Custody.K_LANGUAGE, lang); }

@@ -93,6 +93,7 @@ fun CustodyProgressSheet(
     var awaitingGarmin by remember { mutableStateOf(false) }
     var pickingGarmin by remember { mutableStateOf(false) }
     val garminDevices by (viewModel?.garmin?.devices ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList())).collectAsStateWithLifecycle()
+    val watchChoiceNow by WatchChoice.current.collectAsStateWithLifecycle()
     val garminProbing by (viewModel?.garmin?.probing ?: kotlinx.coroutines.flow.MutableStateFlow(0)).collectAsStateWithLifecycle()
     val wearBlockNow = viewModel?.let { wearBlock(it) }
     val garminBlockNow = viewModel?.let { garminBlock(it) }
@@ -164,10 +165,14 @@ fun CustodyProgressSheet(
                                 if (installedGarmins.size == 1) installedGarmins[0].name else stringResource(R.string.watch_kind_garmin),
                                 Modifier.weight(1f),
                             ) {
+                                // A Garmin chosen at an earlier hand-off is taken
+                                // straight; after the card came back the choice is
+                                // forgotten and the link is asked afresh.
+                                val confirmed = watchChoiceNow == WatchChoice.Kind.GARMIN
                                 when {
-                                    installedGarmins.size == 1 -> chosen = CardViewModel.TransferTarget.Garmin(installedGarmins[0])
-                                    installedGarmins.size > 1 -> pickingGarmin = true
-                                    garminDevices.isEmpty() || garminProbing > 0 -> { awaitingGarmin = true; viewModel?.chooseWatch(WatchChoice.Kind.GARMIN) }
+                                    installedGarmins.size == 1 && confirmed -> chosen = CardViewModel.TransferTarget.Garmin(installedGarmins[0])
+                                    installedGarmins.size > 1 && confirmed -> pickingGarmin = true
+                                    garminDevices.isEmpty() || garminProbing > 0 || !confirmed -> { awaitingGarmin = true; viewModel?.chooseWatch(WatchChoice.Kind.GARMIN) }
                                     else -> kindBlock = garminBlockNow
                                 }
                             }

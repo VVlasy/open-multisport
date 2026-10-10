@@ -23,6 +23,7 @@
     <string id="OnPhone" scope="glance">Kart telefonunuzda</string>
     <string id="PhoneAway">Telefon erişim dışında</string>
     <string id="PhoneAwayDetail">Kart telefonunuzda. Yaklaştırın, kod burada görünür.</string>
+    <string id="LookingForPhone">Telefon aranıyor…</string>
     <string id="StatusActive">Etkin</string>
     <string id="StatusSuspended">Askıda</string>
     <string id="StatusExpired">Süresi dolmuş</string>

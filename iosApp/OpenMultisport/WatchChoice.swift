@@ -17,11 +17,12 @@ enum WatchChoice: String {
     static let key = "watch.choice"
 
     static var current: WatchChoice? {
+        // The stored choice and nothing else: a Garmin remembered by the
+        // picker is not a Garmin chosen, or Settings and the sheet would
+        // keep calling it the watch after the card came back.
         get {
-            if let raw = UserDefaults.standard.string(forKey: key), let choice = WatchChoice(rawValue: raw) {
-                return choice
-            }
-            return GarminConnectivity.hasRememberedDevices ? .garmin : nil
+            guard let raw = UserDefaults.standard.string(forKey: key) else { return nil }
+            return WatchChoice(rawValue: raw)
         }
         set { UserDefaults.standard.set(newValue?.rawValue, forKey: key) }
     }

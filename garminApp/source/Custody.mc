@@ -52,6 +52,7 @@ module Custody {
     const K_VERIFY_ATTEMPT = "verifyAt";  // String of epoch millis, the last attempt
     const K_DEVELOPER = "developer";      // Boolean: the phone's developer mode, as last sent
     const K_MIRROR_ID = "mirrorId";       // the id while the phone holds the card and this watch mirrors it
+    const K_PHONE_CONTACT = "phoneAt";    // String of epoch millis: the last message from the phone
 
     // ── Reading ───────────────────────────────────────────────────────
 
@@ -268,6 +269,23 @@ module Custody {
         return custody().equals("PHONE") && mirrorId() != null && card() != null;
     }
 
+    // A mirror draws only with the phone answering: Bluetooth says connected
+    // for a while after the phone has gone quiet, so the word of the link
+    // is not enough. The phone's last message must be this recent, and the
+    // card page asks for one every MIRROR_PING_MILLIS while it mirrors.
+    const MIRROR_FRESH_MILLIS = 3l * 60l * 1000l;
+    const MIRROR_PING_MILLIS = 60l * 1000l;
+
+    function lastPhoneContact() as Long? {
+        var value = Storage.getValue(K_PHONE_CONTACT);
+        return value instanceof String ? (value as String).toLong() : null;
+    }
+    function notePhoneContact(nowMillis as Long) as Void { Storage.setValue(K_PHONE_CONTACT, nowMillis.toString()); }
+    function isPhoneAnswering(nowMillis as Long) as Boolean {
+        var last = lastPhoneContact();
+        return last != null && nowMillis - last < MIRROR_FRESH_MILLIS;
+    }
+
     // The id a code is minted from: the one held, else the mirror's.
     function codeId() as String? {
         var held = installationId();
@@ -281,7 +299,7 @@ module Custody {
     // prevent.
     function canShowCode(nowMillis as Long) as Boolean {
         if (isPhotoRejected() || isPhotoPending()) { return false; }
-        if (isMirroring()) { return System.getDeviceSettings().phoneConnected; }
+        if (isMirroring()) { return System.getDeviceSettings().phoneConnected && isPhoneAnswering(nowMillis); }
         if (!isTransferred()) { return false; }
         if (installationId() == null || card() == null) { return false; }
         return isLeaseValid(nowMillis);

@@ -64,6 +64,12 @@ class CardView extends WatchUi.View {
     private var _photoTimer as Timer.Timer?;
     const PHOTO_MILLIS = 5000;
 
+    // Whether the code was drawn at the last update, and when the mirror
+    // last asked the phone for a word - logged on every change, so the
+    // watch's reasons can be read back over USB.
+    private var _codeShown as Boolean = false;
+    private var _lastPing as Long = 0l;
+
     function initialize() {
         View.initialize();
     }
@@ -259,7 +265,21 @@ class CardView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, top + gap / 2, Graphics.FONT_XTINY, clockNow(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        if (!Custody.canShowCode(nowMillis)) {
+        var canShow = Custody.canShowCode(nowMillis);
+        if (canShow != _codeShown) {
+            _codeShown = canShow;
+            var last = Custody.lastPhoneContact();
+            System.println("code: " + (canShow ? "shown" : "withheld") + " custody=" + Custody.custody()
+                + " mirror=" + (Custody.mirrorId() != null) + " phone=" + System.getDeviceSettings().phoneConnected
+                + " contactAge=" + (last != null ? ((nowMillis - last) / 1000l).toString() + "s" : "never"));
+        }
+        // A mirror keeps the phone talking: a check-in every minute, which
+        // the phone answers with the sync, is what keeps the code drawn.
+        if (Custody.isMirroring() && nowMillis - _lastPing >= Custody.MIRROR_PING_MILLIS) {
+            _lastPing = nowMillis;
+            getApp().pingPhone();
+        }
+        if (!canShow) {
             dropQr();
             drawUnavailable(dc, panelTop + side / 2 - 40, card);
             return;
@@ -545,8 +565,10 @@ class CardView extends WatchUi.View {
             }
         } else if (Custody.isMirroring()) {
             // The phone holds the card and sent the id for the mirror, but
-            // is out of reach: the code would be a duplicate nobody vouches for.
-            lines.add(str(Rez.Strings.PhoneAway));
+            // is out of reach - or connected and yet to answer: the code
+            // would be a duplicate nobody vouches for.
+            colour = Graphics.COLOR_LT_GRAY;
+            lines.add(str(System.getDeviceSettings().phoneConnected ? Rez.Strings.LookingForPhone : Rez.Strings.PhoneAway));
             lines.add(str(Rez.Strings.PhoneAwayDetail));
         } else if (!Custody.isTransferred()) {
             lines.add(str(Rez.Strings.CardOnPhone));

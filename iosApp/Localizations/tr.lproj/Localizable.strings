@@ -381,3 +381,6 @@
 "No watch found" = "Saat bulunamadı";
 "No Apple Watch is paired with this iPhone, and no Garmin has been chosen in Garmin Connect. Pair an Apple Watch and install Open Multisport on it, or pick a Garmin that has the app, to check in from your wrist." = "Bu iPhone ile eşlenmiş Apple Watch yok ve Garmin Connect'te Garmin seçilmemiş. Bileğinizden giriş yapmak için bir Apple Watch eşleyip üzerine Open Multisport yükleyin veya uygulamanın bulunduğu bir Garmin seçin.";
 "Garmin Connect opens with the watches it is paired with. Pick yours with the Open Multisport app installed and come back here." = "Garmin Connect eşlendiği saatlerle açılır. Open Multisport uygulaması yüklü olanınızı seçin ve buraya geri dönün.";
+"Bluetooth is off" = "Bluetooth kapalı";
+"The card reaches your Garmin over Bluetooth. Turn Bluetooth on in this iPhone's Settings, then try again." = "Kart Garmin'inize Bluetooth üzerinden ulaşır. Bu iPhone'un Ayarlar'ında Bluetooth'u açın ve yeniden deneyin.";
+"Open Settings" = "Ayarlar'ı aç";

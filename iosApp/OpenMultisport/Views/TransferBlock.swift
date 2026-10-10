@@ -14,6 +14,8 @@ struct TransferBlock {
     let tint: Color
     /// A Garmin's absence, which Garmin Connect's picker can mend.
     var isGarmin: Bool = false
+    /// Bluetooth refused or off: what mends it is the Settings app.
+    var opensSettings: Bool = false
 
     /// Why the card itself cannot be handed over, whatever the watch: no card
     /// loaded, not set up here, the photo not accepted. Nil when the card is
@@ -100,7 +102,18 @@ struct TransferBlock {
                 detail: L("The card reaches your Garmin over Bluetooth. Allow Bluetooth for Open Multisport in the iPhone's Settings, then try again."),
                 symbol: "antenna.radiowaves.left.and.right.slash",
                 tint: .orange,
-                isGarmin: true
+                isGarmin: true,
+                opensSettings: true
+            )
+        }
+        if garmin.bluetoothOff {
+            return TransferBlock(
+                title: L("Bluetooth is off"),
+                detail: L("The card reaches your Garmin over Bluetooth. Turn Bluetooth on in this iPhone's Settings, then try again."),
+                symbol: "antenna.radiowaves.left.and.right.slash",
+                tint: .orange,
+                isGarmin: true,
+                opensSettings: true
             )
         }
         if garmin.devices.isEmpty {

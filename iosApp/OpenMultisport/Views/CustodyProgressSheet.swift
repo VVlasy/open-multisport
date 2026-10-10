@@ -69,7 +69,16 @@ struct CustodyProgressSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                if kindBlock.isGarmin {
+                if kindBlock.opensSettings {
+                    // iOS asks for Bluetooth once; after a refusal, or with
+                    // it switched off, the way back is the Settings app.
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    } label: {
+                        Label("Open Settings", systemImage: "gear")
+                    }
+                    .buttonStyle(.bordered)
+                } else if kindBlock.isGarmin {
                     Button {
                         self.kindBlock = nil
                         awaitingGarmin = true
@@ -251,11 +260,16 @@ struct CustodyProgressSheet: View {
     /// about waits; a watch without the app is said so.
     private func chooseGarmin() {
         let installed = garmin.devices.filter(\.appInstalled)
-        if installed.count == 1 {
+        // A Garmin chosen at an earlier hand-off is taken straight. After the
+        // card came back the choice is forgotten, and Garmin Connect is
+        // asked again - even though it will name the same watch - so the
+        // member sees the Garmin chosen afresh.
+        let confirmed = WatchChoice.current == .garmin
+        if installed.count == 1, confirmed {
             chosen = .garmin(installed[0])
-        } else if installed.count > 1 {
+        } else if installed.count > 1, confirmed {
             pickingGarmin = true
-        } else if garmin.devices.isEmpty || !garmin.isReady {
+        } else if garmin.devices.isEmpty || !garmin.isReady || !confirmed {
             awaitingGarmin = true
             garmin.chooseDevices()
         } else if garmin.probing > 0 {

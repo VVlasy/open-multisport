@@ -45,6 +45,14 @@ class OpenMultisportApp extends Application.AppBase {
         if (check != null) { check.run(force); }
     }
 
+    // A word to the phone, for the mirror: the check-in, which the phone
+    // answers with the sync.
+    (:typecheck(disableGlanceCheck))
+    function pingPhone() as Void {
+        var link = _link;
+        if (link != null) { link.checkIn(); }
+    }
+
     function onStop(state as Dictionary?) as Void {
         _link = null;
         _verify = null;

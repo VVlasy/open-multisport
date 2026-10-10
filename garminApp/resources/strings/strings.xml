@@ -23,6 +23,7 @@
     <string id="OnPhone" scope="glance">Card on your phone</string>
     <string id="PhoneAway">Phone out of reach</string>
     <string id="PhoneAwayDetail">The card is on your phone. Bring it near and the code shows here.</string>
+    <string id="LookingForPhone">Looking for your phone…</string>
     <string id="StatusActive">Active</string>
     <string id="StatusSuspended">Suspended</string>
     <string id="StatusExpired">Expired</string>

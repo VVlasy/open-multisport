@@ -23,6 +23,7 @@
     <string id="OnPhone" scope="glance">Kartica na telefonu</string>
     <string id="PhoneAway">Telefon izvan dometa</string>
     <string id="PhoneAwayDetail">Kartica je na telefonu. Približite ga i kod se prikazuje ovdje.</string>
+    <string id="LookingForPhone">Tražim telefon…</string>
     <string id="StatusActive">Aktivna</string>
     <string id="StatusSuspended">Obustavljena</string>
     <string id="StatusExpired">Istekla</string>

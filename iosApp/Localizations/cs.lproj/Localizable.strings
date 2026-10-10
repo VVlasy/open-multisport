@@ -366,9 +366,9 @@
 "Not sent yet" = "Zatím neodesláno";
 "Try again" = "Zkusit znovu";
 "Reset Garmin connection" = "Zapomenout spojení s Garminem";
-"Force remove from watch" = "Odebrat z hodinek násilím";
-"Force remove the card from the watch?" = "Odebrat kartu z hodinek násilím?";
-"Force remove" = "Odebrat násilím";
+"Force remove from watch" = "Vynutit odebrání z hodinek";
+"Force remove the card from the watch?" = "Vynutit odebrání karty z hodinek?";
+"Force remove" = "Vynutit odebrání";
 "The watch can't be reached, so the card's registration can't come back from it. The card is cleared here now and blocked on the watch when it next connects.\n\nTo use the card on this iPhone again, sign out and sign in again: MultiSport treats this as a new device and asks you to verify your photo again. If you still have the watch, bring it near and use Return card to phone instead." = "Hodinky nejsou v dosahu, takže registrace karty se z nich nemůže vrátit. Karta se tady teď smaže a na hodinkách se zablokuje, jakmile se příště připojí.\n\nAbyste kartu na tomto iPhonu mohli používat znovu, odhlaste se a znovu přihlaste: MultiSport to bere jako nové zařízení a požádá vás o nové ověření fotky. Pokud hodinky ještě máte, dejte je blíž a použijte místo toho Vrátit kartu do telefonu.";
 "Garmin Connect can't reach your watch right now. Check that it is on, near this iPhone and connected in Garmin Connect, then try again." = "Garmin Connect se teď k hodinkám nedostane. Zkontrolujte, že jsou zapnuté, blízko tohoto iPhonu a v Garmin Connect připojené, a zkuste to znovu.";
 "Can't see the watch app" = "Aplikaci na hodinkách nelze ověřit";
@@ -385,3 +385,6 @@
 "No watch found" = "Nenalezeny žádné hodinky";
 "No Apple Watch is paired with this iPhone, and no Garmin has been chosen in Garmin Connect. Pair an Apple Watch and install Open Multisport on it, or pick a Garmin that has the app, to check in from your wrist." = "S tímto iPhonem nejsou spárovány žádné Apple Watch a v Garmin Connect nejsou vybrány žádné hodinky Garmin. Spárujte Apple Watch a nainstalujte na ně Open Multisport, nebo vyberte Garmin s touto aplikací, abyste se mohli odbavit z ruky.";
 "Garmin Connect opens with the watches it is paired with. Pick yours with the Open Multisport app installed and come back here." = "Otevře se Garmin Connect s hodinkami, které má spárované. Vyberte ty s nainstalovanou aplikací Open Multisport a vraťte se sem.";
+"Bluetooth is off" = "Bluetooth je vypnutý";
+"The card reaches your Garmin over Bluetooth. Turn Bluetooth on in this iPhone's Settings, then try again." = "Karta se na Garmin dostává přes Bluetooth. Zapněte Bluetooth v Nastavení tohoto iPhonu a zkuste to znovu.";
+"Open Settings" = "Otevřít Nastavení";

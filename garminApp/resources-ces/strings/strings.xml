@@ -23,6 +23,7 @@
     <string id="OnPhone" scope="glance">Karta v telefonu</string>
     <string id="PhoneAway">Telefon mimo dosah</string>
     <string id="PhoneAwayDetail">Karta je v telefonu. Dejte ho blíž a kód se ukáže tady.</string>
+    <string id="LookingForPhone">Hledám telefon…</string>
     <string id="StatusActive">Aktivní</string>
     <string id="StatusSuspended">Pozastavená</string>
     <string id="StatusExpired">Vypršelá</string>
