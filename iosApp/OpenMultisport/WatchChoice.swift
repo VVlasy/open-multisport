@@ -1,5 +1,6 @@
 import Foundation
 import Shared
+import SwiftUI
 
 /// Which watch the member uses with this iPhone: an Apple Watch or a Garmin.
 ///
@@ -39,12 +40,34 @@ enum WatchChoice: String {
         }
     }
 
-    /// The glyph the choice is drawn with. No Garmin mark ships with the app;
-    /// the round watch with waves is the one Settings already uses for it.
+    /// A small symbol for rows and pills.
     var systemImage: String {
         switch self {
         case .apple: return "applewatch"
         case .garmin: return "applewatch.radiowaves.left.and.right"
+        }
+    }
+
+    /// The mark the choice is drawn with where it is the button: Garmin's
+    /// wordmark (the asset has a white-lettered variant for dark mode), and
+    /// for the Apple Watch Apple's own product symbol - Apple does not allow
+    /// its logo or the Watch logotype in a third-party app, and the symbol
+    /// is the depiction it provides.
+    @ViewBuilder
+    var mark: some View {
+        switch self {
+        case .apple:
+            Image(systemName: "applewatch.watchface")
+                .font(.system(size: 46))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.primary)
+                .frame(height: 48)
+        case .garmin:
+            Image("GarminLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 34)
+                .frame(height: 48)
         }
     }
 }

@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.LaunchedEffect
@@ -161,7 +160,7 @@ fun CustodyProgressSheet(
                         // Each answers for its kind when tapped.
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                             KindGlyph(
-                                Icons.Default.Sensors,
+                                { WatchMark(WatchChoice.Kind.GARMIN) },
                                 if (installedGarmins.size == 1) installedGarmins[0].name else stringResource(R.string.watch_kind_garmin),
                                 Modifier.weight(1f),
                             ) {
@@ -173,7 +172,7 @@ fun CustodyProgressSheet(
                                 }
                             }
                             VerticalDivider(Modifier.fillMaxHeight())
-                            KindGlyph(Icons.Default.Watch, stringResource(R.string.watch_kind_wear), Modifier.weight(1f)) {
+                            KindGlyph({ WatchMark(WatchChoice.Kind.WEAR) }, stringResource(R.string.watch_kind_wear), Modifier.weight(1f)) {
                                 if (wearBlockNow != null) kindBlock = wearBlockNow else chosen = CardViewModel.TransferTarget.Wear
                             }
                         }
@@ -300,13 +299,13 @@ fun CardElsewhereSheet(onSetUp: () -> Unit, onSignOut: () -> Unit) {
 
 /** One of the two glyphs of the watch choice: the kind's icon over its name. */
 @Composable
-private fun KindGlyph(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun KindGlyph(mark: @Composable () -> Unit, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.clickable(onClick = onClick).padding(vertical = 10.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
+        mark()
         Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
     }
 }

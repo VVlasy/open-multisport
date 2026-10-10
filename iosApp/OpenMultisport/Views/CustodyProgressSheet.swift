@@ -201,11 +201,11 @@ struct CustodyProgressSheet: View {
     private func kindButton(_ kind: WatchChoice, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 8) {
-                Image(systemName: kind.systemImage)
-                    .font(.system(size: 42))
+                kind.mark
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .multilineTextAlignment(.center)
+                    .foregroundStyle(Color.accentColor)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)

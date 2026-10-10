@@ -290,10 +290,10 @@ struct CardScreen: View {
             }
         } label: {
             VStack(spacing: 8) {
-                Image(systemName: choice.systemImage)
-                    .font(.system(size: 42))
+                choice.mark
                 Text(choice.title)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)

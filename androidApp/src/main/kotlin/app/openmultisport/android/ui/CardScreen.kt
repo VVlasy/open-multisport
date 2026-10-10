@@ -85,10 +85,8 @@ import app.openmultisport.core.model.UsageSummary
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.ui.graphics.vector.ImageVector
 import app.openmultisport.android.WatchChoice
 
 /** How much room the check-in code takes. Whatever stands in for it uses the same. */
@@ -391,21 +389,21 @@ private fun WatchSelectionPanel(onChoose: (WatchChoice.Kind) -> Unit) {
         Text(stringResource(R.string.watch_select_detail), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, textAlign = TextAlign.Center)
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            WatchChoiceButton(Icons.Default.Sensors, stringResource(R.string.watch_kind_garmin), Modifier.weight(1f)) { onChoose(WatchChoice.Kind.GARMIN) }
+            WatchChoiceButton({ WatchMark(WatchChoice.Kind.GARMIN) }, stringResource(R.string.watch_kind_garmin), Modifier.weight(1f)) { onChoose(WatchChoice.Kind.GARMIN) }
             VerticalDivider(Modifier.fillMaxHeight())
-            WatchChoiceButton(Icons.Default.Watch, stringResource(R.string.watch_kind_wear), Modifier.weight(1f)) { onChoose(WatchChoice.Kind.WEAR) }
+            WatchChoiceButton({ WatchMark(WatchChoice.Kind.WEAR) }, stringResource(R.string.watch_kind_wear), Modifier.weight(1f)) { onChoose(WatchChoice.Kind.WEAR) }
         }
     }
 }
 
 @Composable
-private fun WatchChoiceButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun WatchChoiceButton(mark: @Composable () -> Unit, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.clickable(onClick = onClick).padding(vertical = 10.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
+        mark()
         Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     }
 }
