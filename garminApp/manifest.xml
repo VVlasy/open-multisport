@@ -14,7 +14,7 @@
         name="@Strings.AppName"
         entry="OpenMultisportApp"
         launcherIcon="@Drawables.LauncherIcon"
-        minApiLevel="3.2.0">
+        minApiLevel="3.3.0">
         <iq:products>
             <!-- fenix 7 family -->
             <iq:product id="fenix7"/>

@@ -24,4 +24,6 @@
     <string id="Inactive">Card inactive</string>
     <string id="CodeHere">Active · code on this watch</string>
     <string id="CodeWithheld">Code withheld · see the code page</string>
+    <string id="ConfirmedUntil">Confirmed until $1$</string>
+    <string id="TapForCode">Tap for the code</string>
 </strings>

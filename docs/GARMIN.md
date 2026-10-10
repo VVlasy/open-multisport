@@ -32,6 +32,25 @@ Two consequences:
   code is withheld until the phone sorts the registration out. The id itself
   never crosses the link again after the transfer.
 
+## The screen
+
+Two pages. The code page is white, the symbol as large as the circle
+takes (the inscribed square), redrawn from the clock every three seconds;
+with no code to show it says why in a sentence. The card page is a watch
+page - dark, taller than the screen, scrolling - with the member's photo
+large at the top, the holder, the number, the plan, whether the card is
+active and where the code is, and until when the phone's last confirmation
+is good. Tap, the select key or a sideways swipe turn between them; on the
+card page the finger drags the content, a flick carries it on, and the up
+and down keys move a page at a time, all eased by `WatchUi.animate`. The
+menu key asks the phone for the card afresh.
+
+Nothing heavy runs inside a screen update. A real watch kills a callback
+that runs long (the simulator does not), so the QR encode and the photo's
+painting are jobs stepped from a 50 ms timer, each step a bounded piece
+of work, while the last finished result stays on screen (`QrCode.mc`,
+`Avatar.mc`).
+
 ## The protocol
 
 Messages are Connect IQ dictionaries. The shapes live in one place,

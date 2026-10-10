@@ -42,9 +42,10 @@ review is lighter than Apple's but it is a review.
 - [ ] `type="watch-app"` - a full-screen app launched from the apps list, which
       is what a turnstile needs. Not a widget (no Communications in the
       background on older firmware) and not a data field.
-- [ ] `minApiLevel="3.2.0"` - the floor for `Cryptography.Hash` (3.0.0) and
-      the `Storage` API the custody record uses. Raising it drops older
-      watches from the product list; lowering it breaks the fingerprint check.
+- [ ] `minApiLevel="3.3.0"` - the floor for `Cryptography.Hash` (3.0.0), the
+      `Storage` API the custody record uses (2.4.0) and the drag events the
+      card page scrolls on (3.3.0). Raising it drops older watches from the
+      product list; lowering it breaks the scroll or the fingerprint check.
 - [ ] `permissions` - `Communications` only. Every permission is shown to the
       user at install; the fewer the better, and this app genuinely needs one.
 - [ ] `languages` - `eng` and `ces` ship; adding a language means a

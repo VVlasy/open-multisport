@@ -42,11 +42,15 @@ key="${CIQ_DEVELOPER_KEY:-$HOME/.garmin/connectiq/developer_key}"
 # monkeydo only pushes to a simulator that is already up. On macOS the SDK
 # ships it as an app bundle; elsewhere as a binary that must stay running.
 start_simulator() {
+  # By process name, not command line: pgrep -f also matched a parent shell
+  # whose own command line named the simulator, and the launch was skipped.
+  if pgrep -x -q simulator; then return; fi
   if [ "$(uname)" = "Darwin" ]; then
-    pgrep -q -f "ConnectIQ.app/Contents/MacOS" || { open -a "$sdk/bin/ConnectIQ.app"; sleep 8; }
+    open -a "$sdk/bin/ConnectIQ.app"
   else
-    pgrep -q -f "$sdk/bin/simulator" || { "$sdk/bin/simulator" & sleep 8; }
+    "$sdk/bin/simulator" &
   fi
+  sleep 10
 }
 
 mkdir -p bin
@@ -60,8 +64,15 @@ if [ -n "$test" ]; then
   out="bin/OpenMultisport-$device-test.prg"
   "$sdk/bin/monkeyc" -d "$device" -o "$out" -f monkey.jungle -y "$key" -w -t $typecheck
   start_simulator
-  # monkeydo exits non-zero after a clean run; the verdict is in its output.
-  "$sdk/bin/monkeydo" "$out" "$device" -t | tee bin/test-results.txt || true
+  # monkeydo exits non-zero after a clean run, so the verdict is read from
+  # its output; and a simulator still starting answers with nothing, so the
+  # push is tried a few times.
+  for attempt in 1 2 3 4; do
+    "$sdk/bin/monkeydo" "$out" "$device" -t | tee bin/test-results.txt || true
+    grep -q "RESULTS" bin/test-results.txt && break
+    echo "(no answer from the simulator yet, attempt $attempt)" >&2
+    sleep 5
+  done
   if grep -q -E "FAILED|ERROR" bin/test-results.txt; then echo "Tests failed." >&2; exit 1; fi
   grep -q "PASSED" bin/test-results.txt || { echo "No test results in the simulator output." >&2; exit 1; }
   exit 0

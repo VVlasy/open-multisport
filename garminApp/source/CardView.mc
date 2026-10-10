@@ -8,9 +8,11 @@ import Toybox.WatchUi;
 // The card screen, two pages. The code page: the code as large as the
 // display takes, a fresh one every three seconds (the official app's
 // cadence), or one sentence saying why there is no code and what fixes it.
-// The card page, a swipe or a tap away: whose card it is, its number and
-// plan, and whether it is active - what the Apple and Wear OS apps show
-// beside their codes.
+// The card page, a tap or a sideways swipe away: the photo, whose card it
+// is, its number and plan, whether it is active and until when it is
+// confirmed - what the Apple and Wear OS apps show beside their codes. It
+// is taller than the screen and scrolls: under the finger on a touch
+// screen, a page at a time on the keys, both eased by WatchUi.animate.
 //
 // The code is not drawn in the update that asks for it. A real watch kills a
 // callback that runs too long, and a whole QR encode is several times that
@@ -36,6 +38,12 @@ class CardView extends WatchUi.View {
     private var _tooLong as Boolean = false;
     // 0 is the code, 1 the card's face.
     private var _page as Number = 0;
+    // How far the card page's content has moved up, in pixels. Public, as
+    // WatchUi.animate drives it by name; Numeric, as the animator sets
+    // fractions on the way.
+    var scrollOffset as Numeric = 0;
+    private var _contentHeight as Number = 0;
+    private var _screenHeight as Number = 0;
     // The member's photo, painted (Avatar.Builder) - or being painted.
     private var _avatar as Avatar.Builder?;
     private var _avatarBuilder as Avatar.Builder?;
@@ -64,8 +72,38 @@ class CardView extends WatchUi.View {
     // the card page - the code page asks for a fresh one on return.
     function togglePage() as Void {
         _page = 1 - _page;
+        WatchUi.cancelAllAnimations();
+        scrollOffset = 0;
         if (_page == 1) { dropJob(); }
         WatchUi.requestUpdate();
+    }
+
+    function isCardPage() as Boolean { return _page == 1; }
+
+    // A key press's worth of scrolling.
+    function pageHeight() as Number { return _screenHeight * 6 / 10; }
+
+    // Under the finger: no easing, and any easing under way is dropped.
+    function scrollBy(delta as Number) as Void {
+        WatchUi.cancelAllAnimations();
+        scrollOffset = clampScroll(scrollOffset.toNumber() + delta);
+        WatchUi.requestUpdate();
+    }
+
+    // Eased to a stop: a key press, a flick, the tail of a drag.
+    function fling(delta as Number) as Void {
+        var from = scrollOffset.toNumber();
+        var target = clampScroll(from + delta);
+        if (target == from) { return; }
+        WatchUi.cancelAllAnimations();
+        WatchUi.animate(self, :scrollOffset, WatchUi.ANIM_TYPE_EASE_OUT, from, target, 0.35, null);
+    }
+
+    private function clampScroll(value as Number) as Number {
+        var max = _contentHeight - _screenHeight;
+        if (max < 0) { max = 0; }
+        if (value < 0) { return 0; }
+        return value > max ? max : value;
     }
 
     // Storage changed under us - the phone said something. Drop the symbol
@@ -218,22 +256,30 @@ class CardView extends WatchUi.View {
         }
     }
 
-    // The card's face: the mark, the holder, the number, the plan, and a
-    // line on whether it is active and where the code is. Dark, as a watch
-    // page is; the code page is white for the reader's sake.
+    // The card's face, scrolled by scrollOffset: the photo, the holder, the
+    // number, the plan, a line on whether the card is active and where the
+    // code is, how long it is confirmed for, and the way back. Dark, as a
+    // watch page is; the code page is white for the reader's sake. The
+    // content's height is measured as it is drawn, which is what the scroll
+    // is clamped to.
     private function drawFace(dc as Dc, nowMillis as Long) as Void {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         var width = dc.getWidth();
         var height = dc.getHeight();
+        _screenHeight = height;
         var cx = width / 2;
         var card = Custody.card();
 
         if (card == null || Custody.isSignedOut()) {
+            _contentHeight = height;
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, height / 2, Graphics.FONT_SMALL, str(Rez.Strings.NoCard), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             return;
         }
+
+        var top = -scrollOffset.toNumber();
+        var y = top + height * 9 / 100;
 
         // The photo if the phone sent one - painted once per launch, a few
         // rows per tick - else the mark.
@@ -242,15 +288,15 @@ class CardView extends WatchUi.View {
         if (photo != null && avatar == null && _avatarBuilder == null && Avatar.supported()) {
             startAvatar(photo);
         }
-        var y = height * 19 / 100;
         var face = avatar != null ? avatar.bitmap : null;
+        var side = height * 42 / 100;
         if (face != null) {
-            var side = height * 30 / 100;
-            dc.drawScaledBitmap(cx - side / 2, y - side / 2, side, side, face);
+            dc.drawScaledBitmap(cx - side / 2, y, side, side, face);
         } else {
             var mark = WatchUi.loadResource(Rez.Drawables.LauncherIcon) as WatchUi.BitmapResource;
-            dc.drawBitmap(cx - mark.getWidth() / 2, y - mark.getHeight() / 2, mark);
+            dc.drawBitmap(cx - mark.getWidth() / 2, y + (side - mark.getHeight()) / 2, mark);
         }
+        y += side + height * 4 / 100;
 
         var holder = card.get("holder");
         var number = card.get("number");
@@ -258,19 +304,18 @@ class CardView extends WatchUi.View {
         var active = card.get("active");
 
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        y = height * 40 / 100;
         if (holder instanceof String && (holder as String).length() > 0) {
-            drawFitted(dc, cx, y, Graphics.FONT_SMALL, holder as String, width - 40);
-            y += dc.getFontHeight(Graphics.FONT_SMALL) + 2;
+            drawFitted(dc, cx, y, Graphics.FONT_MEDIUM, holder as String, width - 40);
+            y += dc.getFontHeight(Graphics.FONT_MEDIUM) + 2;
         }
         if (number instanceof String) {
-            drawFitted(dc, cx, y, Graphics.FONT_MEDIUM, number as String, width - 30);
-            y += dc.getFontHeight(Graphics.FONT_MEDIUM) + 2;
+            drawFitted(dc, cx, y, Graphics.FONT_LARGE, number as String, width - 30);
+            y += dc.getFontHeight(Graphics.FONT_LARGE) + 2;
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         if (plan instanceof String && (plan as String).length() > 0) {
-            drawFitted(dc, cx, y, Graphics.FONT_XTINY, plan as String, width - 40);
-            y += dc.getFontHeight(Graphics.FONT_XTINY) + 4;
+            drawFitted(dc, cx, y, Graphics.FONT_SMALL, plan as String, width - 40);
+            y += dc.getFontHeight(Graphics.FONT_SMALL) + 6;
         }
 
         // Active or not, then where the code is: here, on the phone, or
@@ -291,7 +336,29 @@ class CardView extends WatchUi.View {
             colour = Graphics.COLOR_ORANGE;
         }
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
-        drawFitted(dc, cx, y, Graphics.FONT_XTINY, status, width - 40);
+        drawFitted(dc, cx, y, Graphics.FONT_TINY, status, width - 40);
+        y += dc.getFontHeight(Graphics.FONT_TINY) + 4;
+
+        // How long the phone's last confirmation is good for.
+        var until = Custody.leaseExpiresAt();
+        if (Custody.isTransferred() && until != null && !Custody.hasDrifted()) {
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            var line = Lang.format(str(Rez.Strings.ConfirmedUntil), [clockText(until)]);
+            drawFitted(dc, cx, y, Graphics.FONT_XTINY, line, width - 40);
+            y += dc.getFontHeight(Graphics.FONT_XTINY) + 4;
+        }
+
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        drawFitted(dc, cx, y, Graphics.FONT_XTINY, str(Rez.Strings.TapForCode), width - 40);
+        y += dc.getFontHeight(Graphics.FONT_XTINY);
+
+        _contentHeight = (y - top) + height * 12 / 100;
+    }
+
+    // "Tue 14:32", in the watch's clock, for a moment in epoch millis.
+    private function clockText(millis as Long) as String {
+        var info = Time.Gregorian.info(new Time.Moment((millis / 1000l).toNumber()), Time.FORMAT_MEDIUM);
+        return Lang.format("$1$ $2$:$3$", [info.day_of_week, info.hour, info.min.format("%02d")]);
     }
 
     // Centred at (cx, top), shrunk to the width by truncation if it has to be.

@@ -15,8 +15,10 @@ source/
   Custody.mc             storage, custody stamps, the lease, the fingerprint
   VisitCode.mc           MultiSport's visit code, from the id and the clock
   QrCode.mc              a QR encoder, ported from the Swift one
-  CardView.mc            the screen: the code, or the sentence saying why not
-  CardDelegate.mc        buttons: refresh, dismiss a revoke notice
+  Avatar.mc              the member's photo: raw pixels in, painted a few rows a tick
+  CardView.mc            two pages: the code (or why not), and the scrolling card
+  CardDelegate.mc        tap/select/sideways swipe turn the page; drag, flick and
+                         up/down scroll the card; menu asks the phone afresh
 manifest.xml             products, permissions (Communications only), languages
 monkey.jungle            build description
 resources/               strings, launcher icon; resources-ces/ Czech

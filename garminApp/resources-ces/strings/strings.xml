@@ -23,5 +23,7 @@
     <string id="Inactive">Karta neaktivní</string>
     <string id="CodeHere">Aktivní · kód na těchto hodinkách</string>
     <string id="CodeWithheld">Kód pozastaven · viz stránka s kódem</string>
+    <string id="ConfirmedUntil">Potvrzeno do $1$</string>
+    <string id="TapForCode">Klepnutím zobrazíte kód</string>
     <string id="CodeTooLong">Kód nelze vykreslit</string>
 </strings>
