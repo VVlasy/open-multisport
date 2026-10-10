@@ -395,8 +395,16 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// The request the watch may make itself to check the registration, as
     /// the shared core's provider writes it down; empty when signed out.
     private func verifyFields() -> [String: Any] {
-        guard let request = CoreEnvironment.client.garminVerification() else { return [:] }
-        return [GarminSync.shared.VERIFY_KEY: GarminSync.shared.encodeVerification(request: request)]
+        var out: [String: Any] = [:]
+        if let request = CoreEnvironment.client.garminVerification() {
+            out[GarminSync.shared.VERIFY_KEY] = GarminSync.shared.encodeVerification(request: request)
+        }
+        // And the sign-in the watch makes itself once that token expires:
+        // the member's credentials on the watch, by the member's choice.
+        if let login = CoreEnvironment.client.garminSignIn() {
+            out[GarminSync.shared.LOGIN_KEY] = GarminSync.shared.encodeSignIn(request: login)
+        }
+        return out
     }
 
     /// The profile's small print, with every message: the card's status by

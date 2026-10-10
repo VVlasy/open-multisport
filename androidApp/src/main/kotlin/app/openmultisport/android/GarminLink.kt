@@ -400,9 +400,11 @@ class GarminLink private constructor(context: Context) {
     }
 
     /** The request the watch may make itself to check the registration, as the shared core's provider writes it down; empty when signed out. */
-    private fun verifyFields(): Map<String, Any> {
-        val request = client.garminVerification() ?: return emptyMap()
-        return mapOf(GarminSync.VERIFY_KEY to GarminSync.encodeVerification(request))
+    private fun verifyFields(): Map<String, Any> = buildMap {
+        client.garminVerification()?.let { put(GarminSync.VERIFY_KEY, GarminSync.encodeVerification(it)) }
+        // And the sign-in the watch makes itself once that token expires: the
+        // member's credentials on the watch, by the member's choice.
+        client.garminSignIn()?.let { put(GarminSync.LOGIN_KEY, GarminSync.encodeSignIn(it)) }
     }
 
     /** The profile's small print, with every message: the card's status by name, and the visits used and left this period. */

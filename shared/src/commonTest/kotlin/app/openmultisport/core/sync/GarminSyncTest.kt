@@ -7,6 +7,7 @@ import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceFingerprint
 import app.openmultisport.core.model.Member
+import app.openmultisport.core.model.WatchSignInRequest
 import app.openmultisport.core.model.WatchVerificationRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,6 +107,17 @@ class GarminSyncTest {
         assertEquals("https://h/x", encoded["url"])
         assertEquals(mapOf("Authorization" to "Bearer t"), encoded["headers"])
         assertEquals("currentVAPhoneInstallationId", encoded["idField"])
+    }
+
+    @Test
+    fun theSignInRequestIsTheFormAndTheFieldsOfTheAnswer() {
+        val request = WatchSignInRequest("https://h/token", mapOf("Content-Type" to "application/x-www-form-urlencoded"), mapOf("username" to "u", "password" to "p"), "access_token", "expires_in")
+        val encoded = GarminSync.encodeSignIn(request)
+        assertEquals("https://h/token", encoded["url"])
+        assertEquals(mapOf("username" to "u", "password" to "p"), encoded["form"])
+        assertEquals("access_token", encoded["tokenField"])
+        assertEquals("expires_in", encoded["expiresField"])
+        assertNull(GarminSync.encodeSignIn(request.copy(expiresField = null))["expiresField"], "no lifetime field when the answer has none")
     }
 
     @Test

@@ -6,6 +6,7 @@ import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceFingerprint
 import app.openmultisport.core.model.WatchVerificationRequest
+import app.openmultisport.core.model.WatchSignInRequest
 
 /**
  * Which kind of watch is holding, or being offered, the card.
@@ -69,6 +70,9 @@ object GarminSync {
      * session's at the time, and every refresh carries the current one.
      */
     const val VERIFY_KEY: String = "verify"
+
+    /** The sign-in the watch may make itself, with every message that carries [VERIFY_KEY] - see [WatchSignInRequest]. */
+    const val LOGIN_KEY: String = "login"
 
     /**
      * True on a plain sync when the phone holds the installation id again:
@@ -184,6 +188,15 @@ object GarminSync {
         "headers" to request.headers,
         "idField" to request.installationIdField,
     )
+
+    /** The sign-in, for the watch to make itself: the form POST and the fields of the answer. */
+    fun encodeSignIn(request: WatchSignInRequest): Map<String, Any> = buildMap {
+        put("url", request.url)
+        put("headers", request.headers)
+        put("form", request.form)
+        put("tokenField", request.tokenField)
+        request.expiresField?.let { put("expiresField", it) }
+    }
 
     /** The lease renewal: the fingerprint of the server's id and when the phone last asked. */
     fun encodeAttest(fingerprint: String, verifiedAtMillis: Long, custodyAtMillis: Long): Map<String, Any> = mapOf(

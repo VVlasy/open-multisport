@@ -35,6 +35,7 @@ import app.openmultisport.core.model.SnapshotResult
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.model.StoredCredentials
 import app.openmultisport.core.model.WatchVerificationRequest
+import app.openmultisport.core.model.WatchSignInRequest
 import app.openmultisport.core.provider.ProviderException
 import app.openmultisport.core.provider.SignInRequest
 import app.openmultisport.core.provider.SportsProvider
@@ -867,6 +868,16 @@ class OpenMultisportClient(
     fun garminVerification(): WatchVerificationRequest? {
         val session = readSession() ?: return null
         return provider.watchVerification(session)
+    }
+
+    /**
+     * The sign-in a Garmin may make itself when that token expires, with
+     * the stored credentials - see [WatchSignInRequest]. Null when signed
+     * out, or for a provider with no such request.
+     */
+    fun garminSignIn(): WatchSignInRequest? {
+        val credentials = readCredentials() ?: return null
+        return provider.watchSignIn(credentials)
     }
 
     /** The fingerprint of the id the server reports, from the latest snapshot - for a revoke to carry. */

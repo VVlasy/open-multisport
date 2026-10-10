@@ -29,6 +29,8 @@ import app.openmultisport.core.provider.ProviderAuthException
 import app.openmultisport.core.provider.ProviderException
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.WatchVerificationRequest
+import app.openmultisport.core.model.WatchSignInRequest
+import app.openmultisport.core.model.StoredCredentials
 import app.openmultisport.core.provider.ProviderCapabilities
 import app.openmultisport.core.provider.ProviderNotSupportedException
 import app.openmultisport.core.provider.ProviderProtocolException
@@ -562,6 +564,33 @@ class MultisportProvider(
                 put("Authorization", "Bearer ${session.accessToken}")
             },
             installationIdField = "currentVAPhoneInstallationId",
+        )
+    }
+
+    /**
+     * The token call, written down for a watch to make: the same form
+     * [signIn] posts, with the member's credentials, and the fields of the
+     * answer that carry the token and its lifetime.
+     */
+    override fun watchSignIn(credentials: StoredCredentials): WatchSignInRequest? {
+        requireConfigured()
+        return WatchSignInRequest(
+            url = api.baseUrl + endpoints.tokenPath,
+            headers = buildMap {
+                put("User-Agent", api.userAgent)
+                put("Accept", "application/json")
+                put("Content-Type", "application/x-www-form-urlencoded")
+                putAll(api.staticHeaders)
+            },
+            form = mapOf(
+                "client_id" to endpoints.clientId,
+                "grant_type" to "password",
+                "username" to credentials.identifier,
+                "password" to credentials.secret,
+                "country_code" to endpoints.country,
+            ),
+            tokenField = "access_token",
+            expiresField = "expires_in",
         )
     }
 

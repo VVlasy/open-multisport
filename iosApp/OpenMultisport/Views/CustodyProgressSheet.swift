@@ -130,11 +130,6 @@ struct CustodyProgressSheet: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
-                        Button("Cancel") {
-                            awaitingGarmin = false
-                            garmin.cancelTransfer()
-                        }
-                        .font(.footnote)
                     }
                 }
                 Button("Cancel") { dismiss() }

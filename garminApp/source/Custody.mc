@@ -50,6 +50,8 @@ module Custody {
     const K_VERIFY = "verify";            // Dictionary: url, headers, idField - see Verify.mc
     const K_VERIFY_STATUS = "verifyStatus"; // the HTTP status the last check got, 0 for none
     const K_VERIFY_ATTEMPT = "verifyAt";  // String of epoch millis, the last attempt
+    const K_LOGIN = "login";              // Dictionary: url, headers, form, tokenField - the watch's own sign-in, see Verify.mc
+    const K_LOGIN_ATTEMPT = "loginAt";    // String of epoch millis, the last sign-in attempt
     const K_DEVELOPER = "developer";      // Boolean: the phone's developer mode, as last sent
     const K_MIRROR_ID = "mirrorId";       // the id while the phone holds the card and this watch mirrors it
     const K_PHONE_CONTACT = "phoneAt";    // String of epoch millis: the last message from the phone
@@ -148,6 +150,37 @@ module Custody {
     }
 
     function verifyStatus() as Number { return readNumber(K_VERIFY_STATUS); }
+
+    // The sign-in the watch makes itself when the check's token has expired:
+    // the member's credentials, in this watch's plain storage, by the
+    // member's choice.
+    function loginRecipe() as Dictionary? {
+        var value = Storage.getValue(K_LOGIN);
+        return value instanceof Dictionary ? value as Dictionary : null;
+    }
+    function storeLoginRecipe(recipe as Dictionary) as Void {
+        Storage.setValue(K_LOGIN, recipe as Dictionary<Storage.KeyType, Storage.ValueType>);
+    }
+    function clearLoginRecipe() as Void {
+        Storage.deleteValue(K_LOGIN);
+        Storage.deleteValue(K_LOGIN_ATTEMPT);
+    }
+    function lastSignInAttempt() as Long? {
+        var value = Storage.getValue(K_LOGIN_ATTEMPT);
+        return value instanceof String ? (value as String).toLong() : null;
+    }
+    function noteSignInAttempt(nowMillis as Long) as Void { Storage.setValue(K_LOGIN_ATTEMPT, nowMillis.toString()); }
+
+    // A token the watch signed in for, into the check's headers.
+    function setVerifyToken(authorization as String) as Void {
+        var recipe = verifyRecipe();
+        if (recipe == null) { return; }
+        var headers = recipe.get("headers");
+        if (!(headers instanceof Dictionary)) { return; }
+        (headers as Dictionary).put("Authorization", authorization);
+        storeVerifyRecipe(recipe);
+        setVerifyStatus(0);
+    }
 
     // The phone's developer mode, as last sent: the gate for the menu's
     // developer page.
@@ -375,6 +408,7 @@ module Custody {
             clearArt();
             clearCardDetails();
             clearVerifyRecipe();
+            clearLoginRecipe();
         } else {
             // PHONE: the reclaim, or a mirror's refresh. A held id goes back -
             // into the outbox first, so a death between here and the

@@ -38,6 +38,15 @@ module Verify {
     var lastElapsedMillis as Number = 0;
     var running as Boolean = false;
 
+    // The watch's own sign-in: when the check's token has expired (401, 403)
+    // and the phone wrote the sign-in down (Custody.loginRecipe), the watch
+    // posts the member's credentials to the token endpoint, puts the token it
+    // gets into the check's headers, and checks again - without the phone.
+    // At most once per this long, and the last answer for the developer page.
+    const LOGIN_INTERVAL_MILLIS = 5l * 60l * 1000l;
+    var lastSignInCode as Number = 0;
+    var lastSignInAtMillis as Long = 0l;
+
     // Why a check cannot run right now: 0 when it can, else 1 with no card
     // held here, 2 with no request from the phone, 3 with the phone out of
     // reach.
@@ -129,6 +138,54 @@ module Verify {
                 _onDone.invoke();
             }
             // The developer page, if it is up, shows the answer.
+            WatchUi.requestUpdate();
+            // A token that stopped working: the watch signs in for a fresh one
+            // itself, and the check runs again on its answer.
+            if (outcome == OUTCOME_STALE_TOKEN) { signIn(); }
+        }
+
+        // The sign-in, if the phone wrote one down, the phone is in reach and
+        // the last attempt is not too recent. Returns whether one started.
+        function signIn() as Boolean {
+            if (_running) { return false; }
+            var login = Custody.loginRecipe();
+            if (login == null) { return false; }
+            var url = login.get("url");
+            var headers = login.get("headers");
+            var form = login.get("form");
+            if (!(url instanceof String) || !(headers instanceof Dictionary) || !(form instanceof Dictionary)) { return false; }
+            if (!System.getDeviceSettings().phoneConnected) { return false; }
+            var now = Custody.nowMillis();
+            var last = Custody.lastSignInAttempt();
+            if (last != null && now - last < LOGIN_INTERVAL_MILLIS) { return false; }
+            Custody.noteSignInAttempt(now);
+            _running = true;
+            Verify.running = true;
+            Communications.makeWebRequest(url as String, form as Dictionary<Object, Object>, {
+                :method => Communications.HTTP_REQUEST_METHOD_POST,
+                :headers => headers as Dictionary,
+                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+            }, method(:onSignedIn));
+            return true;
+        }
+
+        function onSignedIn(code as Number, data as Dictionary or String or Null) as Void {
+            _running = false;
+            Verify.running = false;
+            Verify.lastSignInCode = code;
+            Verify.lastSignInAtMillis = Custody.nowMillis();
+            System.println("login: http " + code);
+            var login = Custody.loginRecipe();
+            var field = login != null ? login.get("tokenField") : null;
+            if (code == 200 && data instanceof Dictionary && field instanceof String) {
+                var token = (data as Dictionary).get(field as String);
+                if (token instanceof String) {
+                    Custody.setVerifyToken("Bearer " + (token as String));
+                    WatchUi.requestUpdate();
+                    run(true);
+                    return;
+                }
+            }
             WatchUi.requestUpdate();
         }
     }

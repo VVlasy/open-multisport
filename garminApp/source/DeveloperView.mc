@@ -38,6 +38,9 @@ class DeveloperView extends WatchUi.View {
         lines.add("Phone: " + (System.getDeviceSettings().phoneConnected ? "connected" : "not connected"));
         lines.add("Request: " + (Custody.verifyRecipe() != null ? "from phone" : "none"));
         lines.add("Last HTTP: " + Custody.verifyStatus() + (Custody.hasDrifted() ? " · drift" : ""));
+        var signIn = "Sign-in: " + (Custody.loginRecipe() != null ? "from phone" : "none");
+        if (Verify.lastSignInAtMillis > 0) { signIn = signIn + " · HTTP " + Verify.lastSignInCode + " at " + clockText(Verify.lastSignInAtMillis); }
+        lines.add(signIn);
         lines.add("Photo: " + (Custody.photo() != null ? "yes" : "no") + " · Art: " + (Custody.art() != null ? "yes" : "no"));
         lines.add("Device: " + Custody.deviceId());
         lines.add("");

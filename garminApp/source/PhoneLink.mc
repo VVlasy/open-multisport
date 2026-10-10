@@ -80,6 +80,11 @@ class PhoneLink {
         if (verify instanceof Dictionary && (verify as Dictionary).get("url") instanceof String) {
             Custody.storeVerifyRecipe(verify as Dictionary);
         }
+        // And the sign-in the watch may make itself when that token expires.
+        var login = payload.get("login");
+        if (login instanceof Dictionary && (login as Dictionary).get("url") instanceof String) {
+            Custody.storeLoginRecipe(login as Dictionary);
+        }
         // The card's status and the visits, with every transfer, sync and
         // attestation: the profile's small print, fresh with each refresh.
         var status = payload.get("cardStatus");
