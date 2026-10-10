@@ -366,6 +366,10 @@
 "Not sent yet" = "Zatím neodesláno";
 "Try again" = "Zkusit znovu";
 "Reset Garmin connection" = "Zapomenout spojení s Garminem";
+"Force remove from watch" = "Odebrat z hodinek násilím";
+"Force remove the card from the watch?" = "Odebrat kartu z hodinek násilím?";
+"Force remove" = "Odebrat násilím";
+"The watch can't be reached, so the card's registration can't come back from it. The card is cleared here now and blocked on the watch when it next connects.\n\nTo use the card on this iPhone again, sign out and sign in again: MultiSport treats this as a new device and asks you to verify your photo again. If you still have the watch, bring it near and use Return card to phone instead." = "Hodinky nejsou v dosahu, takže registrace karty se z nich nemůže vrátit. Karta se tady teď smaže a na hodinkách se zablokuje, jakmile se příště připojí.\n\nAbyste kartu na tomto iPhonu mohli používat znovu, odhlaste se a znovu přihlaste: MultiSport to bere jako nové zařízení a požádá vás o nové ověření fotky. Pokud hodinky ještě máte, dejte je blíž a použijte místo toho Vrátit kartu do telefonu.";
 "Garmin Connect can't reach your watch right now. Check that it is on, near this iPhone and connected in Garmin Connect, then try again." = "Garmin Connect se teď k hodinkám nedostane. Zkontrolujte, že jsou zapnuté, blízko tohoto iPhonu a v Garmin Connect připojené, a zkuste to znovu.";
 "Can't see the watch app" = "Aplikaci na hodinkách nelze ověřit";
 "Garmin Connect didn't say whether Open Multisport is on your watch. Open the app on the watch once near this iPhone, then try again." = "Garmin Connect neodpověděl, jestli je Open Multisport na hodinkách. Otevřete aplikaci na hodinkách jednou poblíž tohoto iPhonu a zkuste to znovu.";

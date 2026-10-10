@@ -22,9 +22,11 @@ Two consequences:
 - **The watch has to be self-sufficient for a long time.** It holds the
   installation id, draws the visit code from its own clock, and needs the
   phone only to renew the 48-hour lease. Mirror mode (phone holds the card,
-  watch shows it while the phone is near) does not exist on a Garmin: with
-  the card on the phone the watch shows the card's face and says where the
-  code is.
+  watch shows it while the phone is near) works as on the other watches:
+  every sync while the phone holds the card carries the credential, the
+  watch draws the code from it only while `phoneConnected` says the phone
+  is in reach, and says "phone out of reach" otherwise. A sync without the
+  credential - the card went to another watch - ends the mirror.
 - **The phone does the server check for it.** Every refresh while the card is
   out ends in an *attestation* to the watch: `SHA-256(server id)` and the
   time of the refresh. The watch hashes the id it holds and compares. A
@@ -74,7 +76,7 @@ Phone → watch:
 | message | keys | when |
 |---|---|---|
 | transfer | `custody: WATCH`, `custodyAt`, `credential {cardServiceId, installationId, countryCode, countryWindId}`, `card {number, plan, holder, active}`, `verifiedAt`, `fingerprint`, `lang` | the hand-off; the only message that carries the id |
-| sync | `custody: PHONE`, `custodyAt`, `card`, `hasInstallationId` | the reclaim, and after the id came home |
+| sync | `custody: PHONE`, `custodyAt`, `card`, `hasInstallationId`, and `credential` while the phone holds the card | the reclaim, after the id came home, every refresh while the phone holds the card (the mirror), and the answer to a check-in |
 | (media) | `photo`, `photoW`, `photoH`, or `art`, `artW`, `artH`, each alone with `protocol` | the member's photo (96x96) and the card's art (90x58) for the profile: raw RGB332 pixels, one byte each, from the same sources the phone's own watch gets. Never with the hand-off: the pictures are 15 KB, the better part of a minute over the link, so the card goes first, small, and each picture follows in a message of its own once the watch's statement says `hasPhoto` or `hasArt` is false. A picture-only message is not acknowledged |
 | (details) | `cardStatus`, `visitsUsed`, `visitsRemaining` on a transfer, a sync or an attestation | the profile's small print, fresh with every refresh |
 | (verify) | `verify: {url, headers, idField}` on a transfer, a sync or an attestation | the request the watch may make itself, written by the core's provider (`WatchVerificationRequest`); the token in it is the session's at the time |
@@ -138,6 +140,15 @@ deletes it from the card, and every statement to the phone from then on
 carries `returnedInstallationId` - until a sync arrives with
 `hasInstallationId: true`, which is the phone saying it accepted the id. The
 phone accepts only an id that hashes to the fingerprint it kept.
+
+When the id comes home the phone forgets the Garmin as the watch: the
+holder, the flags about it and the chosen kind go, so the next hand-off asks
+which watch again; Garmin Connect's picker memory stays, so that hand-off
+goes straight to the same Garmin and the mirror keeps reaching it. A watch
+that cannot be reached cannot answer a reclaim, so Settings offers a forced
+removal instead of the 48-hour revoke: the card is cleared on the phone, the
+watch is told when it next connects, and the member signs out and in again -
+MultiSport treats the phone as a new device and asks for the photo again.
 
 ## The phone side
 

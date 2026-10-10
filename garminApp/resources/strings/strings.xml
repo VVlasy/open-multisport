@@ -27,6 +27,9 @@
     <string id="ConfirmedUntil">Confirmed until $1$</string>
     <string id="TapForCode">Tap for the code</string>
     <string id="OnThisWatch">Card on this watch</string>
+    <string id="OnPhone">Card on your phone</string>
+    <string id="PhoneAway">Phone out of reach</string>
+    <string id="PhoneAwayDetail">The card is on your phone. Bring it near and the code shows here.</string>
     <string id="StatusActive">Active</string>
     <string id="StatusSuspended">Suspended</string>
     <string id="StatusExpired">Expired</string>

@@ -82,6 +82,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
     private let reclaimPendingKey = "garmin.reclaimPending"
     private let lastContactKey = "garmin.lastContactAt"
     private let devicesKey = "garmin.devices"
+    private let activatedOnceKey = "garmin.activatedOnce"
 
     private override init() {
         appUuid = UUID(uuidString: Self.uuidString(from: GarminSync.shared.APP_ID))!
@@ -111,7 +112,31 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// the SDK opens Bluetooth, and iOS asks for permission then. An Apple
     /// Watch wearer never sees that prompt.
     func activateIfChosen() {
-        if WatchChoice.current == .garmin { activate() }
+        // Once chosen, always: the Bluetooth prompt the gate exists for has
+        // been answered, and a remembered Garmin is still a mirror and the
+        // next hand-off's destination after the card came back.
+        if WatchChoice.current == .garmin || defaults.bool(forKey: activatedOnceKey) { activate() }
+    }
+
+    /// Whether the Garmin holding the card is connected right now; false
+    /// when none holds it.
+    var isHolderReachable: Bool {
+        guard let holder = defaults.string(forKey: holderKey).flatMap(UUID.init(uuidString:)) else { return false }
+        return devices.contains { $0.id == holder && $0.connected }
+    }
+
+    /// The card came back, or was taken back by force: the Garmin is no
+    /// longer the watch. Garmin Connect's picker memory stays, so the next
+    /// hand-off goes straight to it and a mirror still reaches it; what goes
+    /// is the holder, the flags about it, and the chosen kind.
+    func forgetHolder() {
+        for key in [pendingStampKey, pendingDeviceKey, holderKey, reclaimPendingKey] {
+            defaults.removeObject(forKey: key)
+        }
+        isTransferPending = false
+        isReclaimPending = false
+        transferFailure = nil
+        UserDefaults.standard.removeObject(forKey: WatchChoice.key)
     }
 
     /// Binds to GCM. Safe to call more than once. Nothing visible happens
@@ -120,6 +145,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
     func activate() {
         guard !didActivate else { return }
         didActivate = true
+        defaults.set(true, forKey: activatedOnceKey)
         // The restoration identifier lets iOS relaunch the app in the
         // background on activity from a registered watch (with the
         // bluetooth-central background mode); the devices are re-registered
@@ -286,8 +312,24 @@ final class GarminConnectivity: NSObject, ObservableObject {
         let client = CoreEnvironment.client
         var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: client.custodyChangedAtMillis, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
         message.merge(cardDetails(for: snapshot)) { _, new in new }
+        // The mirror: with the card on this phone, the credential goes too,
+        // so the watch can draw the code while the phone is in reach, as
+        // the Apple Watch and Wear OS do.
+        if client.cardLocation == .phone { message.merge(mirrorFields(for: snapshot)) { _, new in new } }
         message.merge(verifyFields()) { _, new in new }
         send(message)
+    }
+
+    /// The credential for a watch mirroring the card this phone holds: the
+    /// four fields the hand-off carries, the id as the watch stores it.
+    private func mirrorFields(for snapshot: CardSnapshot) -> [String: Any] {
+        guard let credential = snapshot.credential as? CheckInCredentialMultisport else { return [:] }
+        return [GarminSync.shared.CREDENTIAL_KEY: [
+            "cardServiceId": Int(credential.cardServiceId),
+            "installationId": credential.installationId.lowercased(),
+            "countryCode": credential.countryCode,
+            "countryWindId": Int(credential.countryWindId),
+        ] as [String: Any]]
     }
 
     /// When each picture last went to each watch. A watch that acknowledges
@@ -406,7 +448,10 @@ final class GarminConnectivity: NSObject, ObservableObject {
     func reconcile(_ snapshot: CardSnapshot) {
         let client = CoreEnvironment.client
         guard client.isCardOnWatchOfKind(kind: .garmin, platformOwn: false) else {
-            if defaults.string(forKey: holderKey) != nil, client.cardLocation == .phone { sendSync(snapshot) }
+            // Not this Garmin's card: the mirror's refresh while the phone
+            // holds it, or the word that it went elsewhere - the sync either
+            // way, so the watch never keeps a credential it should not.
+            if hasWatchWithApp { sendSync(snapshot) }
             return
         }
         if client.isDeviceSuperseded {
@@ -435,13 +480,23 @@ final class GarminConnectivity: NSObject, ObservableObject {
 
     // MARK: - Receiving
 
-    private func handle(_ statement: GarminSyncWatchStatement, from device: IQDevice, wantsPhoto: Bool, wantsArt: Bool) {
+    private func handle(_ statement: GarminSyncWatchStatement, from device: IQDevice, wantsPhoto: Bool, wantsArt: Bool, isCheckIn: Bool) {
         noteContact()
         let client = CoreEnvironment.client
         // The watch has no face for its card page; give it the one the card
         // screen has, once, on its own.
         if wantsPhoto || wantsArt, let snapshot = client.cachedSnapshot() {
             sendMedia(for: snapshot, to: device.uuid, photo: wantsPhoto, art: wantsArt)
+        }
+        // A launch is answered: the attestation when this Garmin holds the
+        // card - the lease, the recipe and the developer flag ride with it -
+        // or the mirror's sync when the phone does.
+        if isCheckIn {
+            if client.isCardOnWatchOfKind(kind: .garmin, platformOwn: false) {
+                sendAttest()
+            } else if let snapshot = client.cachedSnapshot() {
+                sendSync(snapshot)
+            }
         }
         // The watch's own check met an expired token: sign in again through a
         // refresh, and the attestation that follows carries a fresh request.
@@ -467,6 +522,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
                 isReclaimPending = false
                 onCustodyChange?()
                 if let snapshot = client.cachedSnapshot() { sendSync(snapshot) }
+                forgetHolder()
             } else {
                 print("[garmin-sync] the watch returned an id that is not this phone's; ignoring")
             }
@@ -542,7 +598,8 @@ extension GarminConnectivity: IQAppMessageDelegate {
         guard let device = app.device else { return }
         let wantsPhoto = (payload["hasPhoto"] as? Bool) == false
         let wantsArt = (payload["hasArt"] as? Bool) == false
-        DispatchQueue.main.async { self.handle(statement, from: device, wantsPhoto: wantsPhoto, wantsArt: wantsArt) }
+        let isCheckIn = (payload["request"] as? String) == "checkin"
+        DispatchQueue.main.async { self.handle(statement, from: device, wantsPhoto: wantsPhoto, wantsArt: wantsArt, isCheckIn: isCheckIn) }
     }
 }
 

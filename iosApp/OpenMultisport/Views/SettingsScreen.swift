@@ -13,6 +13,7 @@ struct SettingsScreen: View {
     @State private var consentError: String?
     @State private var showPhotoChange = false
     @State private var showRevokeConfirm = false
+    @State private var showForceRemoveConfirm = false
     @State private var showReclaimProgress = false
     @State private var showTransferProgress = false
     @State private var deviceMatching: String?
@@ -222,6 +223,12 @@ struct SettingsScreen: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("The watch has been disconnected for over 48 hours. Revoking will block the QR code on the watch the next time it connects, and return the card to your phone.\n\nThis prevents duplicate cards on multiple devices.")
+            }
+            .alert("Force remove the card from the watch?", isPresented: $showForceRemoveConfirm) {
+                Button("Force remove", role: .destructive) { performForceRemove() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The watch can't be reached, so the card's registration can't come back from it. The card is cleared here now and blocked on the watch when it next connects.\n\nTo use the card on this iPhone again, sign out and sign in again: MultiSport treats this as a new device and asks you to verify your photo again. If you still have the watch, bring it near and use Return card to phone instead.")
             }
         }
     }
@@ -454,6 +461,15 @@ struct SettingsScreen: View {
                     showRevokeConfirm = true
                 } label: {
                     Label("Revoke from watch (48h disconnected)", systemImage: "xmark.circle")
+                }
+            } else if !isHolderReachable {
+                // The watch is not here to answer, so the id cannot come
+                // back through it: the way out is by force, and the alert
+                // says what that costs.
+                Button(role: .destructive) {
+                    showForceRemoveConfirm = true
+                } label: {
+                    Label("Force remove from watch", systemImage: "xmark.circle")
                 }
             }
 
@@ -1085,6 +1101,19 @@ struct SettingsScreen: View {
         // explaining a card that no longer has an owner. `client.signOut()`
         // resets local custody, so signing in again starts clean.
         await model.signOut()
+    }
+
+    /// Whether the watch holding the card can be reached right now.
+    private var isHolderReachable: Bool {
+        model.client.holderWatchKind == .garmin ? garmin.isHolderReachable : connectivity.isWatchReachable
+    }
+
+    /// The revoke, for a watch that is not here to answer, and the Garmin
+    /// forgotten as the watch along with it.
+    private func performForceRemove() {
+        let fromGarmin = model.client.holderWatchKind == .garmin
+        performRevoke()
+        if fromGarmin { GarminConnectivity.shared.forgetHolder() }
     }
 
     private func performRevoke() {

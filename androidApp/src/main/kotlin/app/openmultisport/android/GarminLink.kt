@@ -4,6 +4,7 @@ import android.content.Context
 import app.openmultisport.core.OpenMultisportClient
 import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSnapshot
+import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.sync.GarminSync
 import app.openmultisport.core.sync.WatchKind
 import app.openmultisport.core.sync.WatchSync
@@ -56,6 +57,7 @@ class GarminLink private constructor(context: Context) {
         private const val KEY_HOLDER_DEVICE = "holderDeviceIdentifier"
         private const val KEY_LAST_CONTACT = "lastContactAt"
         private const val KEY_RECLAIM_PENDING = "reclaimPending"
+        private const val KEY_ACTIVATED_ONCE = "activatedOnce"
     }
 
     private val app = context.applicationContext
@@ -115,9 +117,33 @@ class GarminLink private constructor(context: Context) {
     /** Whether a Garmin ever took the card from this phone: enough to count as the member's choice of watch. */
     val remembersAWatch: Boolean get() = prefs.contains(KEY_HOLDER_DEVICE)
 
-    /** `activate()`, but only once the member has chosen Garmin - the same rule as on iOS. */
+    /**
+     * `activate()`, but only once the member has chosen Garmin - the same rule
+     * as on iOS. Once chosen, always: a remembered Garmin is still a mirror
+     * and the next hand-off's destination after the card came back.
+     */
     fun activateIfChosen() {
-        if (WatchChoice.current.value == WatchChoice.Kind.GARMIN) activate()
+        if (WatchChoice.current.value == WatchChoice.Kind.GARMIN || prefs.getBoolean(KEY_ACTIVATED_ONCE, false)) activate()
+    }
+
+    /** Whether the Garmin holding the card is connected right now; false when none holds it. */
+    val isHolderConnected: Boolean
+        get() {
+            val holder = prefs.getLong(KEY_HOLDER_DEVICE, 0L)
+            return holder > 0 && _devices.value.any { it.identifier == holder && it.connected }
+        }
+
+    /**
+     * The card came back, or was taken back by force: the Garmin is no longer
+     * the watch. The link stays, so the next hand-off goes straight to it and
+     * a mirror still reaches it; what goes is the holder, the flags about it,
+     * and the chosen kind.
+     */
+    fun forgetHolder() {
+        prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).remove(KEY_HOLDER_DEVICE).remove(KEY_RECLAIM_PENDING).apply()
+        _isTransferPending.value = false
+        _isReclaimPending.value = false
+        WatchChoice.set(app, null)
     }
 
     /**
@@ -128,6 +154,7 @@ class GarminLink private constructor(context: Context) {
     fun activate() {
         if (activated) return
         activated = true
+        prefs.edit().putBoolean(KEY_ACTIVATED_ONCE, true).apply()
         val sdk = ConnectIQ.getInstance(app, ConnectIQ.IQConnectType.WIRELESS)
         connectIq = sdk
         sdk.initialize(app, false, object : ConnectIQ.ConnectIQListener {
@@ -208,7 +235,7 @@ class GarminLink private constructor(context: Context) {
                 for (item in message ?: emptyList<Any>()) {
                     val payload = item as? Map<*, *> ?: continue
                     val statement = GarminSync.decodeStatement(payload) ?: continue
-                    handle(from, statement, wantsPhoto = payload["hasPhoto"] == false, wantsArt = payload["hasArt"] == false)
+                    handle(from, statement, wantsPhoto = payload["hasPhoto"] == false, wantsArt = payload["hasArt"] == false, isCheckIn = payload["request"] == "checkin")
                 }
             }
         }
@@ -216,11 +243,17 @@ class GarminLink private constructor(context: Context) {
 
     // ── Receiving ─────────────────────────────────────────────────────
 
-    private fun handle(from: IQDevice, statement: GarminSync.WatchStatement, wantsPhoto: Boolean, wantsArt: Boolean) {
+    private fun handle(from: IQDevice, statement: GarminSync.WatchStatement, wantsPhoto: Boolean, wantsArt: Boolean, isCheckIn: Boolean) {
         noteContact()
         // The watch has no face or art for its profile; give it what the card
         // screen has, once, on its own.
         if (wantsPhoto || wantsArt) client.cachedSnapshot()?.let { sendMedia(it, from.deviceIdentifier, wantsPhoto, wantsArt) }
+        // A launch is answered: the attestation when this Garmin holds the
+        // card - the lease, the recipe and the developer flag ride with it -
+        // or the mirror's sync when the phone does.
+        if (isCheckIn) {
+            if (client.isCardOnWatchOfKind(WatchKind.GARMIN, platformOwn = false)) sendAttest() else client.cachedSnapshot()?.let { sendSync(it) }
+        }
         // The watch's own check met an expired token: sign in again through a
         // refresh, and the attestation that follows carries a fresh request.
         if (statement.needsFreshVerification) {
@@ -249,8 +282,10 @@ class GarminLink private constructor(context: Context) {
                 _isReclaimPending.value = false
                 custodyChanged()
                 // A plain sync so the watch sees the phone has the id and
-                // drops the copy it kept for the answer.
+                // drops the copy it kept for the answer - and the Garmin is
+                // no longer the watch.
                 client.cachedSnapshot()?.let { sendSync(it) }
+                forgetHolder()
             } else {
                 println("[garmin-sync] the watch returned an id that is not this phone's; ignoring")
             }
@@ -280,7 +315,10 @@ class GarminLink private constructor(context: Context) {
         if (!client.isCardOnWatchOfKind(WatchKind.GARMIN, platformOwn = false)) {
             // Custody is on the phone (or on another kind of watch). Tell a
             // Garmin that held the card before, so it clears its outbox.
-            if (prefs.contains(KEY_HOLDER_DEVICE) && client.cardLocation == CardLocation.PHONE) sendSync(snapshot)
+            // Not this Garmin's card: the mirror's refresh while the phone
+            // holds it, or the word that it went elsewhere - the sync either
+            // way, so the watch never keeps a credential it should not.
+            if (hasWatchWithApp) sendSync(snapshot)
             return
         }
         if (client.isDeviceSuperseded) {
@@ -315,7 +353,24 @@ class GarminLink private constructor(context: Context) {
     }
 
     private fun sendSync(snapshot: CardSnapshot) {
-        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + verifyFields())
+        // The mirror: with the card on this phone, the credential goes too,
+        // so the watch can draw the code while the phone is in reach, as
+        // Wear OS does.
+        val mirror = if (client.cardLocation == CardLocation.PHONE) mirrorFields(snapshot) else emptyMap()
+        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + mirror + verifyFields())
+    }
+
+    /** The credential for a watch mirroring the card this phone holds: the four fields the hand-off carries, the id as the watch stores it. */
+    private fun mirrorFields(snapshot: CardSnapshot): Map<String, Any> {
+        val credential = snapshot.credential as? CheckInCredential.Multisport ?: return emptyMap()
+        return mapOf(
+            GarminSync.CREDENTIAL_KEY to mapOf(
+                "cardServiceId" to credential.cardServiceId,
+                "installationId" to credential.installationId.lowercase(),
+                "countryCode" to credential.countryCode,
+                "countryWindId" to credential.countryWindId,
+            ),
+        )
     }
 
     /** When each picture last went to each watch: a watch that acknowledges a picture-only message before the next picture lands would otherwise ask for that one again. */

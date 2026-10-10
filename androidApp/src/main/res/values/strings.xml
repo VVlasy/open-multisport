@@ -231,6 +231,10 @@
     <string name="settings_transfer_to_watch">Transfer card to watch</string>
     <string name="settings_return_to_phone">Return card to phone</string>
     <string name="settings_revoke_48h">Revoke from watch (48h disconnected)</string>
+    <string name="settings_force_remove">Force remove from watch</string>
+    <string name="force_remove_title">Force remove the card from the watch?</string>
+    <string name="force_remove_action">Force remove</string>
+    <string name="force_remove_detail">The watch can\'t be reached, so the card\'s registration can\'t come back from it. The card is cleared here now and blocked on the watch when it next connects.\n\nTo use the card on this phone again, sign out and sign in again: MultiSport treats this as a new device and asks you to verify your photo again. If you still have the watch, bring it near and use Return card to phone instead.</string>
     <string name="settings_use_here_again">Use the card on this phone again</string>
     <string name="settings_connection_details">Connection details</string>
     <string name="watch_app">Watch app</string>

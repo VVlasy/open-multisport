@@ -473,6 +473,16 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
      * revoke, so there is nothing to wait for and a second instruction would
      * contradict it. The next sync makes the watch a mirror again.
      */
+    /** Whether the watch holding the card can be reached right now. */
+    fun isHolderReachable(): Boolean = if (isHolderGarmin) garmin.isHolderConnected else link.isWatchReachable.value
+
+    /** The revoke, for a watch that is not here to answer, and the Garmin forgotten as the watch along with it. */
+    fun forceRemoveFromWatch() {
+        val fromGarmin = isHolderGarmin
+        revokeFromWatch()
+        if (fromGarmin) garmin.forgetHolder()
+    }
+
     fun useCardHereAgain() {
         client.reclaimToPhone()
         publishFacts()

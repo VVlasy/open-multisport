@@ -129,6 +129,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     var showPhotoChange by remember { mutableStateOf(false) }
     var showCardSetup by remember { mutableStateOf(false) }
     var showRevokeConfirm by remember { mutableStateOf(false) }
+    var showForceRemoveConfirm by remember { mutableStateOf(false) }
     var showReclaimProgress by remember { mutableStateOf(false) }
     var showTransferProgress by remember { mutableStateOf(false) }
     var showFactoryResetConfirm by remember { mutableStateOf(false) }
@@ -329,6 +330,12 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                             if (facts.canRevokeFromWatch) {
                                 RowDivider()
                                 ActionRow(Icons.Default.Cancel, stringResource(R.string.settings_revoke_48h), tint = Tone.red) { showRevokeConfirm = true }
+                            } else if (!viewModel.isHolderReachable()) {
+                                // The watch is not here to answer, so the id
+                                // cannot come back through it: the way out is
+                                // by force, and the dialog says what it costs.
+                                RowDivider()
+                                ActionRow(Icons.Default.Cancel, stringResource(R.string.settings_force_remove), tint = Tone.red) { showForceRemoveConfirm = true }
                             }
                         }
                         // Deliberately not the reclaim: the watch has already
@@ -631,6 +638,19 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
             onConfirm = { target -> viewModel.transferToWatch(target ?: CardViewModel.TransferTarget.Wear) },
             onCancel = { target -> viewModel.cancelTransfer(target) },
         ) { showTransferProgress = false }
+    }
+    if (showForceRemoveConfirm) {
+        AlertDialog(
+            onDismissRequest = { showForceRemoveConfirm = false },
+            title = { Text(stringResource(R.string.force_remove_title)) },
+            text = { Text(stringResource(R.string.force_remove_detail)) },
+            confirmButton = {
+                TextButton(onClick = { showForceRemoveConfirm = false; viewModel.forceRemoveFromWatch() }) {
+                    Text(stringResource(R.string.force_remove_action), color = Tone.red)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showForceRemoveConfirm = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
     }
     if (showRevokeConfirm) {
         AlertDialog(

@@ -26,6 +26,9 @@
     <string id="ConfirmedUntil">Potvrzeno do $1$</string>
     <string id="TapForCode">Klepnutím zobrazíte kód</string>
     <string id="OnThisWatch">Karta na těchto hodinkách</string>
+    <string id="OnPhone">Karta v telefonu</string>
+    <string id="PhoneAway">Telefon mimo dosah</string>
+    <string id="PhoneAwayDetail">Karta je v telefonu. Dejte ho blíž a kód se ukáže tady.</string>
     <string id="StatusActive">Aktivní</string>
     <string id="StatusSuspended">Pozastavena</string>
     <string id="StatusExpired">Platnost vypršela</string>

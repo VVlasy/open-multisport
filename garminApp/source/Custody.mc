@@ -1,6 +1,7 @@
 import Toybox.Application;
 import Toybox.Cryptography;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.StringUtil;
 import Toybox.Time;
 
@@ -49,6 +50,7 @@ module Custody {
     const K_VERIFY_STATUS = "verifyStatus"; // the HTTP status the last check got, 0 for none
     const K_VERIFY_ATTEMPT = "verifyAt";  // String of epoch millis, the last attempt
     const K_DEVELOPER = "developer";      // Boolean: the phone's developer mode, as last sent
+    const K_MIRROR_ID = "mirrorId";       // the id while the phone holds the card and this watch mirrors it
 
     // ── Reading ───────────────────────────────────────────────────────
 
@@ -234,9 +236,32 @@ module Custody {
         return at == null ? null : at + LEASE_MILLIS;
     }
 
+    // The id the phone sent for the mirror: with the card on the phone, the
+    // watch may draw the code from it while the phone is in reach, as the
+    // Apple Watch and Wear OS do. Never the id this watch holds in custody.
+    function mirrorId() as String? {
+        var value = Storage.getValue(K_MIRROR_ID);
+        return value instanceof String ? value as String : null;
+    }
+
+    // A mirror: the card is on the phone and the phone has sent the id for it.
+    function isMirroring() as Boolean {
+        return custody().equals("PHONE") && mirrorId() != null && card() != null;
+    }
+
+    // The id a code is minted from: the one held, else the mirror's.
+    function codeId() as String? {
+        var held = installationId();
+        return held != null ? held : mirrorId();
+    }
+
     // Whether a code may be drawn right now. A transferred watch holds the id
     // and could mint codes for ever; the lease is what makes it stop and ask.
+    // A mirror draws only with the phone in reach: the phone is the holder,
+    // and a code here with the phone gone is the duplicate custody exists to
+    // prevent.
     function canShowCode(nowMillis as Long) as Boolean {
+        if (isMirroring()) { return System.getDeviceSettings().phoneConnected; }
         if (!isTransferred()) { return false; }
         if (installationId() == null || card() == null) { return false; }
         return isLeaseValid(nowMillis);
@@ -277,11 +302,13 @@ module Custody {
             Storage.deleteValue(K_RETURN_OUTBOX);
             Storage.deleteValue(K_REVOKE_REASON);
             Storage.deleteValue(K_REVOKE_ACK);
+            Storage.deleteValue(K_MIRROR_ID);
         } else if (next.equals("REVOKED")) {
             // The id is lost with this watch, by the phone's decision: the
             // phone mints a new one at its next setup. The card's public
             // fields stay so the screen can explain itself.
             Storage.deleteValue(K_INSTALLATION_ID);
+            Storage.deleteValue(K_MIRROR_ID);
             Storage.deleteValue(K_VERIFIED_AT);
             Storage.deleteValue(K_RETURN_OUTBOX);
             var reason = message.get("reason");
@@ -290,6 +317,7 @@ module Custody {
         } else if (next.equals("SIGNED_OUT")) {
             // Nothing survives: there is no account for any of it to belong to.
             Storage.deleteValue(K_INSTALLATION_ID);
+            Storage.deleteValue(K_MIRROR_ID);
             Storage.deleteValue(K_CARD);
             Storage.deleteValue(K_VERIFIED_AT);
             Storage.deleteValue(K_RETURN_OUTBOX);
@@ -301,17 +329,25 @@ module Custody {
             clearCardDetails();
             clearVerifyRecipe();
         } else {
-            // PHONE: the reclaim. The id goes back - into the outbox first, so
-            // a death between here and the acknowledgement loses nothing -
-            // and this watch keeps nothing it could draw a code from. There is
-            // no mirror mode on a Garmin: with the card on the phone, the
-            // watch shows the card's face and says where the code is.
+            // PHONE: the reclaim, or a mirror's refresh. A held id goes back -
+            // into the outbox first, so a death between here and the
+            // acknowledgement loses nothing. What the watch may draw from
+            // afterwards is only what the phone sends for the mirror: the
+            // credential when the phone holds the card, nothing when the card
+            // went elsewhere - and a sync without one ends the mirror.
             var held = installationId();
             if (held != null) { Storage.setValue(K_RETURN_OUTBOX, held); }
             Storage.deleteValue(K_INSTALLATION_ID);
             Storage.deleteValue(K_VERIFIED_AT);
             var cardValue = message.get("card");
             if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue as Dictionary<Storage.KeyType, Storage.ValueType>); }
+            var credential = message.get("credential");
+            var mirror = credential instanceof Dictionary ? (credential as Dictionary).get("installationId") : null;
+            if (mirror instanceof String) {
+                Storage.setValue(K_MIRROR_ID, (mirror as String).toLower());
+            } else {
+                Storage.deleteValue(K_MIRROR_ID);
+            }
         }
         Storage.setValue(K_CUSTODY, next);
         return true;

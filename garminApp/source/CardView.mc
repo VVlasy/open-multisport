@@ -84,29 +84,40 @@ class CardView extends WatchUi.View {
     // ── The photo, full screen ────────────────────────────────────────
 
     // Whether (x, y) lands on the photo as last drawn - with a finger's
-    // slack - and there is a photo to enlarge.
+    // worth of slack, a third of the photo's side - and there is a photo to
+    // enlarge. Logged, so a tap that did nothing can be read back off the
+    // watch over USB.
     function hasPhotoAt(x as Number, y as Number) as Boolean {
-        if (_avatarSide == 0) { return false; }
-        var slack = 8;
-        return x >= _avatarX - slack && x <= _avatarX + _avatarSide + slack
-            && y >= _avatarY - slack && y <= _avatarY + _avatarSide + slack;
+        var hit = false;
+        if (_avatarSide > 0) {
+            var slack = _avatarSide / 3;
+            hit = x >= _avatarX - slack && x <= _avatarX + _avatarSide + slack
+                && y >= _avatarY - slack && y <= _avatarY + _avatarSide + slack;
+        }
+        System.println("tap " + x + "," + y + " photo at " + _avatarX + "," + _avatarY + " side " + _avatarSide + " -> " + hit);
+        return hit;
     }
 
     function isShowingPhoto() as Boolean { return _showingPhoto; }
 
+    // One timer, made once and restarted: a watch allows only a few, and
+    // the clock and the painter already hold two.
     function showPhoto() as Void {
         if (_avatar == null) { return; }
         _showingPhoto = true;
-        if (_photoTimer != null) { (_photoTimer as Timer.Timer).stop(); }
-        var timer = new Timer.Timer();
-        _photoTimer = timer;
+        var timer = _photoTimer;
+        if (timer == null) {
+            timer = new Timer.Timer();
+            _photoTimer = timer;
+        } else {
+            timer.stop();
+        }
         timer.start(method(:hidePhoto), PHOTO_MILLIS, false);
         WatchUi.requestUpdate();
     }
 
     function hidePhoto() as Void {
         if (_photoTimer != null) { (_photoTimer as Timer.Timer).stop(); }
-        _photoTimer = null;
         if (!_showingPhoto) { return; }
         _showingPhoto = false;
         WatchUi.requestUpdate();
@@ -284,7 +295,7 @@ class CardView extends WatchUi.View {
         var width = dc.getWidth();
         var height = dc.getHeight();
         var cx = width / 2;
-        var text = str(Rez.Strings.OnThisWatch);
+        var text = str(Custody.isMirroring() ? Rez.Strings.OnPhone : Rez.Strings.OnThisWatch);
         var scroll = -top;
         var bendRange = height / 4;
         var straightness = scroll >= bendRange ? 1000 : scroll * 1000 / bendRange;   // per mille
@@ -512,6 +523,11 @@ class CardView extends WatchUi.View {
                 lines.add(str(Rez.Strings.CardRemoved));
                 lines.add(str(Rez.Strings.CardRemovedDetail));
             }
+        } else if (Custody.isMirroring()) {
+            // The phone holds the card and sent the id for the mirror, but
+            // is out of reach: the code would be a duplicate nobody vouches for.
+            lines.add(str(Rez.Strings.PhoneAway));
+            lines.add(str(Rez.Strings.PhoneAwayDetail));
         } else if (!Custody.isTransferred()) {
             lines.add(str(Rez.Strings.CardOnPhone));
             lines.add(str(Rez.Strings.CardOnPhoneDetail));
@@ -578,7 +594,7 @@ class CardView extends WatchUi.View {
 
     private function startJob(nowSeconds as Number) as Void {
         var card = Custody.card();
-        var id = Custody.installationId();
+        var id = Custody.codeId();
         if (card == null || id == null) { return; }
         var payload = VisitCode.generate(
             (card.get("cardServiceId") as Number),
