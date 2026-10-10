@@ -398,10 +398,27 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         publishFacts()
     }
 
-    /** The hand-offs on offer: the Wear OS watch when it has the app, and every Garmin that does. */
+    /** The member's choice of watch; the card screen, the transfer and Settings follow it. */
+    val watchChoice: StateFlow<WatchChoice.Kind?> = WatchChoice.current
+
+    /** Choosing Garmin is what starts the Garmin link and asks Garmin Connect for its watches. */
+    fun chooseWatch(kind: WatchChoice.Kind) {
+        WatchChoice.set(getApplication(), kind)
+        if (kind == WatchChoice.Kind.GARMIN) {
+            garmin.activate()
+            garmin.refreshDevices()
+        }
+    }
+
+    /**
+     * The hand-offs on offer, within the member's choice of watch: the Wear OS
+     * watch when it has the app, and every Garmin that does. With no choice
+     * made yet, both kinds, and the sheet asks.
+     */
     fun transferTargets(): List<TransferTarget> = buildList {
-        if (link.isWatchAppInstalled.value) add(TransferTarget.Wear)
-        garmin.devices.value.filter { it.appInstalled }.forEach { add(TransferTarget.Garmin(it)) }
+        val choice = WatchChoice.current.value
+        if (choice != WatchChoice.Kind.GARMIN && link.isWatchAppInstalled.value) add(TransferTarget.Wear)
+        if (choice != WatchChoice.Kind.WEAR) garmin.devices.value.filter { it.appInstalled }.forEach { add(TransferTarget.Garmin(it)) }
     }
 
     private val isHolderGarmin: Boolean get() = client.holderWatchKind == WatchKind.GARMIN

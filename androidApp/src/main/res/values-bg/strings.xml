@@ -76,7 +76,6 @@
     <string name="elsewhere_detail">Картата ви е активна на друго устройство. Настройката тук я премества на този телефона — официалното приложение спира да показва кода, докато не я настроите там отново.</string>
     <string name="custody_confirm_title_watch">Прехвърли картата на часовника</string>
     <string name="custody_confirm_title_phone">Върни картата на телефона</string>
-    <string name="custody_confirm_detail_watch">Кодът ще се показва на часовника вместо на този телефона, и то самостоятелно — телефон не е нужен.\n\nАко часовникът е без връзка повече от 48 часа, можете да отмените картата оттук.</string>
     <string name="custody_confirm_detail_phone">Картата ще се върне на този телефона, а часовникът ще спре да показва кода при следващото свързване.</string>
     <string name="custody_action_watch">Прехвърли на часовника</string>
     <string name="custody_action_phone">Върни на телефона</string>
@@ -231,18 +230,19 @@
     <string name="watch_status_on_phone_title">Картата е на този телефона</string>
     <string name="watch_status_on_phone_detail">Прехвърлете я и часовникът ще ви чекира сам — кодът напуска този телефона, докато не я върнете.</string>
     <string name="watch_status_on_watch_title">Картата е на вашия часовника</string>
-    <string name="watch_status_on_watch_detail">Часовникът ви чекира сам, със или без телефона. Ако остане без връзка повече от 48 часа, можете да отмените картата оттук.</string>
     <string name="watch_status_app_missing_detail">Приложението на часовника вече не е инсталирано, така че картата там е недостъпна. Върнете я на този телефона.</string>
     <string name="watch_status_revoked_title">Картата беше отменена от вашия часовника</string>
     <string name="watch_status_revoked_detail">Часовникът ще спре да показва кода при следващото свързване. Върнете картата на този телефона, за да я ползвате тук.</string>
     <string name="revoke_title">Отмени картата от часовника</string>
     <string name="revoke_action">Отмени от часовника</string>
-    <string name="revoke_detail">Часовникът е без връзка повече от 48 часа. Отмяната ще блокира QR кода на часовника при следващото свързване и ще върне картата на телефона.\n\nТова предотвратява дублиращи се карти на няколко устройства.</string>
     <string name="settings_device_registration">Регистрация на устройството</string>
     <string name="settings_set_up_here">Активирай картата на този телефона</string>
     <string name="settings_registration">Регистрация</string>
     <string name="registration_this_install">Тази инсталация</string>
     <string name="registration_another_install">Друга инсталация</string>
+    <string name="custody_target_wear">часовника</string>
+    <string name="garmin_app_missing">Приложението на часовника не е инсталирано</string>
+    <string name="garmin_refresh">Провери отново</string>
     <string name="registration_nowhere">Никъде</string>
     <string name="settings_set_up_with">Активирана с номер</string>
     <string name="settings_card_registered_to">Картата е регистрирана на</string>
@@ -294,7 +294,6 @@
     <string name="about_terms">Условия за ползване</string>
     <string name="about_privacy">Политика за поверителност</string>
     <string name="settings_sign_out_footer">Излизането отменя картата и на вашия часовника.</string>
-    <!-- Failed-visit dialog and the developer photo-status override -->
     <string name="settings_photo_override">Принудителен статус на снимката</string>
     <string name="photo_override_server">Според сървъра</string>
     <string name="settings_photo_override_footer">Принудителният статус на снимката важи за всички екрани и часовника, докато не го върнете към отговора на сървъра.</string>

@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import app.openmultisport.android.CardViewModel
 import app.openmultisport.android.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openmultisport.android.WatchChoice
 
 /**
  * Why the card cannot be handed to the watch, or null when it can.
@@ -38,16 +39,35 @@ fun transferBlock(viewModel: CardViewModel): TransferBlock? {
     val isPaired by viewModel.link.isWatchPaired.collectAsStateWithLifecycle()
     val isInstalled by viewModel.link.isWatchAppInstalled.collectAsStateWithLifecycle()
     val garminDevices by viewModel.garmin.devices.collectAsStateWithLifecycle()
-    val hasGarmin = garminDevices.any { it.appInstalled }
+    val choice by viewModel.watchChoice.collectAsStateWithLifecycle()
 
-    // A Garmin with the watch app is a watch too: the Wear OS blocks below
-    // only apply when there is no watch of any kind to hand the card to.
-    if (!isInstalled && !hasGarmin) {
+    // The member's choice of watch decides which absence counts.
+    if (choice == WatchChoice.Kind.GARMIN && garminDevices.none { it.appInstalled }) {
+        return if (garminDevices.isEmpty()) {
+            TransferBlock(
+                stringResource(R.string.transfer_block_no_garmin_title),
+                stringResource(R.string.transfer_block_no_garmin_detail),
+                Icons.Default.WatchOff,
+                Tone.secondary,
+            )
+        } else {
+            TransferBlock(
+                stringResource(R.string.transfer_block_garmin_no_app_title),
+                stringResource(R.string.transfer_block_garmin_no_app_detail),
+                Icons.Default.WatchOff,
+                Tone.orange,
+            )
+        }
+    }
+    // A Garmin with the watch app is a watch too, unless the member chose
+    // Wear OS: the blocks below only apply with no watch to hand the card to.
+    val hasGarmin = choice != WatchChoice.Kind.WEAR && garminDevices.any { it.appInstalled }
+    if (choice != WatchChoice.Kind.GARMIN && !isInstalled && !hasGarmin) {
         // "Paired but no app" and "no watch at all" are two sentences.
         if (!hasActivated || !isPaired) {
             return TransferBlock(
                 stringResource(R.string.transfer_block_no_watch_title),
-                stringResource(R.string.transfer_block_no_watch_detail),
+                stringResource(if (choice == WatchChoice.Kind.WEAR) R.string.transfer_block_no_watch_detail else R.string.transfer_block_no_watch_any_detail),
                 Icons.Default.WatchOff,
                 Tone.secondary,
             )

@@ -99,6 +99,14 @@ class GarminLink private constructor(context: Context) {
 
     private var activated = false
 
+    /** Whether a Garmin ever took the card from this phone: enough to count as the member's choice of watch. */
+    val remembersAWatch: Boolean get() = prefs.contains(KEY_HOLDER_DEVICE)
+
+    /** `activate()`, but only once the member has chosen Garmin - the same rule as on iOS. */
+    fun activateIfChosen() {
+        if (WatchChoice.current.value == WatchChoice.Kind.GARMIN) activate()
+    }
+
     /**
      * Binds to Garmin Connect Mobile. Safe to call more than once. Does
      * nothing visible when GCM is absent: the SDK reports it, the flags stay

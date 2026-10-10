@@ -76,7 +76,6 @@
     <string name="elsewhere_detail">Vaša karta je aktívna na inom zariadení. Nastavením tu sa presunie na tento telefón — oficiálna aplikácia prestane zobrazovať kód, kým ju tam znova nenastavíte.</string>
     <string name="custody_confirm_title_watch">Preniesť kartu do hodiniek</string>
     <string name="custody_confirm_title_phone">Vrátiť kartu do telefónu</string>
-    <string name="custody_confirm_detail_watch">Kód budú namiesto telefónu zobrazovať hodinky, a to samostatne — telefón netreba.\n\nAk budú hodinky vyše 48 hodín bez spojenia, môžete odtiaľto kartu odvolať.</string>
     <string name="custody_confirm_detail_phone">Karta sa vráti na tento telefón a hodinky prestanú kód zobrazovať, len čo sa najbližšie pripoja.</string>
     <string name="custody_action_watch">Preniesť do hodiniek</string>
     <string name="custody_action_phone">Vrátiť do telefónu</string>
@@ -231,18 +230,19 @@
     <string name="watch_status_on_phone_title">Karta je na tomto telefón</string>
     <string name="watch_status_on_phone_detail">Preneste ju a hodinky vás odbavia samy — kód z tohto telefónu zmizne, kým kartu nevrátite.</string>
     <string name="watch_status_on_watch_title">Karta je na vašich hodinkách</string>
-    <string name="watch_status_on_watch_detail">Hodinky vás odbavia samy, s telefónom aj bez neho. Ak zostanú vyše 48 hodín bez spojenia, môžete odtiaľto kartu odvolať.</string>
     <string name="watch_status_app_missing_detail">Aplikácia v hodinkách už nie je nainštalovaná, karta je tam teda nedostupná. Vráťte ju na tento telefón.</string>
     <string name="watch_status_revoked_title">Karta bola z vašich hodiniek odvolaná</string>
     <string name="watch_status_revoked_detail">Hodinky prestanú kód zobrazovať, len čo sa najbližšie pripoja. Vráťte kartu na tento telefón a používajte ju tu.</string>
     <string name="revoke_title">Odvolať kartu z hodiniek</string>
     <string name="revoke_action">Odvolať z hodiniek</string>
-    <string name="revoke_detail">Hodinky sú vyše 48 hodín bez spojenia. Odvolanie zablokuje QR kód na hodinkách, len čo sa najbližšie pripoja, a vráti kartu do telefónu.\n\nBráni to duplicitným kartám na viacerých zariadeniach.</string>
     <string name="settings_device_registration">Registrácia zariadenia</string>
     <string name="settings_set_up_here">Aktivovať kartu na tomto telefón</string>
     <string name="settings_registration">Registrácia</string>
     <string name="registration_this_install">Táto inštalácia</string>
     <string name="registration_another_install">Iná inštalácia</string>
+    <string name="custody_target_wear">hodinky</string>
+    <string name="garmin_app_missing">Aplikácia v hodinkách nie je nainštalovaná</string>
+    <string name="garmin_refresh">Skontrolovať znova</string>
     <string name="registration_nowhere">Nikde</string>
     <string name="settings_set_up_with">Aktivované s číslom</string>
     <string name="settings_card_registered_to">Karta registrovaná na</string>
@@ -294,7 +294,6 @@
     <string name="about_terms">Podmienky užívania</string>
     <string name="about_privacy">Ochrana osobných údajov</string>
     <string name="settings_sign_out_footer">Odhlásením sa karta odvolá aj z vašich hodiniek.</string>
-    <!-- Failed-visit dialog and the developer photo-status override -->
     <string name="settings_photo_override">Vynútený stav fotografie</string>
     <string name="photo_override_server">Podľa servera</string>
     <string name="settings_photo_override_footer">Vynútený stav fotografie platí pre všetky obrazovky aj hodinky, kým ho nevrátite na odpoveď servera.</string>

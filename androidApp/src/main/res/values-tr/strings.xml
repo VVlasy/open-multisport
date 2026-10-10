@@ -76,7 +76,6 @@
     <string name="elsewhere_detail">Kartınız başka bir cihazda etkin. Burada kurmak onu bu telefona taşır — resmî uygulama, orada yeniden kurana kadar kodu göstermeyi durdurur.</string>
     <string name="custody_confirm_title_watch">Kartı saate aktar</string>
     <string name="custody_confirm_title_phone">Kartı telefona geri al</string>
-    <string name="custody_confirm_detail_watch">Kodu bu telefon yerine saatiniz gösterecek ve kendi başına çalışacak — telefona gerek yok.\n\nSaat 48 saatten uzun süre bağlantısız kalırsa kartı buradan geri alabilirsiniz.</string>
     <string name="custody_confirm_detail_phone">Kart bu telefona geri dönecek; saat bir sonraki bağlantısında kodu göstermeyi bırakacak.</string>
     <string name="custody_action_watch">Saate aktar</string>
     <string name="custody_action_phone">telefona geri al</string>
@@ -231,18 +230,19 @@
     <string name="watch_status_on_phone_title">Kart bu telefonda</string>
     <string name="watch_status_on_phone_detail">Aktarın; saatiniz sizi kendi başına içeri alır — siz geri getirene kadar kod bu telefondan gider.</string>
     <string name="watch_status_on_watch_title">Kart saatinizde</string>
-    <string name="watch_status_on_watch_detail">Saatiniz sizi kendi başına içeri alır, telefon olsun olmasın. 48 saatten uzun süre bağlantısız kalırsa kartı buradan geri alabilirsiniz.</string>
     <string name="watch_status_app_missing_detail">Saat uygulaması artık kurulu değil; karta orada ulaşılamıyor. Yeniden kullanmak için bu telefona geri alın.</string>
     <string name="watch_status_revoked_title">Kart saatinizden geri alındı</string>
     <string name="watch_status_revoked_detail">Saat bir sonraki bağlanışında kodu göstermeyi bırakır. Kartı burada kullanmak için bu telefona geri alın.</string>
     <string name="revoke_title">Kartı saatten geri al</string>
     <string name="revoke_action">Saatten geri al</string>
-    <string name="revoke_detail">Saat 48 saatten uzun süredir bağlantısız. Geri almak, saat bir sonraki bağlanışında QR kodu engeller ve kartı telefonunuza döndürür.\n\nBu, birden çok cihazda yinelenen kartları önler.</string>
     <string name="settings_device_registration">Cihaz kaydı</string>
     <string name="settings_set_up_here">Kartı bu telefonda kur</string>
     <string name="settings_registration">Kayıt</string>
     <string name="registration_this_install">Bu kurulum</string>
     <string name="registration_another_install">Başka bir kurulum</string>
+    <string name="custody_target_wear">saat</string>
+    <string name="garmin_app_missing">Saat uygulaması kurulu değil</string>
+    <string name="garmin_refresh">Yeniden denetle</string>
     <string name="registration_nowhere">Hiçbir yerde</string>
     <string name="settings_set_up_with">Kurulumda kullanılan numara</string>
     <string name="settings_card_registered_to">Kartın kayıtlı olduğu yer</string>
@@ -294,7 +294,6 @@
     <string name="about_terms">Kullanım koşulları</string>
     <string name="about_privacy">Gizlilik politikası</string>
     <string name="settings_sign_out_footer">Çıkış yapmak kartı saatinizden da geri alır.</string>
-    <!-- Failed-visit dialog and the developer photo-status override -->
     <string name="settings_photo_override">Fotoğraf durumu geçersiz kılma</string>
     <string name="photo_override_server">Sunucunun yanıtı</string>
     <string name="settings_photo_override_footer">Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlar ve saat için geçerlidir.</string>

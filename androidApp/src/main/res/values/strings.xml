@@ -279,6 +279,17 @@
     <string name="garmin_app_installed">Open Multisport installed</string>
     <string name="garmin_app_missing">Watch app not installed</string>
     <string name="garmin_refresh">Check again</string>
+    <string name="watch_select_title">Select watch</string>
+    <string name="watch_select_detail">Which watch carries your card? You can change this in Settings.</string>
+    <string name="watch_kind_wear">Wear OS</string>
+    <string name="watch_kind_garmin">Garmin</string>
+    <string name="watch_status_handing_garmin_title">Handing the card to your Garmin</string>
+    <string name="transfer_block_no_garmin_title">No Garmin paired yet</string>
+    <string name="transfer_block_no_garmin_detail">Pair your watch in Garmin Connect first. It needs the Open Multisport app installed, from the Connect IQ store.</string>
+    <string name="transfer_block_garmin_no_app_title">Watch app not on your Garmin</string>
+    <string name="transfer_block_garmin_no_app_detail">Install Open Multisport on the watch from the Connect IQ store, then open it once near this phone.</string>
+    <string name="transfer_block_no_watch_any_detail">No Wear OS watch is paired with this phone, and no Garmin has been paired in Garmin Connect. Pair a Wear OS watch and install Open Multisport on it, or a Garmin that has the app, to check in from your wrist.</string>
+    <string name="garmin_details_note">A Garmin reaches this phone through Garmin Connect, over Bluetooth. Watches paired there are listed here.</string>
     <string name="awaiting_return_title">Waiting for your watch</string>
     <string name="awaiting_return_detail">The card is coming back to this phone. The watch hands the card\'s device id back when it next connects; until then there is no code here.</string>
     <string name="watch_status_awaiting_return_title">Card is coming back from your watch</string>

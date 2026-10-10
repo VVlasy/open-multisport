@@ -15,9 +15,11 @@ class OpenMultisportApp : Application() {
     override fun onCreate() {
         super.onCreate()
         WearLink.get(this).activate()
-        // The Garmin link binds to Garmin Connect Mobile, and does nothing
-        // visible when it is not installed.
-        GarminLink.get(this).activate()
+        // The Garmin link binds to Garmin Connect Mobile - only for a member
+        // who chose a Garmin, as on iOS, where that is when Bluetooth is
+        // first asked for.
+        WatchChoice.load(this)
+        GarminLink.get(this).activateIfChosen()
         BackgroundRefresh.schedule(this)
     }
 }

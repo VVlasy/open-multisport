@@ -76,7 +76,6 @@
     <string name="elsewhere_detail">Vaša je kartica aktivna na drugom uređaju. Postavljanjem ovdje premješta se na ovaj telefon — službena aplikacija prestaje prikazivati kod dok je tamo ponovno ne postavite.</string>
     <string name="custody_confirm_title_watch">Prenesi karticu na sat</string>
     <string name="custody_confirm_title_phone">Vrati karticu na telefon</string>
-    <string name="custody_confirm_detail_watch">Kod će umjesto ovog telefona prikazivati sat, i to samostalno — telefon nije potreban.\n\nAko je sat bez veze više od 48 sati, karticu možete opozvati odavde.</string>
     <string name="custody_confirm_detail_phone">Kartica će se vratiti na ovaj telefon, a sat će prestati prikazivati kod čim se sljedeći put spoji.</string>
     <string name="custody_action_watch">Prenesi na sat</string>
     <string name="custody_action_phone">Vrati na telefon</string>
@@ -231,18 +230,19 @@
     <string name="watch_status_on_phone_title">Kartica je na ovom telefonu</string>
     <string name="watch_status_on_phone_detail">Prenesite je i sat će vas prijavljivati sam — kod napušta ovaj telefon dok je ne vratite.</string>
     <string name="watch_status_on_watch_title">Kartica je na vašem satu</string>
-    <string name="watch_status_on_watch_detail">Sat vas prijavljuje sam, s telefonom ili bez njega. Ako ostane bez veze više od 48 sati, karticu možete opozvati odavde.</string>
     <string name="watch_status_app_missing_detail">Aplikacija na satu više nije instalirana, pa je kartica ondje nedostupna. Vratite je na ovaj telefon.</string>
     <string name="watch_status_revoked_title">Kartica je opozvana s vašeg sata</string>
     <string name="watch_status_revoked_detail">Sat će prestati prikazivati kod čim se sljedeći put spoji. Vratite karticu na ovaj telefon i koristite je ovdje.</string>
     <string name="revoke_title">Opozovi karticu s sata</string>
     <string name="revoke_action">Opozovi sa sata</string>
-    <string name="revoke_detail">Sat je bez veze više od 48 sati. Opoziv će blokirati QR kod na satu čim se sljedeći put spoji i vratiti karticu na telefon.\n\nTo sprječava duplicirane kartice na više uređaja.</string>
     <string name="settings_device_registration">Registracija uređaja</string>
     <string name="settings_set_up_here">Aktiviraj karticu na ovom telefonu</string>
     <string name="settings_registration">Registracija</string>
     <string name="registration_this_install">Ova instalacija</string>
     <string name="registration_another_install">Druga instalacija</string>
+    <string name="custody_target_wear">sat</string>
+    <string name="garmin_app_missing">Aplikacija na satu nije instalirana</string>
+    <string name="garmin_refresh">Provjeri ponovno</string>
     <string name="registration_nowhere">Nigdje</string>
     <string name="settings_set_up_with">Aktivirana s brojem</string>
     <string name="settings_card_registered_to">Kartica registrirana na</string>
@@ -294,7 +294,6 @@
     <string name="about_terms">Uvjeti korištenja</string>
     <string name="about_privacy">Politika privatnosti</string>
     <string name="settings_sign_out_footer">Odjava opoziva karticu i na vašem satu.</string>
-    <!-- Failed-visit dialog and the developer photo-status override -->
     <string name="settings_photo_override">Prisilni status fotografije</string>
     <string name="photo_override_server">Odgovor poslužitelja</string>
     <string name="settings_photo_override_footer">Prisilni status fotografije vrijedi za sve zaslone i sat dok ga ne vratite na odgovor poslužitelja.</string>

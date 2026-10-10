@@ -83,6 +83,11 @@ import app.openmultisport.link.Localization
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.system.exitProcess
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import app.openmultisport.android.WatchChoice
 
 /**
  * Everything that is not the card: preferences, the account's consents, the
@@ -108,6 +113,9 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     val isReclaimPending by link.isReclaimPending.collectAsStateWithLifecycle()
     val lastContact by link.lastWatchContactAt.collectAsStateWithLifecycle()
     val lastSynced by link.lastSyncedAt.collectAsStateWithLifecycle()
+    val watchChoice by viewModel.watchChoice.collectAsStateWithLifecycle()
+    val garminPendingAny by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()
+    val garminLastContact by viewModel.garmin.lastContactAt.collectAsStateWithLifecycle()
 
     var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
     var developerTaps by remember { mutableIntStateOf(0) }
@@ -279,8 +287,29 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
 
                 // ── Watch ────────────────────────────────────────────
                 val block = transferBlock(viewModel)
-                val watchStatus = watchStatus(facts, block, isTransferPending, isReclaimPending, hasActivated, isPaired, isInstalled, lastContact)
-                SettingsSection(title = stringResource(R.string.settings_watch), footer = watchStatus.explanation) {
+                val watchStatus = watchStatus(facts, block, isTransferPending, isReclaimPending, hasActivated, isPaired, isInstalled, lastContact, garminPendingAny, garminLastContact, watchChoice)
+                val watchSectionTitle = when (watchChoice) {
+                    WatchChoice.Kind.GARMIN -> stringResource(R.string.watch_kind_garmin)
+                    WatchChoice.Kind.WEAR -> stringResource(R.string.watch_kind_wear)
+                    null -> stringResource(R.string.settings_watch)
+                }
+                SettingsSection(title = watchSectionTitle, footer = watchStatus.explanation) {
+                    // The member's choice of watch, changeable here; choosing
+                    // Garmin starts the Garmin link.
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        SegmentedButton(
+                            selected = watchChoice == WatchChoice.Kind.WEAR,
+                            onClick = { viewModel.chooseWatch(WatchChoice.Kind.WEAR) },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2),
+                            icon = { Icon(Icons.Default.Watch, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        ) { Text(stringResource(R.string.watch_kind_wear)) }
+                        SegmentedButton(
+                            selected = watchChoice == WatchChoice.Kind.GARMIN,
+                            onClick = { viewModel.chooseWatch(WatchChoice.Kind.GARMIN) },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2),
+                            icon = { Icon(Icons.Default.Sensors, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        ) { Text(stringResource(R.string.watch_kind_garmin)) }
+                    }
                     Spacer(Modifier.size(4.dp))
                     SectionStatusPanel(
                         tint = watchStatus.tint,
@@ -311,7 +340,33 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                     }
                     RowDivider()
                     DisclosureRow(stringResource(R.string.settings_connection_details), showWatchDetails) { showWatchDetails = !showWatchDetails }
-                    if (showWatchDetails) {
+                    // The chosen kind's details; the other kind's are not this section's.
+                    if (showWatchDetails && watchChoice == WatchChoice.Kind.GARMIN) {
+                        val garminReady by viewModel.garmin.isReady.collectAsStateWithLifecycle()
+                        val garminAvailable by viewModel.garmin.isConnectMobileAvailable.collectAsStateWithLifecycle()
+                        val garminDevices by viewModel.garmin.devices.collectAsStateWithLifecycle()
+                        LabeledValue(stringResource(R.string.garmin_section)) {
+                            when {
+                                !garminReady -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)
+                                !garminAvailable -> StatusPill(stringResource(R.string.garmin_connect_missing), Tone.secondary, Icons.Default.WatchOff)
+                                garminDevices.isEmpty() -> StatusPill(stringResource(R.string.garmin_no_devices), Tone.secondary, Icons.Default.WatchOff)
+                                else -> StatusPill(garminDevices.size.toString(), Tone.green, Icons.Default.Watch)
+                            }
+                        }
+                        for (device in garminDevices) {
+                            LabeledValue(device.name) {
+                                if (device.appInstalled) StatusPill(stringResource(R.string.garmin_app_installed), Tone.green, Icons.Default.Watch)
+                                else StatusPill(stringResource(R.string.garmin_app_missing), Tone.orange, Icons.Default.WatchOff)
+                            }
+                        }
+                        LabeledValue(stringResource(R.string.watch_last_contact)) {
+                            Text(garminLastContact?.let { formatRelative(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
+                        }
+                        if (garminAvailable) {
+                            ActionRow(Icons.Default.Sync, stringResource(R.string.garmin_refresh)) { viewModel.garmin.refreshDevices() }
+                        }
+                        Text(stringResource(R.string.garmin_details_note), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, modifier = Modifier.padding(vertical = 6.dp))
+                    } else if (showWatchDetails) {
                         LabeledValue(stringResource(R.string.watch_app)) {
                             when {
                                 !hasActivated -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)
@@ -331,30 +386,6 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                             Text(lastSynced?.let { formatDateTime(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
                         }
                         Text(stringResource(R.string.watch_details_note), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, modifier = Modifier.padding(vertical = 6.dp))
-                        // ── Garmin ───────────────────────────────────
-                        // Through Garmin Connect Mobile, which is the only
-                        // way a Garmin is ever seen from here.
-                        val garminReady by viewModel.garmin.isReady.collectAsStateWithLifecycle()
-                        val garminAvailable by viewModel.garmin.isConnectMobileAvailable.collectAsStateWithLifecycle()
-                        val garminDevices by viewModel.garmin.devices.collectAsStateWithLifecycle()
-                        RowDivider()
-                        LabeledValue(stringResource(R.string.garmin_section)) {
-                            when {
-                                !garminReady -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)
-                                !garminAvailable -> StatusPill(stringResource(R.string.garmin_connect_missing), Tone.secondary, Icons.Default.WatchOff)
-                                garminDevices.isEmpty() -> StatusPill(stringResource(R.string.garmin_no_devices), Tone.secondary, Icons.Default.WatchOff)
-                                else -> StatusPill(garminDevices.size.toString(), Tone.green, Icons.Default.Watch)
-                            }
-                        }
-                        for (device in garminDevices) {
-                            LabeledValue(device.name) {
-                                if (device.appInstalled) StatusPill(stringResource(R.string.garmin_app_installed), Tone.green, Icons.Default.Watch)
-                                else StatusPill(stringResource(R.string.garmin_app_missing), Tone.orange, Icons.Default.WatchOff)
-                            }
-                        }
-                        if (garminAvailable) {
-                            ActionRow(Icons.Default.Sync, stringResource(R.string.garmin_refresh)) { viewModel.garmin.refreshDevices() }
-                        }
                     }
                 }
             }
@@ -667,15 +698,20 @@ private fun watchStatus(
     isPaired: Boolean,
     isInstalled: Boolean,
     lastContact: Long?,
+    garminPending: Boolean = false,
+    garminContact: Long? = null,
+    choice: WatchChoice.Kind? = null,
 ): WatchStatus {
-    val contactCaption = lastContact?.let { stringResource(R.string.watch_checked_in, formatRelative(it)) }
+    // The Garmin's contact counts when the Garmin is the watch.
+    val garminIsTheWatch = facts.holderWatchKind == WatchKind.GARMIN || (facts.cardLocation == CardLocation.PHONE && choice == WatchChoice.Kind.GARMIN)
+    val contactCaption = (if (garminIsTheWatch) garminContact else lastContact)?.let { stringResource(R.string.watch_checked_in, formatRelative(it)) }
     if (facts.cardLocation == CardLocation.WATCH && facts.isDeviceSuperseded) {
         return WatchStatus(Icons.Default.Warning, Tone.red, stringResource(R.string.watch_status_moved_title), explanation = stringResource(R.string.watch_status_moved_detail))
     }
-    if (isTransferPending) {
+    if (isTransferPending || garminPending) {
         return WatchStatus(
             Icons.Default.Watch, MaterialTheme.colorScheme.primary,
-            stringResource(R.string.watch_status_handing_title),
+            stringResource(if (garminPending) R.string.watch_status_handing_garmin_title else R.string.watch_status_handing_title),
             caption = stringResource(R.string.watch_status_handing_caption),
             busy = true,
             explanation = stringResource(R.string.watch_status_handing_detail),
