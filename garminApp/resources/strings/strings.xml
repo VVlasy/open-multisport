@@ -20,4 +20,5 @@
     <string id="CardRemovedDetail">This card is no longer active on this watch. Send it from your phone to use it here again.</string>
 
     <string id="CodeTooLong">Code cannot be drawn</string>
+    <string id="PreparingCode">Preparing your code…</string>
 </strings>

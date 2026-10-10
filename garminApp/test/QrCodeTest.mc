@@ -3,11 +3,12 @@ import Toybox.Test;
 
 // The QR encoder against the Swift one it was ported from. The expected
 // numbers come from iosApp/Shared/QRCodeEncoder.swift run on the same
-// payloads: the symbol's side, its count of dark modules, and a digest of the
+// payloads with the mask forced to QrCode.MASK, the one mask the watch
+// draws: the symbol's side, its count of dark modules, and a digest of the
 // whole grid in row-major order, h = (h * 31 + dark) & 0xFFFFFF. Three
-// numbers agreeing across 1681 modules is, for practical purposes, the same
-// symbol - and the same symbol is the point: the phone and the watch must
-// draw what the other would.
+// numbers agreeing across 1369 modules is, for practical purposes, the same
+// symbol - and the same symbol is the point: the watch must draw what the
+// phone would, mask aside.
 (:test)
 module QrCodeTest {
 
@@ -42,7 +43,7 @@ module QrCodeTest {
     (:test)
     function theVisitCodeAtLevelLMatchesTheSwiftEncoder(logger as Logger) as Boolean {
         // What CardView draws: version 5, 37 modules a side.
-        expectSymbol(logger, VISIT_CODE, QrCode.LEVEL_L, 37, 628, 7834520);
+        expectSymbol(logger, VISIT_CODE, QrCode.LEVEL_L, 37, 726, 11312954);
         return true;
     }
 
@@ -61,13 +62,13 @@ module QrCodeTest {
 
     (:test)
     function numericModeMatchesTheSwiftEncoder(logger as Logger) as Boolean {
-        expectSymbol(logger, "0123456789", QrCode.LEVEL_L, 21, 228, 4981904);
+        expectSymbol(logger, "0123456789", QrCode.LEVEL_L, 21, 218, 6344474);
         return true;
     }
 
     (:test)
     function byteModeMatchesTheSwiftEncoder(logger as Logger) as Boolean {
-        expectSymbol(logger, "hello, world", QrCode.LEVEL_Q, 25, 332, 16201526);
+        expectSymbol(logger, "hello, world", QrCode.LEVEL_Q, 25, 320, 537628);
         return true;
     }
 
@@ -77,7 +78,42 @@ module QrCodeTest {
         // information blocks that versions below 7 do not.
         var text = "";
         for (var i = 0; i < 18; i++) { text += "ABCDEFGHIJ"; }
-        expectSymbol(logger, text, QrCode.LEVEL_H, 61, 1859, 11725603);
+        expectSymbol(logger, text, QrCode.LEVEL_H, 61, 1844, 11823940);
+        return true;
+    }
+
+    (:test)
+    function theJobStepsToTheSameSymbolInBoundedSteps(logger as Logger) as Boolean {
+        // What CardView does from its timer: one step per tick. The visit
+        // code takes a dozen or so; a single step is the unit the watchdog
+        // budget is spent in, so the count is pinned too.
+        var job = new QrCode.Job(VISIT_CODE, QrCode.LEVEL_L);
+        var steps = 0;
+        while (!job.step()) { steps++; Test.assertMessage(steps < 60, "the job does not finish"); }
+        Test.assertMessage(steps >= 5 && steps <= 25, "unexpected step count " + steps);
+        Test.assertEqual(job.steps, steps + 1);
+        var symbol = job.symbol as QrCode.Symbol;
+        var got = digest(symbol);
+        Test.assertMessage(got[0] == 37 && got[1] == 726 && got[2] == 11312954, "stepped symbol differs from encode()");
+        return true;
+    }
+
+    (:test)
+    function theRunsAreTheGrid(logger as Logger) as Boolean {
+        // The screen draws runs, not modules; rebuilt from them, the grid
+        // must be the grid.
+        var symbol = QrCode.encode(VISIT_CODE, QrCode.LEVEL_L) as QrCode.Symbol;
+        var rebuilt = new [symbol.size * symbol.size]b;
+        var runs = symbol.runs;
+        Test.assertEqual(runs.size() % 3, 0);
+        for (var k = 0; k < runs.size(); k += 3) {
+            var x = runs[k]; var y = runs[k + 1]; var len = runs[k + 2];
+            Test.assert(len > 0 && x + len <= symbol.size);
+            for (var i = 0; i < len; i++) { rebuilt[y * symbol.size + x + i] = 1; }
+        }
+        for (var i = 0; i < rebuilt.size(); i++) {
+            Test.assertMessage(rebuilt[i] == symbol.modules[i], "module " + i + " differs");
+        }
         return true;
     }
 

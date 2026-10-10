@@ -42,7 +42,12 @@ struct QRCode {
     }
 
     /// Returns nil only when [text] cannot fit in a version-40 symbol.
-    static func encode(_ text: String, correction: Correction = .medium) -> QRCode? {
+    ///
+    /// `mask` forces one of the eight mask patterns instead of the penalty
+    /// search. The Apple screens never pass it; it exists so the Garmin
+    /// watch app, which cannot afford the search, can be checked against
+    /// this encoder with the mask it draws.
+    static func encode(_ text: String, correction: Correction = .medium, mask: Int? = nil) -> QRCode? {
         guard let segment = Segment(text) else { return nil }
         guard let version = smallestVersion(fitting: segment, correction: correction) else { return nil }
 
@@ -52,7 +57,11 @@ struct QRCode {
         var canvas = Canvas(version: version)
         canvas.drawFunctionPatterns(correction: correction)
         canvas.draw(codewords: interleaved)
-        canvas.applyBestMask(correction: correction)
+        if let mask {
+            canvas.applyFixed(mask: mask, correction: correction)
+        } else {
+            canvas.applyBestMask(correction: correction)
+        }
 
         return QRCode(size: canvas.size, modules: canvas.modules)
     }
@@ -451,6 +460,15 @@ private extension QRCode {
         /// Tries all eight masks and keeps the one the spec's penalty rules like
         /// best - which is what makes a code robust against a reader locking on
         /// to an accidental finder-shaped run in the data.
+        mutating func applyFixed(mask: Int, correction: Correction) {
+            apply(mask: mask)
+            drawFormatBits(correction: correction, mask: mask)
+        }
+
+        /// The spec's penalty for the symbol as it stands, for choosing a
+        /// fixed mask offline.
+        func penalty() -> Int { penaltyScore() }
+
         mutating func applyBestMask(correction: Correction) {
             var best = 0
             var bestPenalty = Int.max

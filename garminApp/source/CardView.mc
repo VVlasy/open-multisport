@@ -5,18 +5,32 @@ import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// The card screen: the code as large as the display takes, redrawn from the
-// clock every three seconds (the official app's cadence), or one sentence
-// saying why there is no code and what fixes it.
+// The card screen: the code as large as the display takes, a fresh one every
+// three seconds (the official app's cadence), or one sentence saying why
+// there is no code and what fixes it.
+//
+// The code is not drawn in the update that asks for it. A real watch kills a
+// callback that runs too long, and a whole QR encode is several times that
+// budget, so the encode is a QrCode.Job stepped from a timer every 50 ms
+// while the last finished symbol stays on screen; a new symbol lands within
+// a second of being asked for. See QrCode.mc.
 class CardView extends WatchUi.View {
 
     const REDRAW_MILLIS = 3000;
+    const STEP_MILLIS = 50;
     // Quiet zone around the symbol, in modules, as the spec asks.
     const QUIET_MODULES = 2;
 
     private var _timer as Timer.Timer?;
+    private var _stepTimer as Timer.Timer?;
+    // The symbol on screen and the second it encodes.
     private var _symbol as QrCode.Symbol?;
     private var _symbolSecond as Number = -1;
+    // The encode under way, if any, and the second it is for.
+    private var _job as QrCode.Job?;
+    private var _jobSecond as Number = -1;
+    private var _jobStartedAt as Number = 0;
+    private var _tooLong as Boolean = false;
 
     function initialize() {
         View.initialize();
@@ -31,17 +45,20 @@ class CardView extends WatchUi.View {
     function onHide() as Void {
         if (_timer != null) { _timer.stop(); }
         _timer = null;
+        dropJob();
     }
 
     function tick() as Void {
         WatchUi.requestUpdate();
     }
 
-    // Storage changed under us - the phone said something. Drop the cached
-    // symbol so the next draw re-reads everything.
+    // Storage changed under us - the phone said something. Drop the symbol
+    // and any encode so the next draw re-reads everything.
     function reload() as Void {
         _symbol = null;
         _symbolSecond = -1;
+        _tooLong = false;
+        dropJob();
         WatchUi.requestUpdate();
     }
 
@@ -53,18 +70,86 @@ class CardView extends WatchUi.View {
         var nowMillis = now.toLong() * 1000l;
 
         if (Custody.canShowCode(nowMillis)) {
-            drawCode(dc, now);
+            if (_tooLong) {
+                drawCentred(dc, [str(Rez.Strings.CodeTooLong)], Graphics.COLOR_RED);
+                return;
+            }
+            // A fresh symbol every REDRAW_MILLIS, built in the background;
+            // the one on screen stays until it lands.
+            if (_job == null && (_symbol == null || now - _symbolSecond >= REDRAW_MILLIS / 1000)) {
+                startJob(now);
+            }
+            var symbol = _symbol;
+            if (symbol != null) {
+                drawSymbol(dc, symbol);
+            } else {
+                drawCentred(dc, [str(Rez.Strings.PreparingCode)], Graphics.COLOR_DK_GRAY);
+            }
             return;
         }
+        dropJob();
         drawUnavailable(dc, nowMillis);
     }
 
-    private function drawCode(dc as Dc, nowSeconds as Number) as Void {
-        var symbol = symbolFor(nowSeconds);
-        if (symbol == null) {
-            drawCentred(dc, [WatchUi.loadResource(Rez.Strings.CodeTooLong) as String], Graphics.COLOR_RED);
+    // ── The encode, in steps ──────────────────────────────────────────
+
+    private function startJob(nowSeconds as Number) as Void {
+        var card = Custody.card();
+        var id = Custody.installationId();
+        if (card == null || id == null) { return; }
+        var payload = VisitCode.generate(
+            (card.get("cardServiceId") as Number),
+            id,
+            card.get("countryCode") as String,
+            card.get("countryWindId") as Number,
+            nowSeconds,
+            false
+        );
+        // Level L: the visit code is long, and at L it packs into version 5
+        // (37 modules a side) rather than the version 6 the Apple screens
+        // draw at M - one module step bigger on a 260px round display, which
+        // is what makes it scannable there. QrCodeTest pins both.
+        _job = new QrCode.Job(payload, QrCode.LEVEL_L);
+        _jobSecond = nowSeconds;
+        _jobStartedAt = System.getTimer();
+        var timer = new Timer.Timer();
+        _stepTimer = timer;
+        timer.start(method(:stepJob), STEP_MILLIS, true);
+    }
+
+    // One step of the encode per timer tick: each is a bounded piece of
+    // work, which is the whole point.
+    function stepJob() as Void {
+        var job = _job;
+        if (job == null) {
+            dropJob();
             return;
         }
+        if (!job.step()) { return; }
+        var symbol = job.symbol;
+        var elapsed = System.getTimer() - _jobStartedAt;
+        dropJob();
+        if (symbol != null) {
+            _symbol = symbol;
+            _symbolSecond = _jobSecond;
+        } else {
+            _tooLong = true;
+        }
+        // Kept in the app's log on the watch (GARMIN/Apps/LOGS/<app>.TXT, if
+        // it exists) and the simulator console: how long a code takes here.
+        System.println("qr: " + job.steps + " steps, " + elapsed + " ms");
+        WatchUi.requestUpdate();
+    }
+
+    private function dropJob() as Void {
+        if (_stepTimer != null) { _stepTimer.stop(); }
+        _stepTimer = null;
+        _job = null;
+    }
+
+    // ── Drawing ───────────────────────────────────────────────────────
+
+    private function drawSymbol(dc as Dc, symbol as QrCode.Symbol) as Void {
         var width = dc.getWidth();
         var height = dc.getHeight();
         // The largest square that fits inside the display with the quiet zone;
@@ -78,43 +163,13 @@ class CardView extends WatchUi.View {
         var originX = (width - drawn) / 2;
         var originY = (height - drawn) / 2;
 
+        // One rectangle per run of dark modules, worked out when the symbol
+        // was: a 37x37 symbol is some 700 calls rather than 1369 tests.
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_WHITE);
-        for (var y = 0; y < symbol.size; y++) {
-            // Runs of dark modules drawn as one rectangle each: a 41x41
-            // symbol is 1681 fillRectangle calls otherwise, which a slower
-            // watch feels.
-            var x = 0;
-            while (x < symbol.size) {
-                if (!symbol.isDark(x, y)) { x++; continue; }
-                var run = x;
-                while (run < symbol.size && symbol.isDark(run, y)) { run++; }
-                dc.fillRectangle(originX + x * scale, originY + y * scale, (run - x) * scale, scale);
-                x = run;
-            }
+        var runs = symbol.runs;
+        for (var k = 0; k < runs.size(); k += 3) {
+            dc.fillRectangle(originX + runs[k] * scale, originY + runs[k + 1] * scale, runs[k + 2] * scale, scale);
         }
-    }
-
-    // Re-encodes once per second at most; the timer redraws every three.
-    private function symbolFor(nowSeconds as Number) as QrCode.Symbol? {
-        if (_symbol != null && _symbolSecond == nowSeconds) { return _symbol; }
-        var card = Custody.card();
-        var id = Custody.installationId();
-        if (card == null || id == null) { return null; }
-        var payload = VisitCode.generate(
-            (card.get("cardServiceId") as Number),
-            id,
-            card.get("countryCode") as String,
-            card.get("countryWindId") as Number,
-            nowSeconds,
-            false
-        );
-        // Level L: the visit code is long, and at L it packs into version 5
-        // (37 modules a side) rather than the version 6 the Apple screens
-        // draw at M - one module step bigger on a 260px round display, which
-        // is what makes it scannable there. QrCodeTest pins both.
-        _symbol = QrCode.encode(payload, QrCode.LEVEL_L);
-        _symbolSecond = nowSeconds;
-        return _symbol;
     }
 
     private function drawUnavailable(dc as Dc, nowMillis as Long) as Void {
