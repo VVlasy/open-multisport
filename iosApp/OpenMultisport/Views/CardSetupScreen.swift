@@ -52,8 +52,11 @@ struct CardSetupScreen: View {
     /// `isFirstActivation`.
     @State private var openedUnregistered = false
 
-    /// The fresh install GUID this device claims the card onto.
-    private var installationId: String { CoreEnvironment.deviceId }
+    /// The install GUID this device claims the card onto: the one it holds,
+    /// minted now if it has none - after a revoke, say, when the old one left
+    /// with the watch. Empty only while a watch still holds the id, and setup
+    /// is not offered in that state.
+    private var installationId: String { model.client.ensureInstallationId() ?? "" }
 
     /// The demo backend runs the same steps, so the flow is unchanged — only
     /// the warnings, which would be false, and the code, which is fixed.

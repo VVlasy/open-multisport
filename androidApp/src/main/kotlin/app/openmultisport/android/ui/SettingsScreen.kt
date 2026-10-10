@@ -367,7 +367,8 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                     val registered = facts.registeredInstallationId
                     when {
                         registered == null -> StatusPill(stringResource(R.string.registration_nowhere), Tone.secondary, Icons.Default.HelpOutline)
-                        registered.equals(facts.installationId, ignoreCase = true) -> StatusPill(stringResource(R.string.registration_this_install), Tone.green, Icons.Default.CheckCircle)
+                        facts.isRegisteredToThisInstall && facts.isInstallationOnWatch -> StatusPill(stringResource(R.string.registration_this_install_on_watch), Tone.green, Icons.Default.Watch)
+                        facts.isRegisteredToThisInstall -> StatusPill(stringResource(R.string.registration_this_install), Tone.green, Icons.Default.CheckCircle)
                         else -> StatusPill(stringResource(R.string.registration_another_install), Tone.red, Icons.Default.PhonelinkErase)
                     }
                 }
@@ -379,7 +380,13 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                 }
                 if (developerMode) {
                     RowDivider()
-                    IdentityRow(stringResource(R.string.registration_this_install), facts.installationId, developerOnly = true)
+                    // The id while the phone holds it; the fingerprint - all
+                    // the phone keeps - while the watch does.
+                    IdentityRow(
+                        stringResource(if (facts.isInstallationOnWatch) R.string.registration_this_install_fingerprint else R.string.registration_this_install),
+                        facts.installationId.ifEmpty { facts.installationFingerprint },
+                        developerOnly = true,
+                    )
                     IdentityRow(
                         stringResource(R.string.settings_card_registered_to),
                         facts.registeredInstallationId ?: stringResource(R.string.settings_not_registered_anywhere),
@@ -642,8 +649,15 @@ private fun watchStatus(
             explanation = stringResource(R.string.watch_status_handing_detail),
         )
     }
-    if (isReclaimPending) {
-        return WatchStatus(Icons.Default.Smartphone, MaterialTheme.colorScheme.primary, stringResource(R.string.watch_status_returning_title), busy = true, explanation = stringResource(R.string.watch_status_returning_detail))
+    if (isReclaimPending || facts.isAwaitingInstallationReturn) {
+        // Custody is home; the id is still on its way. One state for both
+        // halves of the wait, since the member cannot act on the difference.
+        return WatchStatus(
+            Icons.Default.Smartphone, MaterialTheme.colorScheme.primary,
+            stringResource(R.string.watch_status_awaiting_return_title),
+            busy = true,
+            explanation = stringResource(R.string.watch_status_awaiting_return_detail),
+        )
     }
     return when (facts.cardLocation) {
         CardLocation.PHONE -> if (block != null) {

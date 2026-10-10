@@ -51,6 +51,9 @@ class WatchLink(context: Context) {
             dataMap.putLong(WearKeys.CHECKIN_AT, now)
             dataMap.putBoolean(WearKeys.WANTS_SNAPSHOT, wantsSnapshot)
             if (wantsSnapshot) dataMap.putLong(WearKeys.REQUESTED_AT, now)
+            // The id going home after a reclaim, for as long as the phone has
+            // not shown it has it. The one time the id crosses this way.
+            store.readReturnOutbox()?.let { dataMap.putString(WatchSync.RETURNED_ID_KEY, it) }
         }.asPutDataRequest().setUrgent()
         runCatching { dataClient.putDataItem(request).await() }
     }

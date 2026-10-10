@@ -9,6 +9,7 @@ import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSetupOutcome
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CheckInCredential
+import app.openmultisport.core.model.DeviceFingerprint
 import app.openmultisport.core.model.DeviceRegistrationInfo
 import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.NotificationConsents
@@ -62,8 +63,14 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         /** Pending, re-verification or rejected: the watch refuses to draw a code in any of these. */
         val isPhotoUnvalidated: Boolean = false,
         val canRevokeFromWatch: Boolean = false,
-        /** Which install the card is registered to, as far as this device knows without asking. */
+        /**
+         * Which install the card is registered to, as far as this device
+         * knows without asking. Its id in clear when the phone may hold one,
+         * its fingerprint while the card is out on the watch.
+         */
         val registeredInstallationId: String? = null,
+        /** Whether that registration is this install's, held here or on its watch. */
+        val isRegisteredToThisInstall: Boolean = false,
         val bindingInstallationId: String? = null,
         val setupPhoneNumber: String? = null,
         /** Derived from the clock alone, so a "new code in Ns" label would be meaningless. */
@@ -72,7 +79,14 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         val accountId: String? = null,
         val loginDeviceMode: LoginDeviceMode = LoginDeviceMode.GENERATE,
         val providerId: String = "",
+        /** This install's id while the phone holds it; empty in copy mode or while a watch has it. */
         val installationId: String = "",
+        /** SHA-256 of this install's id, wherever the id is. Empty in copy mode. */
+        val installationFingerprint: String = "",
+        /** The id has gone to the watch with the card; the phone keeps the fingerprint only. */
+        val isInstallationOnWatch: Boolean = false,
+        /** Custody came back, the id has not yet: no code until the watch answers the reclaim. */
+        val isAwaitingInstallationReturn: Boolean = false,
         val isReviewMode: Boolean = false,
         val providerChoice: ProviderChoice = ProviderChoice.MULTISPORT,
     ) {
@@ -155,7 +169,15 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         }
         publishFacts()
         viewModelScope.launch { link.snapshotEvents.collect { apply(it, syncWatch = false) } }
-        viewModelScope.launch { link.custodyRevision.collect { publishFacts() } }
+        viewModelScope.launch {
+            link.custodyRevision.collect {
+                // A custody change from a background path can also be the id
+                // coming home, which rewrites the cached card: re-read it so
+                // the code appears without waiting for a refresh.
+                client.cachedSnapshot()?.let { apply(it, syncWatch = false) }
+                publishFacts()
+            }
+        }
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────
@@ -267,7 +289,8 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             replaceClient(CoreEnvironment.rebuildClient(app))
         }
 
-        val result = client.authenticate(identifier, secret, CoreEnvironment.deviceId(app))
+        // No device id passed: the core mints and keeps this install's own.
+        val result = client.authenticate(identifier, secret)
         if (!result.isSuccess) {
             _status.value = Status.NeedsSignIn
             return result.failureMessage ?: "Sign in failed"
@@ -301,14 +324,10 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         hasAnnouncedElsewhere = false
         hasOfferedSetup = false
         val providerId = client.providerId
-        client.signOut()
         // Match the official app: a signed-out install keeps no device identity
-        // and no face.
-        CoreEnvironment.clearDeviceId(app)
+        // - the core forgets the id with the session - and no face.
+        client.signOut()
         AvatarStore.delete(app, providerId)
-        // And rebuild around the new id: the client is told which installation
-        // is *this* one when it is constructed, so a client left over from
-        // before the sign-out still answers with the id just thrown away.
         replaceClient(CoreEnvironment.rebuildClient(app))
         stopFailedVisitPolling()
         _failedVisit.value = null
@@ -353,10 +372,11 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Local custody flips at once - the phone is the authority, and making it
-     * wait on a watch that might be in a drawer is how someone ends up with a
-     * card they cannot use anywhere. The sheet then waits for the watch to
-     * confirm it has let go.
+     * Local custody flips at once - the phone is the authority over custody.
+     * The id is another matter: it left with the card, and comes back only
+     * in the watch's answer, so until then `isAwaitingInstallationReturn` is
+     * true and the screen draws no code. The sheet waits for that answer,
+     * which is also the moment the watch has let go.
      */
     fun reclaimToPhone() {
         client.reclaimToPhone()
@@ -441,8 +461,17 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun requestSmsCode(phoneNumber: String, privacy: Boolean, marketing: Boolean): String =
         client.setupRequestSms(phoneNumber, privacy, marketing)
 
+    /**
+     * The id this device registers the card onto: the one it holds, minted
+     * now if it has none - after a revoke, say, when the old one left with
+     * the watch. Empty only while a watch still holds the id, and setup is
+     * not offered in that state.
+     */
+    private fun setupInstallationId(): String = client.ensureInstallationId() ?: ""
+
     suspend fun confirmSmsCode(phoneNumber: String, code: Int): String {
-        val result = client.setupConfirmSms(phoneNumber, code, _facts.value.installationId)
+        val result = client.setupConfirmSms(phoneNumber, code, setupInstallationId())
+        publishFacts()
         // The account will answer for this device now.
         if (result == "OK") loadNow(forceRefresh = true)
         return result
@@ -450,7 +479,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The photo record then the card move, in the order the core defines. */
     suspend fun finishSetup(photo: Bitmap?, submitPhoto: Boolean): CardSetupOutcome {
-        val outcome = client.finishCardSetup(_facts.value.installationId, submitPhoto && photo != null)
+        val outcome = client.finishCardSetup(setupInstallationId(), submitPhoto && photo != null)
         if (outcome.isSuccess) {
             if (photo != null && outcome.photoStatus == "OK") {
                 AvatarStore.save(app, photo, client.providerId, _facts.value.accountId)
@@ -641,8 +670,15 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
                 photo == PhotoVerificationStatus.UNVERIFIED ||
                 photo == PhotoVerificationStatus.REVERIFICATION,
             canRevokeFromWatch = client.canRevokeAfterDisconnect(),
-            registeredInstallationId = credential?.let { client.credentialDeviceId(it) }
-                ?: client.readDeviceBinding().installationId,
+            registeredInstallationId = credential?.let { client.credentialDeviceId(it) ?: client.credentialFingerprint(it) }
+                ?: client.readDeviceBinding().installationId
+                ?: client.readDeviceBinding().effectiveFingerprint,
+            // By fingerprint: the comparison has to work with the id on the
+            // watch, when neither side of it is in clear on this phone.
+            isRegisteredToThisInstall = DeviceFingerprint.equal(
+                credential?.let { client.credentialFingerprint(it) } ?: client.readDeviceBinding().effectiveFingerprint,
+                client.installationFingerprint,
+            ),
             bindingInstallationId = client.readDeviceBinding().installationId,
             setupPhoneNumber = client.setupPhoneNumber,
             isLiveCode = when (credential) {
@@ -653,7 +689,10 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             accountId = snapshot?.member?.id ?: snapshot?.card?.id,
             loginDeviceMode = CoreEnvironment.loginDeviceMode(app),
             providerId = client.providerId,
-            installationId = CoreEnvironment.deviceId(app),
+            installationId = client.installationId ?: "",
+            installationFingerprint = client.installationFingerprint ?: "",
+            isInstallationOnWatch = client.isInstallationOnWatch,
+            isAwaitingInstallationReturn = client.isAwaitingInstallationReturn,
             isReviewMode = CoreEnvironment.isReviewMode(app),
             providerChoice = CoreEnvironment.providerChoice(app),
         )

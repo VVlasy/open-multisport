@@ -74,7 +74,13 @@ struct CardScreen: View {
                                 // use, so it is shown blurred rather than
                                 // replaced. Everything else that needs setting
                                 // up has no code at all and keeps the panel.
-                                if model.isRegisteredElsewhere, let code = model.code {
+                                // The card is back, the id is not yet: the
+                                // watch hands it over when it next connects,
+                                // and there is nothing to draw until then -
+                                // by construction, not by policy.
+                                if model.isAwaitingInstallationReturn {
+                                    awaitingReturnPanel
+                                } else if model.isRegisteredElsewhere, let code = model.code {
                                     blurredCode(code)
                                 } else if model.needsCardSetup {
                                     setupPanel
@@ -87,7 +93,9 @@ struct CardScreen: View {
                             .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
 
                             Group {
-                                if model.needsCardSetup {
+                                if model.isAwaitingInstallationReturn {
+                                    EmptyView()
+                                } else if model.needsCardSetup {
                                     setupLabel
                                 } else if model.isPhotoRejected {
                                     // No countdown: the blur says the code is
@@ -217,6 +225,22 @@ struct CardScreen: View {
     /// Stands in for the code whenever the virtual card is not registered to
     /// this device. Two ways to get here, and they read differently: the card
     /// was activated somewhere else, or it has never been set up at all.
+    /// The slot while the watch still holds the id after a reclaim.
+    private var awaitingReturnPanel: some View {
+        VStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.large)
+            Text("Waiting for your Apple Watch")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text("The card is coming back to this iPhone. The watch hands the card's device id back when it next wakes; until then there is no code here.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(16)
+    }
+
     private var setupPanel: some View {
         VStack(spacing: 12) {
             // One calm invitation for both ways in. This is the normal state

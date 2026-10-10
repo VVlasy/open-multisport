@@ -51,6 +51,13 @@ final class CardModel: ObservableObject {
 
     var isCardOnWatch: Bool { client.cardLocation == .watch }
 
+    /// The watch holds the card and its id; this phone keeps the fingerprint.
+    var isInstallationOnWatch: Bool { client.isInstallationOnWatch }
+
+    /// Custody is back on the phone but the id is still on its way from the
+    /// watch - no code can be drawn until it arrives.
+    var isAwaitingInstallationReturn: Bool { client.isAwaitingInstallationReturn }
+
     var canRevokeFromWatch: Bool { client.canRevokeAfterDisconnect() }
 
     func transferToWatch(watchDeviceId: String?) {
@@ -360,11 +367,8 @@ final class CardModel: ObservableObject {
             replaceClient(CoreEnvironment.rebuildClient())
         }
 
-        let result = try? await client.authenticate(
-            identifier: identifier,
-            secret: secret,
-            deviceId: CoreEnvironment.deviceId
-        )
+        // No device id passed: the core mints and keeps this install's own.
+        let result = try? await client.authenticate(identifier: identifier, secret: secret)
         guard let result else {
             status = .needsSignIn
             return nil
@@ -426,21 +430,13 @@ final class CardModel: ObservableObject {
         hasAnnouncedElsewhere = false
         hasOfferedSetup = false
         let providerId = client.providerId
-        try? await client.signOut()
         // Match the official app: a signed-out install keeps no device identity
-        // and no face. Drop the local device id (so the next login mints a fresh
-        // one) and the cached avatar, phone- and watch-side.
-        CoreEnvironment.clearDeviceId()
+        // - the core forgets the id with the session - and no face, phone- and
+        // watch-side.
+        try? await client.signOut()
         AvatarStore.delete(for: providerId)
         WatchAvatar.Cache.delete(for: providerId)
 
-        // And rebuild around the new id. The client is told which installation
-        // is *this* one when it is constructed, so a client left over from
-        // before the sign-out still answers with the id that was just thrown
-        // away: card setup would then claim the card onto the new id, the
-        // client would compare the server's answer against the old one, and the
-        // app would report the card as being on another device until the next
-        // launch happened to build a client that agreed with itself.
         replaceClient(CoreEnvironment.rebuildClient())
         status = .needsSignIn
     }

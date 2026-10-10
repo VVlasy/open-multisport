@@ -38,6 +38,13 @@ struct OpenMultisportApp: App {
                     connectivity.onWatchContact = { [weak model] in
                         model?.client.recordWatchContact()
                     }
+                    // The id coming home after a reclaim rewrites the cached
+                    // card; re-read it so the code appears the moment the
+                    // watch has answered rather than at the next refresh.
+                    connectivity.onInstallationReturned = { [weak model] in
+                        guard let model, let cached = model.client.cachedSnapshot() else { return }
+                        model.apply(cached)
+                    }
                     // Every route out of an account passes through
                     // `model.signOut()`, so this is the one place the watch has
                     // to be told - and it is told before the session goes, so

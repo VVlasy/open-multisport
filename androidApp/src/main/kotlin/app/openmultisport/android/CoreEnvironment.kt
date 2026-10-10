@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import app.openmultisport.core.OpenMultisportClient
 import app.openmultisport.core.SystemClock
+import app.openmultisport.core.model.DeviceIdentityMode
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.SportsProvider
@@ -15,7 +16,7 @@ import app.openmultisport.core.provider.multisport.MultisportRegion
 import app.openmultisport.core.store.AndroidKeystoreSecureStore
 import app.openmultisport.core.store.StoreKeys
 import java.io.File
-import java.util.UUID
+
 
 /** Which backend the app talks to. The real one by default; the demo is a developer tool. */
 enum class ProviderChoice(val displayName: String) {
@@ -124,23 +125,24 @@ object CoreEnvironment {
     }
 
     /**
-     * A stable per-install identifier - this device's stand-in for the official
-     * app's `AppInstallationId`. Minted once and kept until sign-out.
-     *
-     * Lowercase, to match .NET's canonical GUID form: the app compares it
-     * against the server's `currentVAPhoneInstallationId` by string equality.
+     * The installation id this phone holds, if any - the core's, read through
+     * the client. Null in copy mode, and null while a watch holds the card:
+     * the id goes with the card, and the phone keeps only its fingerprint.
+     * See `DeviceIdentity` in the shared core.
      */
-    fun deviceId(context: Context): String {
-        val prefs = prefs(context)
-        prefs.getString(KEY_DEVICE_ID, null)?.let { return it.lowercase() }
-        val generated = UUID.randomUUID().toString().lowercase()
-        prefs.edit().putString(KEY_DEVICE_ID, generated).apply()
-        return generated
-    }
+    fun installationId(context: Context): String? = client(context).installationId
 
-    /** Forgets this install's id, so the next login mints a fresh one. */
-    fun clearDeviceId(context: Context) {
-        prefs(context).edit().remove(KEY_DEVICE_ID).apply()
+    /**
+     * Older builds minted the id here, in preferences. The core owns it now
+     * and keeps it in the keystore, so an id found in preferences is adopted
+     * once and the preference removed - a member mid-registration keeps the
+     * id the server knows.
+     */
+    private fun migrateLegacyDeviceId(context: Context, client: OpenMultisportClient) {
+        val prefs = prefs(context)
+        val legacy = prefs.getString(KEY_DEVICE_ID, null) ?: return
+        if (legacy.isNotBlank()) client.adoptInstallationId(legacy)
+        prefs.edit().remove(KEY_DEVICE_ID).apply()
     }
 
     /**
@@ -200,9 +202,10 @@ object CoreEnvironment {
 
     private fun makeClient(context: Context): OpenMultisportClient {
         val app = context.applicationContext
-        val deviceId = deviceId(app)
         val provider: SportsProvider = when (providerChoice(app)) {
-            ProviderChoice.DEMO -> DemoProvider(SystemClock, deviceId)
+            // Read on every use: the demo plays the server, and the server
+            // does not know whether this phone has handed its id to a watch.
+            ProviderChoice.DEMO -> DemoProvider(SystemClock) { cachedClient?.installationId }
             ProviderChoice.MULTISPORT -> {
                 val endpoints = endpoints(app)
                 MultisportProvider(
@@ -220,15 +223,21 @@ object CoreEnvironment {
         // The demo's "server side" lives in the same store, attached here so a
         // demo registration survives a relaunch the way a real one does.
         DemoBackend.attach(store)
-        return OpenMultisportClient(
+        val client = OpenMultisportClient(
             provider = provider,
             secureStore = store,
             clock = SystemClock,
-            // Non-null only in generate mode: the client then treats the card as
-            // live here alone, and prompts for setup otherwise.
-            localInstallationId = deviceId.takeIf { loginDeviceMode(app) == LoginDeviceMode.GENERATE },
+            // Generate mode: the client mints and keeps this install's own id
+            // and treats the card as live here only while the server names
+            // it; copy mode impersonates whatever device is registered.
+            identityMode = when (loginDeviceMode(app)) {
+                LoginDeviceMode.GENERATE -> DeviceIdentityMode.GENERATE
+                LoginDeviceMode.COPY -> DeviceIdentityMode.COPY
+            },
             deviceInfo = deviceInfo(),
         )
+        migrateLegacyDeviceId(app, client)
+        return client
     }
 
     /**
@@ -241,7 +250,8 @@ object CoreEnvironment {
         val store = AndroidKeystoreSecureStore(app)
         for (key in listOf(
             StoreKeys.SESSION, StoreKeys.SNAPSHOT, StoreKeys.CREDENTIALS, StoreKeys.TRANSFER_STATE,
-            StoreKeys.DEVICE_BINDING, StoreKeys.SETUP_PHONE, StoreKeys.WATCH_CONTACT, StoreKeys.DEMO_BACKEND,
+            StoreKeys.DEVICE_BINDING, StoreKeys.DEVICE_IDENTITY, StoreKeys.SETUP_PHONE, StoreKeys.WATCH_CONTACT,
+            StoreKeys.DEMO_BACKEND,
         )) {
             store.delete(key)
         }

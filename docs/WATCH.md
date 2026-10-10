@@ -205,6 +205,60 @@ definition - the system decides if it ever runs - so nothing depends on it. For
 a `Rotating` or MultiSport credential the watch is fine regardless; it only
 matters for the visit counts and for a card whose details changed.
 
+## The id goes with the card
+
+Custody used to be policy. The installation id *is* the MultiSport credential
+- the visit code is the id XORed with the clock, nothing else - and after a
+transfer the phone still held it in preferences, in the device binding and
+inside the cached snapshot. Nothing but good behaviour stopped a phone that
+had handed the card over from minting codes. Protocol v3 makes it fact:
+
+- **Transfer moves the id.** The watch receives it inside the snapshot, as
+  before. When the watch confirms, the phone commits custody *and* lets go:
+  `DeviceIdentity` in the Keychain/Keystore drops the id and keeps
+  `SHA-256(id)`, the binding keeps only the fingerprint, and the cached
+  credential becomes `CheckInCredential.MultisportFingerprint` - every public
+  field of the card, the id replaced by its print. `CheckInCodeEngine` renders
+  that shape as no code at all. The phone is out of the code-minting business
+  by construction.
+- **The phone still notices drift.** The server reports the registered id to
+  any signed-in client on every refresh; what the phone keeps is the question,
+  not what it sees. `refreshSnapshot` withholds the id before it touches
+  storage or a screen, and `reconcileDeviceBinding` compares fingerprints, so
+  a card activated on another phone is still caught - and the watch still gets
+  its revoke, now carrying the fingerprint of whoever took over.
+- **The watch can check too, with or without internet.** An Apple Watch or
+  Wear OS watch refreshes against the API itself and compares the server's id
+  with the one it holds, as before. A Garmin has no internet of its own, so
+  the phone also *attests*: every ping while the card is out carries
+  `SHA-256(server id)` and the time of the refresh it came from
+  (`WatchSync.encodeAttest`). The watch hashes the id it holds and compares.
+  The id never crosses the link again after the transfer.
+- **A 48-hour lease on the wrist.** A transferred watch shows the code for
+  48 hours from its last verification - the transfer itself, an attestation
+  that matched, or its own API check that matched - and then withholds it
+  until one of those happens again (`WatchLease`). It is the same 48 hours
+  after which the phone may revoke a silent watch: by the time the phone is
+  allowed to give up on the watch, the watch has already given up on itself.
+- **Reclaim is a handshake.** The phone takes custody back at once, as before,
+  but draws no code until the watch answers with the id
+  (`WatchSync.RETURNED_ID_KEY`, Apple: a queued `return` request; Android: a
+  field on the watch's state item). The phone accepts it only if it hashes to
+  the fingerprint it kept, rebuilds the credential from the withheld shape
+  without a network round trip, and syncs the whole card back - which is the
+  watch's cue to drop the copy it held for the answer. The watch moves the id
+  into an outbox the moment the reclaim lands, so a death on either side loses
+  nothing; until the phone shows the card whole, every activation re-sends it.
+- **A lost watch loses the id.** The 48-hour revoke clears the identity and
+  the binding; the phone is then a device with no registration, and card
+  setup mints a fresh id - the official app's own lost-phone path. "Use the
+  card here again" after a revoke therefore means set it up again.
+
+Sign-out still wipes everything on both sides, identity included, and the
+next sign-in mints afresh. Copy mode has no identity of its own to escrow,
+but the cached snapshot is withheld there too: a phone that has handed the
+card over keeps nothing that draws a code, whatever mode it is in.
+
 ## Why the code can advance without the phone
 
 `CheckInCodeEngine.render(credential, now)` is pure. Given a `Rotating`

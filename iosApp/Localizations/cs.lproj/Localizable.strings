@@ -320,3 +320,19 @@
 "Check-in refused" = "Vstup odmítnut";
 "The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Vynucený stav fotografie platí pro všechny obrazovky i hodinky, dokud ho nevrátíte na odpověď serveru.";
 "Refuse the next visit" = "Odmítnout příští vstup";
+
+/* The installation id moves with the card (protocol v3) */
+"This install, on the watch" = "Tato instalace, na hodinkách";
+"This install (fingerprint)" = "Tato instalace (otisk)";
+"Your watch holds the card" = "Kartu drží vaše hodinky";
+"The card's device id is on the watch. This iPhone keeps only a fingerprint of it, and gets the id back when the card returns." = "ID zařízení karty je na hodinkách. Tento iPhone si nechává jen jeho otisk a ID dostane zpět, až se karta vrátí.";
+"Your watch holds the card and its device id, and checks you in on its own. This iPhone keeps only a fingerprint of the id, so it cannot show a code until the card comes back. If the watch stays disconnected for over 48 hours you can revoke the card from here." = "Hodinky drží kartu i její ID zařízení a odbaví vás samy. Tento iPhone si nechává jen otisk ID, takže kód neukáže, dokud se karta nevrátí. Pokud hodinky zůstanou přes 48 hodin bez spojení, můžete odsud kartu odvolat.";
+"Your watch hands the card's device id back when it next wakes, and the code appears here once it has. If the watch is gone for good, revoking it lets you set the card up here again with a new id." = "Hodinky vrátí ID zařízení karty, až se příště probudí, a kód se tu pak objeví. Pokud jsou hodinky nenávratně pryč, odvolání vám umožní nastavit kartu znovu zde s novým ID.";
+"Waiting for your Apple Watch" = "Čeká se na Apple Watch";
+"The card is coming back to this iPhone. The watch hands the card's device id back when it next wakes; until then there is no code here." = "Karta se vrací na tento iPhone. Hodinky vrátí ID zařízení karty, až se příště probudí; do té doby tu kód není.";
+"Your watch will show the code instead of this iPhone, and works on its own — no phone needed. The card's device id moves to the watch; this iPhone keeps only a fingerprint of it.\n\nThe watch keeps working for 48 hours without this iPhone or the internet, then needs one of them to confirm the card is still yours. If the watch is disconnected for over 48 hours, you can revoke the card from here." = "Hodinky budou ukazovat kód místo tohoto iPhonu a fungují samy — telefon není potřeba. ID zařízení karty se přesune na hodinky; tento iPhone si nechá jen jeho otisk.\n\nHodinky fungují 48 hodin bez tohoto iPhonu i bez internetu, pak potřebují jedno z toho k potvrzení, že karta je stále vaše. Pokud jsou hodinky přes 48 hodin bez spojení, můžete odsud kartu odvolat.";
+"The card will return to this iPhone. The watch stops showing the code when it next connects and hands the card's device id back; the code appears here once it has." = "Karta se vrátí na tento iPhone. Hodinky přestanou ukazovat kód, až se příště spojí, a vrátí ID zařízení karty; kód se tu objeví, jakmile k tomu dojde.";
+"Open OpenMultisport on your Apple Watch to finish. The watch stops showing the code as soon as it receives this and sends the card's device id back — it will happen on its own the next time the watch wakes." = "Dokončete otevřením OpenMultisport na Apple Watch. Hodinky přestanou ukazovat kód, jakmile to přijmou, a pošlou ID zařízení karty zpět — stane se to samo, až se hodinky příště probudí.";
+"Your watch has confirmed it let go of the card and handed its device id back." = "Hodinky potvrdily, že kartu pustily a vrátily její ID zařízení.";
+"Confirm the card" = "Potvrďte kartu";
+"Nothing has confirmed for 48 hours that this card is still yours. Bring your iPhone nearby, or refresh here with an internet connection, and the code comes back." = "Už 48 hodin nic nepotvrdilo, že je karta stále vaše. Přibližte iPhone, nebo zde obnovte s připojením k internetu, a kód se vrátí.";

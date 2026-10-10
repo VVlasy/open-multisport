@@ -291,13 +291,15 @@ struct SettingsScreen: View {
             )
         }
 
-        if connectivity.isReclaimPending {
+        if connectivity.isReclaimPending || connectivity.isReturnPending {
+            // Custody is home; the id is still on its way. One state for both
+            // halves of the wait, since the member cannot act on the difference.
             return WatchStatus(
                 symbol: .system("iphone"),
                 tint: .accentColor,
                 title: L("Returning the card to this iPhone"),
                 busy: true,
-                explanation: L("The card works here again already. Your watch stops showing the code the next time it wakes.")
+                explanation: L("Your watch hands the card's device id back when it next wakes, and the code appears here once it has. If the watch is gone for good, revoking it lets you set the card up here again with a new id.")
             )
         }
 
@@ -340,7 +342,7 @@ struct SettingsScreen: View {
                 title: L("Card is on your Apple Watch"),
                 caption: watchContactCaption,
                 captionSymbol: "applewatch.radiowaves.left.and.right",
-                explanation: L("Your watch checks you in on its own, with or without this phone. If it stays disconnected for over 48 hours you can revoke the card from here.")
+                explanation: L("Your watch holds the card and its device id, and checks you in on its own. This iPhone keeps only a fingerprint of the id, so it cannot show a code until the card comes back. If the watch stays disconnected for over 48 hours you can revoke the card from here.")
             )
 
         case .revoked:
@@ -581,8 +583,12 @@ struct SettingsScreen: View {
             // someone to compare two middle-truncated GUIDs by eye was asking
             // them to do the one piece of work the code can do.
             LabeledContent("Registration") {
-                if let registered = registeredInstallationId {
-                    if registered.caseInsensitiveCompare(CoreEnvironment.deviceId) == .orderedSame {
+                if registeredInstallationId != nil {
+                    // By fingerprint: the comparison has to work with the id
+                    // on the watch, when neither side of it is in clear here.
+                    if isRegisteredToThisInstall, model.isInstallationOnWatch {
+                        StatusPill(text: L("This install, on the watch"), systemImage: "applewatch", color: .green)
+                    } else if isRegisteredToThisInstall {
                         StatusPill(text: L("This install"), systemImage: "checkmark.circle.fill", color: .green)
                     } else {
                         StatusPill(text: L("Another install"), systemImage: "iphone.badge.exclamationmark", color: .red)
@@ -612,9 +618,11 @@ struct SettingsScreen: View {
             // here - and two middle-truncated hex strings under it only invited
             // the comparison the app has already done.
             if developerMode {
+                // The id while the phone holds it; the fingerprint - all the
+                // phone keeps - while the watch does.
                 IdentityRow(
-                    label: L("This install"),
-                    value: .id(CoreEnvironment.deviceId),
+                    label: model.isInstallationOnWatch ? L("This install (fingerprint)") : L("This install"),
+                    value: .id(model.client.installationId ?? model.client.installationFingerprint ?? ""),
                     developerOnly: true
                 )
 
@@ -696,7 +704,15 @@ struct SettingsScreen: View {
                 explanation: L("This card has no virtual access anywhere yet. Set it up here to get a code.")
             )
         }
-        if model.client.readDeviceBinding().installationId != nil {
+        if model.isInstallationOnWatch {
+            return RegistrationStatus(
+                symbol: "applewatch",
+                tint: .green,
+                title: L("Your watch holds the card"),
+                explanation: L("The card's device id is on the watch. This iPhone keeps only a fingerprint of it, and gets the id back when the card returns.")
+            )
+        }
+        if model.client.readDeviceBinding().effectiveFingerprint != nil {
             return RegistrationStatus(
                 symbol: "checkmark.circle.fill",
                 tint: .green,
@@ -802,7 +818,7 @@ struct SettingsScreen: View {
         if provider == .demo {
             Section {
                 LabeledContent("Card") {
-                    Text(DemoBackend.shared.describe(localInstallationId: CoreEnvironment.deviceId))
+                    Text(DemoBackend.shared.describe(localInstallationId: model.client.installationId ?? ""))
                 }
                 LabeledContent("Photo") { Text(demoPhotoLabel) }
 
@@ -1030,15 +1046,28 @@ struct SettingsScreen: View {
 
     /// Which install the card is registered to, as far as this device knows
     /// without asking anyone: the id inside the card it last loaded, or failing
-    /// that the binding it recorded. Both survive a restart, neither needs a
-    /// network - and in generate mode this is the id to compare against
-    /// `CoreEnvironment.deviceId`, not the same thing as it.
+    /// that the binding it recorded - or, with the card out on the watch, the
+    /// fingerprint of either. Both survive a restart, neither needs a network.
     private var registeredInstallationId: String? {
         if let snapshot = model.snapshot,
-           let fromCard = model.client.credentialDeviceId(credential: snapshot.credential) {
+           let fromCard = model.client.credentialDeviceId(credential: snapshot.credential)
+            ?? model.client.credentialFingerprint(credential: snapshot.credential) {
             return fromCard
         }
-        return model.client.readDeviceBinding().installationId
+        let binding = model.client.readDeviceBinding()
+        return binding.installationId ?? binding.effectiveFingerprint
+    }
+
+    /// Whether that registration is this install's, held here or on its
+    /// watch - decided on fingerprints, which both sides always have.
+    private var isRegisteredToThisInstall: Bool {
+        let registered: String?
+        if let snapshot = model.snapshot {
+            registered = model.client.credentialFingerprint(credential: snapshot.credential)
+        } else {
+            registered = model.client.readDeviceBinding().effectiveFingerprint
+        }
+        return DeviceFingerprint.shared.equal(a: registered, b: model.client.installationFingerprint)
     }
 
     private func loadDeviceInfo() async {

@@ -227,6 +227,11 @@ fun CardScreen(viewModel: CardViewModel) {
                     Box(Modifier.fillMaxWidth().heightIn(min = codeSlotHeight), contentAlignment = Alignment.Center) {
                         val currentCode = code
                         when {
+                            // The card is back, the id is not yet: the watch
+                            // hands it over when it next connects, and there is
+                            // nothing to draw until then - by construction, not
+                            // by policy.
+                            facts.isAwaitingInstallationReturn -> AwaitingReturnPanel()
                             // Registered elsewhere is checked first: there *is*
                             // a code, it just is not this device's to use, so it
                             // is shown blurred rather than replaced.
@@ -243,6 +248,7 @@ fun CardScreen(viewModel: CardViewModel) {
                     }
                     val currentCode = code
                     when {
+                        facts.isAwaitingInstallationReturn -> Unit
                         facts.needsCardSetup -> SetupLabel(facts.isRegisteredElsewhere)
                         // No countdown: the blur says the code is not usable,
                         // and timing its next redraw says the opposite.
@@ -330,6 +336,25 @@ fun CardScreen(viewModel: CardViewModel) {
  * device. One calm invitation for both ways in: this is the normal state for
  * anyone on a new phone, not a fault to be flagged in red.
  */
+/** The slot while the watch still holds the id after a reclaim. */
+@Composable
+private fun AwaitingReturnPanel() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(16.dp),
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+        Text(stringResource(R.string.awaiting_return_title), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        Text(
+            stringResource(R.string.awaiting_return_detail),
+            style = MaterialTheme.typography.bodySmall,
+            color = Tone.secondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 @Composable
 private fun SetupPanel(registeredElsewhere: Boolean, onSetUp: () -> Unit) {
     Column(

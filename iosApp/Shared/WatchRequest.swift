@@ -25,8 +25,20 @@ enum WatchRequest {
 
     /// Phone to watch. Its only job is to be delivered: the completion callback
     /// on the transfer is proof the watch received something, which is contact
-    /// evidence that needs nobody to open an app.
+    /// evidence that needs nobody to open an app. Since v3 of the protocol it
+    /// also carries the phone's attestation - see `WatchSync.encodeAttest` -
+    /// which is what renews the watch's 48-hour lease.
     static let ping = "ping"
+
+    /// Watch to phone, answering a reclaim: "here is the installation id back".
+    /// The payload carries it under `WatchSync.RETURNED_ID_KEY`. Queued and
+    /// guaranteed, like the check-in - the one time after a transfer that the
+    /// id crosses the link, and it must land.
+    static let returnId = "return"
+
+    static func isReturn(_ payload: [String: Any]) -> Bool {
+        payload[key] as? String == returnId
+    }
 
     static func isSnapshotRequest(_ payload: [String: Any]) -> Bool {
         payload[key] as? String == snapshot

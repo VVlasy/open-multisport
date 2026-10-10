@@ -2,6 +2,7 @@ package app.openmultisport.core
 
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceBindingChange
+import app.openmultisport.core.model.DeviceIdentityMode
 import app.openmultisport.core.model.FailedVisit
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.model.Outcome
@@ -263,12 +264,9 @@ class OpenMultisportClientTest {
 
     private val ours = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 
-    private fun generateModeClient(provider: FakeProvider) = OpenMultisportClient(
-        provider,
-        InMemorySecureStore(),
-        clock,
-        localInstallationId = ours,
-    )
+    private fun generateModeClient(provider: FakeProvider, store: InMemorySecureStore = InMemorySecureStore()) =
+        OpenMultisportClient(provider, store, clock, identityMode = DeviceIdentityMode.GENERATE)
+            .also { it.adoptInstallationId(ours) }
 
     @Test
     fun generateModeWithTheCardOnAnotherDeviceIsSuperseded() = runTest {
@@ -384,7 +382,7 @@ class OpenMultisportClientTest {
         // The UI clears it on the switch; this pins down why it must.
         val store = InMemorySecureStore()
         val provider = multisportProvider("11111111-1111-1111-1111-111111111111")
-        val generateMode = OpenMultisportClient(provider, store, clock, localInstallationId = ours)
+        val generateMode = generateModeClient(provider, store)
         generateMode.signIn("me@example.test", "secret")
         generateMode.reconcileDeviceBinding((generateMode.refreshSnapshot() as Outcome.Success).value)
         assertTrue(generateMode.isDeviceSuperseded)

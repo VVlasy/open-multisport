@@ -103,9 +103,9 @@ struct CustodyProgressSheet: View {
     private var confirmDetail: String {
         switch handoff {
         case .toWatch:
-            return L("Your watch will show the code instead of this iPhone, and works on its own — no phone needed.\n\nIf the watch is disconnected for over 48 hours, you can revoke the card from here.")
+            return L("Your watch will show the code instead of this iPhone, and works on its own — no phone needed. The card's device id moves to the watch; this iPhone keeps only a fingerprint of it.\n\nThe watch keeps working for 48 hours without this iPhone or the internet, then needs one of them to confirm the card is still yours. If the watch is disconnected for over 48 hours, you can revoke the card from here.")
         case .toPhone:
-            return L("The card will return to this iPhone, and the watch will stop showing the code when it next connects.")
+            return L("The card will return to this iPhone. The watch stops showing the code when it next connects and hands the card's device id back; the code appears here once it has.")
         }
     }
 
@@ -119,7 +119,9 @@ struct CustodyProgressSheet: View {
     private var isPending: Bool {
         switch handoff {
         case .toWatch: return connectivity.isTransferPending
-        case .toPhone: return connectivity.isReclaimPending
+        // Custody back is half the return; the id is the other half, and the
+        // sheet is not done until the code can actually be drawn here.
+        case .toPhone: return connectivity.isReclaimPending || connectivity.isReturnPending
         }
     }
 
@@ -138,7 +140,7 @@ struct CustodyProgressSheet: View {
             // what makes it finish.
             return L("The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this iPhone — you can close this and it will finish on its own next time the watch wakes.")
         case .toPhone:
-            return L("Open OpenMultisport on your Apple Watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch wakes.")
+            return L("Open OpenMultisport on your Apple Watch to finish. The watch stops showing the code as soon as it receives this and sends the card's device id back — it will happen on its own the next time the watch wakes.")
         }
     }
 
@@ -152,7 +154,7 @@ struct CustodyProgressSheet: View {
     private var doneDetail: String {
         switch handoff {
         case .toWatch: return L("Your watch has confirmed it holds the card, and can check you in on its own.")
-        case .toPhone: return L("Your watch has confirmed it let go of the card.")
+        case .toPhone: return L("Your watch has confirmed it let go of the card and handed its device id back.")
         }
     }
 }

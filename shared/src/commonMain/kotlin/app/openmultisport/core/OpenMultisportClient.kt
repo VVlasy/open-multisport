@@ -9,6 +9,11 @@ import app.openmultisport.core.model.CardTransferState
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceBinding
 import app.openmultisport.core.model.DeviceBindingChange
+import app.openmultisport.core.model.DeviceFingerprint
+import app.openmultisport.core.model.DeviceIdentity
+import app.openmultisport.core.model.DeviceIdentityMode
+import app.openmultisport.core.model.InstallationHolder
+import app.openmultisport.core.model.WatchAttestation
 import app.openmultisport.core.model.AssignAccessResult
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.DeviceInstallationInfo
@@ -37,7 +42,13 @@ import app.openmultisport.core.store.StoreKeys
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.serialization.json.Json
+
+/** A fresh v4 UUID in .NET's canonical lowercase spelling. */
+@OptIn(ExperimentalUuidApi::class)
+internal fun randomUuid(): String = Uuid.random().toString().lowercase()
 
 /**
  * The API the phone and watch apps talk to.
@@ -51,12 +62,14 @@ class OpenMultisportClient(
     private val secureStore: SecureStore,
     private val clock: Clock = SystemClock,
     /**
-     * This device's own install id, set only in "generate new device id" mode.
-     * When non-null, the card is active here only while the registered device is
-     * exactly this id; otherwise the card screen prompts for setup. When null
-     * ("copy" mode) the client impersonates whatever device is registered.
+     * Whether this install mints an installation id of its own.
+     *
+     * In [DeviceIdentityMode.GENERATE] the card is active here only while the
+     * registered device is the id this install minted - see [DeviceIdentity]
+     * for where that id lives and when it leaves. In [DeviceIdentityMode.COPY]
+     * the client impersonates whatever device is registered and mints nothing.
      */
-    private val localInstallationId: String? = null,
+    private val identityMode: DeviceIdentityMode = DeviceIdentityMode.COPY,
     /**
      * What the SMS registration calls tell the server about this phone. Each
      * platform supplies its own; the default is only a placeholder, and an
@@ -66,6 +79,64 @@ class OpenMultisportClient(
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val mutex = Mutex()
+
+    // ------------------------------------------------------- device identity
+    /**
+     * The installation id this phone holds, or null: in copy mode there is
+     * none, and in generate mode it is null while a watch holds it.
+     */
+    val installationId: String?
+        get() = if (identityMode == DeviceIdentityMode.GENERATE) readDeviceIdentity().installationId else null
+
+    /** SHA-256 of this install's id, wherever the id is. Null in copy mode or before one is minted. */
+    val installationFingerprint: String?
+        get() = if (identityMode == DeviceIdentityMode.GENERATE) readDeviceIdentity().fingerprint else null
+
+    /** True while a watch holds this install's id and the phone keeps only the fingerprint. */
+    val isInstallationOnWatch: Boolean
+        get() = identityMode == DeviceIdentityMode.GENERATE && readDeviceIdentity().isOnWatch
+
+    val isGenerateMode: Boolean get() = identityMode == DeviceIdentityMode.GENERATE
+
+    /**
+     * The id to register or sign in with, minting one if this install has
+     * none yet. Null in copy mode, and null while the id is on the watch: an
+     * id in escrow is not replaced behind the watch's back - a reclaim brings
+     * it home, and a revoke (the watch is gone) clears the way for a new one.
+     */
+    fun ensureInstallationId(): String? {
+        if (identityMode != DeviceIdentityMode.GENERATE) return null
+        val current = readDeviceIdentity()
+        current.installationId?.let { return it }
+        if (current.isOnWatch) return null
+        val minted = DeviceIdentity.held(randomUuid(), clock.nowMillis())
+        writeDeviceIdentity(minted)
+        return minted.installationId
+    }
+
+    /**
+     * Takes over an id minted elsewhere - the one older builds kept in
+     * preferences - as this install's own. Only when there is nothing here
+     * yet: an identity already on file, held or in escrow, is the truth.
+     */
+    fun adoptInstallationId(installationId: String) {
+        if (readDeviceIdentity().exists) return
+        writeDeviceIdentity(DeviceIdentity.held(installationId, clock.nowMillis()))
+    }
+
+    fun readDeviceIdentity(): DeviceIdentity =
+        secureStore.read(StoreKeys.DEVICE_IDENTITY)?.let {
+            runCatching { json.decodeFromString(DeviceIdentity.serializer(), it) }.getOrNull()
+        } ?: DeviceIdentity()
+
+    private fun writeDeviceIdentity(identity: DeviceIdentity) {
+        secureStore.write(StoreKeys.DEVICE_IDENTITY, json.encodeToString(DeviceIdentity.serializer(), identity))
+    }
+
+    /** Forgets the id and its fingerprint, so the next [ensureInstallationId] mints afresh. */
+    fun clearDeviceIdentity() {
+        secureStore.delete(StoreKeys.DEVICE_IDENTITY)
+    }
 
     /**
      * Server clock minus device clock, in millis, or null if unknown.
@@ -93,8 +164,15 @@ class OpenMultisportClient(
     val isSignedIn: Boolean get() = readSession() != null || readCredentials() != null
 
     // ------------------------------------------------------------------ auth
-    suspend fun signIn(identifier: String, secret: String, deviceId: String? = null): Outcome<Unit> =
+    /**
+     * Signs in. In generate mode the install's own id goes with the request
+     * (minted here if this is the first sign-in), and in copy mode nothing
+     * does - the id is the core's to manage, so the platforms no longer pass
+     * one in.
+     */
+    suspend fun signIn(identifier: String, secret: String): Outcome<Unit> =
         guard {
+            val deviceId = ensureInstallationId()
             val session = provider.signIn(SignInRequest(identifier, secret, deviceId))
             writeSession(session)
             // Straight after the token, which is where the official app makes
@@ -105,7 +183,7 @@ class OpenMultisportClient(
             // cannot see from outside. Best-effort: a login must not fail
             // because a diagnostic did.
             runCatchingCancellable {
-                provider.checkMatchingDevice(session, localInstallationId, deviceInfo)
+                provider.checkMatchingDevice(session, deviceId, deviceInfo)
             }
             // A fresh custody baseline, stamped now. Sign-out wiped the
             // transfer state, and a wiped state answers custody questions with
@@ -122,12 +200,14 @@ class OpenMultisportClient(
             )
             // Providers that cannot refresh a session can only renew it by
             // signing in again, so the credentials have to be kept for that.
+            // Without the id: these travel to the watch on a transfer, and
+            // the id is the one thing a transfer must carry exactly once.
             if (!provider.capabilities.sessionRefresh) {
                 secureStore.write(
                     StoreKeys.CREDENTIALS,
                     json.encodeToString(
                         StoredCredentials.serializer(),
-                        StoredCredentials(identifier, secret, deviceId),
+                        StoredCredentials(identifier, secret),
                     ),
                 )
             }
@@ -140,6 +220,11 @@ class OpenMultisportClient(
         secureStore.delete(StoreKeys.SNAPSHOT)
         secureStore.delete(StoreKeys.CREDENTIALS)
         secureStore.delete(StoreKeys.DEVICE_BINDING)
+        // The official app keeps no device identity across a sign-out, and
+        // neither does this one: the next sign-in mints afresh. An id out on
+        // a watch is told to go too - the sign-out instruction the platform
+        // sends has the watch drop everything.
+        secureStore.delete(StoreKeys.DEVICE_IDENTITY)
         // Custody goes with the identity. A signed-out install holds no card,
         // so a REVOKED or WATCH state left behind here outlives the thing it
         // described - and the next sign-in reads it as news about a watch that
@@ -177,7 +262,7 @@ class OpenMultisportClient(
         val serverMillis = runCatchingCancellable { provider.serverTimeMillis() }.getOrNull()
         serverTimeOffsetMillis = serverMillis?.let { it - clock.nowMillis() }
 
-        val snapshot = snapshotWithReauth(session, visitCount)
+        val fetched = snapshotWithReauth(session, visitCount)
         // Re-checked at the write, not only at the start: a sign-out landing
         // while the snapshot was being built deletes the session and the old
         // snapshot, and writing the fresh one back would leave card material
@@ -185,8 +270,27 @@ class OpenMultisportClient(
         if (secureStore.read(StoreKeys.SESSION) == null) {
             return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Signed out during refresh")
         }
+        // The server hands the id to any signed-in client, every time. What
+        // this phone keeps is the question: while the watch holds the card,
+        // the id is withheld before it touches storage or a screen, and only
+        // its fingerprint - which the drift check needs - stays.
+        val snapshot = withheldWhileOnWatch(fetched)
         secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(snapshot))
         Outcome.Success(withPhotoOverride(snapshot))
+    }
+
+    /**
+     * The snapshot as this phone may keep it. With the card on the watch the
+     * installation id is replaced by its fingerprint; otherwise unchanged.
+     *
+     * Decided by custody, not by identity mode: in copy mode there is no id
+     * of this phone's to escrow, but a phone that has handed the card over
+     * still has no business holding what draws the code.
+     */
+    private fun withheldWhileOnWatch(snapshot: CardSnapshot): CardSnapshot {
+        if (readTransferState().location != CardLocation.WATCH) return snapshot
+        val credential = snapshot.credential as? CheckInCredential.Multisport ?: return snapshot
+        return snapshot.copy(credential = credential.withheld())
     }
 
     /** Builds the snapshot, retrying once from stored credentials on a 401. */
@@ -245,8 +349,8 @@ class OpenMultisportClient(
 
     // ------------------------------------------------- UI-facing (no generics)
     /** [signIn] without the generic wrapper - see [ActionResult]. */
-    suspend fun authenticate(identifier: String, secret: String, deviceId: String? = null): ActionResult =
-        ActionResult.from(signIn(identifier, secret, deviceId))
+    suspend fun authenticate(identifier: String, secret: String): ActionResult =
+        ActionResult.from(signIn(identifier, secret))
 
     /** [snapshot] without the generic wrapper - see [SnapshotResult]. */
     suspend fun loadSnapshot(maxAgeMillis: Long = 5 * 60_000): SnapshotResult =
@@ -267,7 +371,7 @@ class OpenMultisportClient(
      * device's own id when it has one, which is what the official app sends;
      * in copy mode there is none and the provider falls back to the server's.
      */
-    suspend fun submitPhotoChange(installationId: String? = localInstallationId): Outcome<PhotoChangeResult> = guard {
+    suspend fun submitPhotoChange(installationId: String? = this.installationId): Outcome<PhotoChangeResult> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
         Outcome.Success(provider.submitPhotoChange(session, installationId))
     }
@@ -407,7 +511,7 @@ class OpenMultisportClient(
     // ------------------------------------------------- device registration (read-only)
     suspend fun checkMatchingDevice(): Outcome<DeviceRegistrationInfo?> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
-        Outcome.Success(provider.checkMatchingDevice(session, localInstallationId, deviceInfo))
+        Outcome.Success(provider.checkMatchingDevice(session, installationId, deviceInfo))
     }
 
     suspend fun currentInstallation(): Outcome<DeviceInstallationInfo?> = guard {
@@ -496,6 +600,13 @@ class OpenMultisportClient(
         val success = assignStatus == AssignAccessResult.OK.name
         if (success) {
             clearDeviceBinding()
+            // The id the server now points at is this phone's, held here -
+            // whatever the identity record said. After a revoke it is a fresh
+            // id replacing one lost with the watch; after a re-setup it is
+            // the same one, confirmed.
+            if (identityMode == DeviceIdentityMode.GENERATE) {
+                writeDeviceIdentity(DeviceIdentity.held(installationId, clock.nowMillis()))
+            }
             // The card is on this phone now, whatever custody said before -
             // claiming it here is exactly what takes it back off a watch. Left
             // alone, a stale REVOKED survived setup and Settings went on
@@ -620,6 +731,11 @@ class OpenMultisportClient(
      * exported to Swift, so it is required rather than defaulted; pass null
      * only when the watch has not identified itself yet.
      */
+    /**
+     * Commits a hand-off the watch has confirmed. The card, and with it the
+     * installation id, are the watch's from here: the id leaves this phone's
+     * identity record and its cached snapshot, and the fingerprint stays.
+     */
     fun transferToWatch(watchDeviceId: String?) {
         // The standalone stamp is refreshed alongside the state's own field:
         // the 48-hour revoke window prefers the standalone one, and a stamp
@@ -635,7 +751,96 @@ class OpenMultisportClient(
                 custodyChangedAtMillis = clock.nowMillis(),
             ),
         )
+        escrowInstallationId()
     }
+
+    /**
+     * Gives the id up, everywhere this phone kept it: the identity record,
+     * the device binding and the cached snapshot all keep the fingerprint and
+     * nothing that draws a code. Idempotent, and a no-op in copy mode for the
+     * identity (there is none) - the snapshot is withheld regardless.
+     */
+    private fun escrowInstallationId() {
+        if (identityMode == DeviceIdentityMode.GENERATE) {
+            val identity = readDeviceIdentity()
+            if (identity.isHeldHere) writeDeviceIdentity(identity.handedToWatch(clock.nowMillis()))
+        }
+        val binding = readDeviceBinding()
+        if (binding.installationId != null) {
+            writeDeviceBinding(binding.copy(installationId = null, fingerprint = binding.effectiveFingerprint))
+        }
+        storedSnapshot()?.let { stored ->
+            val withheld = withheldWhileOnWatch(stored)
+            if (withheld != stored) secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(withheld))
+        }
+    }
+
+    /**
+     * True while custody has come back to the phone but the id has not: the
+     * reclaim was recorded, the watch has not yet answered with the id. No
+     * code can be drawn in this window, and the screen should say why.
+     */
+    val isAwaitingInstallationReturn: Boolean
+        get() = isInstallationOnWatch && readTransferState().location == CardLocation.PHONE
+
+    /**
+     * Takes the id back from the watch, if it is the one that left.
+     *
+     * The watch answers a reclaim with the id it holds. The only check this
+     * phone can make - and the only one it needs - is that the id hashes to
+     * the fingerprint kept at the hand-off: anything else is a different
+     * card's id, or a corrupted one, and is refused without touching storage.
+     * On a match the identity is held here again, the binding names the id,
+     * and the cached snapshot gets its credential back without a network
+     * round trip - the card is usable the moment the watch has spoken.
+     *
+     * @return whether the id was accepted.
+     */
+    fun acceptReturnedInstallationId(installationId: String): Boolean {
+        val canonical = DeviceFingerprint.canonical(installationId)
+        if (identityMode == DeviceIdentityMode.GENERATE) {
+            val identity = readDeviceIdentity()
+            if (identity.isHeldHere) {
+                // Already home - a replayed acknowledgement. Fine if it is
+                // the same id; a different one is somebody else's.
+                return identity.installationId.equals(canonical, ignoreCase = true)
+            }
+            if (!DeviceFingerprint.matches(identity.fingerprint, canonical)) return false
+            writeDeviceIdentity(
+                identity.copy(
+                    installationId = canonical,
+                    holder = InstallationHolder.PHONE,
+                    handedOffAtMillis = null,
+                ),
+            )
+        }
+        val binding = readDeviceBinding()
+        if (binding.installationId == null && binding.isBoundTo(DeviceFingerprint.of(canonical))) {
+            writeDeviceBinding(binding.copy(installationId = canonical))
+        }
+        storedSnapshot()?.let { stored ->
+            val withheld = stored.credential as? CheckInCredential.MultisportFingerprint ?: return@let
+            val restored = withheld.restored(canonical) ?: return@let
+            secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(stored.copy(credential = restored)))
+        }
+        return true
+    }
+
+    /**
+     * What the phone tells a watch that holds the card: the fingerprint of
+     * the id the server currently reports, and when the phone last asked.
+     * Null when nothing has been loaded yet. The watch compares the
+     * fingerprint with the id it holds and renews its lease on a match.
+     */
+    fun attestation(): WatchAttestation? {
+        val stored = storedSnapshot() ?: return null
+        val fingerprint = CheckInCredential.fingerprintOf(stored.credential) ?: return null
+        return WatchAttestation(fingerprint = fingerprint, verifiedAtMillis = stored.generatedAtMillis)
+    }
+
+    /** The fingerprint of the id the server reports, from the latest snapshot - for a revoke to carry. */
+    val serverFingerprint: String?
+        get() = storedSnapshot()?.let { CheckInCredential.fingerprintOf(it.credential) }
 
     /** The stamp to send with a custody instruction. See [CardTransferState]. */
     val custodyChangedAtMillis: Long get() = readTransferState().custodyChangedAtMillis ?: 0L
@@ -668,12 +873,18 @@ class OpenMultisportClient(
 
     // -------------------------------------------------------- device binding
     /**
-     * The device a credential is bound to on the server, when it has one.
-     * Credentials without a device binding - static or TOTP ones - return null,
-     * and nothing below applies to them.
+     * The device a credential is bound to on the server, in clear, when the
+     * credential still carries it. Null for credentials without a device
+     * binding - static or TOTP ones - and null for a withheld MultiSport
+     * credential, whose id is on the watch; see [credentialFingerprint] for
+     * the comparison that works on both.
      */
     fun credentialDeviceId(credential: CheckInCredential): String? =
         (credential as? CheckInCredential.Multisport)?.installationId
+
+    /** The fingerprint of the device a credential is bound to, for the shapes that have one. */
+    fun credentialFingerprint(credential: CheckInCredential): String? =
+        CheckInCredential.fingerprintOf(credential)
 
     fun readDeviceBinding(): DeviceBinding =
         secureStore.read(StoreKeys.DEVICE_BINDING)?.let {
@@ -702,13 +913,20 @@ class OpenMultisportClient(
      * could shrug off would not be worth having.
      */
     fun reconcileDeviceBinding(snapshot: CardSnapshot): DeviceBindingChange {
-        val current = credentialDeviceId(snapshot.credential)
-        val localId = localInstallationId
+        // Compared by fingerprint throughout, so a snapshot that still carries
+        // the id and one that has had it withheld are judged the same way -
+        // and so a phone that no longer holds its own id can still tell
+        // whether the server's registration is the pair's.
+        val current = credentialFingerprint(snapshot.credential)
+        val currentId = credentialDeviceId(snapshot.credential)
 
-        // Generate mode: the card is active here only while THIS device is the
-        // registered one. Any other id (or none) means "set up on this device".
-        if (localId != null) {
-            if (current != null && current == localId) {
+        // Generate mode: the card is active here only while THIS install is
+        // the registered one, held or on the watch. Any other id (or none)
+        // means "set up on this device".
+        if (identityMode == DeviceIdentityMode.GENERATE) {
+            val identity = readDeviceIdentity()
+            val mine = identity.fingerprint
+            if (current != null && DeviceFingerprint.equal(current, mine)) {
                 // The baseline refresh rides the *transition* out of
                 // superseded, never the steady state. Re-stamping on every
                 // load minted PHONE stamps newer than a queued transfer's
@@ -716,7 +934,7 @@ class OpenMultisportClient(
                 // then outranked the hand-off itself - the watch was demoted
                 // or the transfer arrived pre-dated, and custody split.
                 val regained = readDeviceBinding().isSuperseded
-                adopt(current)
+                adopt(installationId = identity.installationId, fingerprint = current)
                 if (regained) refreshCustodyBaselineIfHome()
                 return DeviceBindingChange.ADOPTED
             }
@@ -728,13 +946,17 @@ class OpenMultisportClient(
                 return DeviceBindingChange.UNCHANGED
             }
             val binding = readDeviceBinding()
-            if (!binding.isSuperseded || binding.installationId != localId) {
+            if (!binding.isSuperseded || !binding.isBoundTo(mine)) {
                 writeDeviceBinding(
                     DeviceBinding(
-                        installationId = localId,
+                        installationId = identity.installationId,
+                        fingerprint = mine,
                         boundAtMillis = clock.nowMillis(),
                         supersededAtMillis = clock.nowMillis(),
-                        supersededByInstallationId = current,
+                        // The other device's id in clear when the snapshot
+                        // has it; it is not ours, and it is what the screen
+                        // names. A withheld snapshot only knows its print.
+                        supersededByInstallationId = currentId ?: current,
                     ),
                 )
             }
@@ -745,11 +967,11 @@ class OpenMultisportClient(
         // superseded if that registered id ever changes.
         if (current == null) return DeviceBindingChange.UNCHANGED
         val binding = readDeviceBinding()
-        val claimed = binding.installationId
+        val claimed = binding.effectiveFingerprint
 
         if (binding.isSuperseded) {
-            if (claimed != null && claimed.equals(current, ignoreCase = true)) {
-                adopt(current)
+            if (claimed != null && DeviceFingerprint.equal(claimed, current)) {
+                adopt(installationId = currentId, fingerprint = current)
                 // Copy mode regains the registration here; without the refresh
                 // a revoke sent during the superseded spell outranked every
                 // later sync for good, exactly the bug the generate path fixes.
@@ -760,18 +982,15 @@ class OpenMultisportClient(
         }
 
         if (claimed == null) {
-            adopt(current)
+            adopt(installationId = currentId, fingerprint = current)
             return DeviceBindingChange.ADOPTED
         }
-        // Case-insensitive throughout: this app writes GUIDs uppercase and the
-        // server writes them lowercase, so exact equality would call every
-        // device superseded by itself.
-        if (claimed.equals(current, ignoreCase = true)) return DeviceBindingChange.UNCHANGED
+        if (DeviceFingerprint.equal(claimed, current)) return DeviceBindingChange.UNCHANGED
 
         writeDeviceBinding(
             binding.copy(
                 supersededAtMillis = clock.nowMillis(),
-                supersededByInstallationId = current,
+                supersededByInstallationId = currentId ?: current,
             ),
         )
         return DeviceBindingChange.SUPERSEDED
@@ -786,9 +1005,15 @@ class OpenMultisportClient(
         secureStore.delete(StoreKeys.DEVICE_BINDING)
     }
 
-    private fun adopt(installationId: String) {
+    /**
+     * @param installationId the bound id in clear, only when this phone may
+     * keep it - null while it is on the watch, so the binding stores nothing
+     * the identity record has given up.
+     */
+    private fun adopt(installationId: String?, fingerprint: String) {
+        val id = if (isInstallationOnWatch) null else installationId
         writeDeviceBinding(
-            DeviceBinding(installationId = installationId, boundAtMillis = clock.nowMillis()),
+            DeviceBinding(installationId = id, fingerprint = fingerprint, boundAtMillis = clock.nowMillis()),
         )
     }
 
@@ -822,6 +1047,11 @@ class OpenMultisportClient(
     /** When the watch last spoke to this phone, if it ever has. */
     val watchLastContactMillis: Long? get() = secureStore.read(StoreKeys.WATCH_CONTACT)?.toLongOrNull()
 
+    /**
+     * Custody back to the phone. The id is not back with it: that arrives
+     * when the watch answers - see [acceptReturnedInstallationId] - and
+     * until then [isAwaitingInstallationReturn] is true and no code draws.
+     */
     fun reclaimToPhone() {
         writeTransferState(
             CardTransferState(
@@ -831,6 +1061,13 @@ class OpenMultisportClient(
         )
     }
 
+    /**
+     * The watch is given up on. The id went with the card and is not coming
+     * back, so the identity is forgotten too: this phone is now a device with
+     * no registration, and card setup mints a fresh id - the official app's
+     * own lost-phone path. The fingerprint goes as well; there is nothing
+     * left for it to verify.
+     */
     fun revokeFromWatch() {
         writeTransferState(
             CardTransferState(
@@ -838,6 +1075,10 @@ class OpenMultisportClient(
                 custodyChangedAtMillis = clock.nowMillis(),
             ),
         )
+        if (isInstallationOnWatch) {
+            clearDeviceIdentity()
+            clearDeviceBinding()
+        }
     }
 
     fun canRevokeAfterDisconnect(): Boolean {

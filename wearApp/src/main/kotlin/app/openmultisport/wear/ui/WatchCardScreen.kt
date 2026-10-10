@@ -776,6 +776,7 @@ private fun unavailableTitle(reason: WatchCardModel.Unavailable): Int = when (re
     WatchCardModel.Unavailable.REVOKED_NOT_SET_UP -> R.string.watch_revoked_not_set_up_title
     WatchCardModel.Unavailable.REVOKED -> R.string.watch_revoked_title
     WatchCardModel.Unavailable.CARD_ELSEWHERE -> R.string.watch_card_elsewhere_title
+    WatchCardModel.Unavailable.LEASE_EXPIRED -> R.string.watch_lease_expired_title
     WatchCardModel.Unavailable.PHONE_AWAY -> R.string.watch_phone_away_title
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_title
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_title
@@ -788,6 +789,7 @@ private fun unavailableDetail(reason: WatchCardModel.Unavailable): Int = when (r
     WatchCardModel.Unavailable.REVOKED_NOT_SET_UP -> R.string.watch_revoked_not_set_up_detail
     WatchCardModel.Unavailable.REVOKED -> R.string.watch_revoked_detail
     WatchCardModel.Unavailable.CARD_ELSEWHERE -> R.string.watch_card_elsewhere_detail
+    WatchCardModel.Unavailable.LEASE_EXPIRED -> R.string.watch_lease_expired_detail
     WatchCardModel.Unavailable.PHONE_AWAY -> R.string.watch_on_phone_detail
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_detail
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_detail

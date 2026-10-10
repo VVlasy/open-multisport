@@ -1,6 +1,7 @@
 package app.openmultisport.core
 
 import app.openmultisport.core.model.CardLocation
+import app.openmultisport.core.model.DeviceIdentityMode
 import app.openmultisport.core.provider.demo.DemoBackend
 import app.openmultisport.core.provider.demo.DemoProvider
 import app.openmultisport.core.store.InMemorySecureStore
@@ -35,8 +36,8 @@ class CustodyLifecycleTest {
         DemoProvider(clock = clock, thisInstallationId = thisDevice),
         store,
         clock,
-        thisDevice,
-    )
+        DeviceIdentityMode.GENERATE,
+    ).also { it.adoptInstallationId(thisDevice) }
 
     @Test
     fun signingInStampsAFreshCustodyBaseline() = runTest {

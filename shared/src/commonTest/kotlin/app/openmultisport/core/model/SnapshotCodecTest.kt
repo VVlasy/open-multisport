@@ -23,6 +23,8 @@ class SnapshotCodecTest {
             CheckInCredential.Static(Symbology.CODE_128, "123"),
             CheckInCredential.Rotating(Symbology.QR, "MZXW6YTBOI", 60, 8, HmacAlgorithm.SHA256, "A-", "-Z"),
             CheckInCredential.Issued(Symbology.PDF_417, "payload", 1_000, 90),
+            CheckInCredential.Multisport(Symbology.QR, 4821, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "cz", 2),
+            CheckInCredential.Multisport(Symbology.QR, 4821, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "cz", 2).withheld(),
         )
         credentials.forEach { credential ->
             val original = snapshot(credential)

@@ -82,6 +82,18 @@ object CheckInCodeEngine {
                 isStale = false,
             )
         }
+
+        // The id is on the watch, and the id is the code. Nothing can be drawn
+        // here, by construction rather than by policy - that is the point of
+        // the shape. Stale, so nothing downstream mistakes the blank for a
+        // code worth showing.
+        is CheckInCredential.MultisportFingerprint -> RenderedCode(
+            payload = "",
+            symbology = Symbology.TEXT,
+            secondsRemaining = null,
+            expiresAtMillis = null,
+            isStale = true,
+        )
     }
 
     /**
@@ -96,6 +108,7 @@ object CheckInCodeEngine {
             is CheckInCredential.Static,
             is CheckInCredential.Rotating,
             is CheckInCredential.Multisport,
+            is CheckInCredential.MultisportFingerprint,
             -> false
             is CheckInCredential.Issued -> {
                 val expiresAt = credential.issuedAtMillis + credential.validForSeconds * 1000L

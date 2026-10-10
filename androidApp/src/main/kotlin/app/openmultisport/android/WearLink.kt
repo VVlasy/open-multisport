@@ -229,6 +229,14 @@ class WearLink private constructor(context: Context) {
             )
             return false
         }
+        if (client.cardLocation == CardLocation.WATCH) {
+            // The card is the watch's, so no card goes out - but the phone
+            // has just confirmed with the server that the registration is
+            // still the pair's, and that is what the watch's 48-hour lease
+            // runs on. Only the fingerprint travels.
+            sendAttest()
+            return false
+        }
         if (client.cardLocation != CardLocation.PHONE) return false
         // And not while a hand-off is in flight: the retained item must not be
         // rewritten between sending the transfer and the watch confirming it.
@@ -283,10 +291,31 @@ class WearLink private constructor(context: Context) {
     }
 
     /**
+     * Vouches for a watch that holds the card: the fingerprint of the id the
+     * server reports, and when the phone last asked. Carries the *stored*
+     * custody stamp on purpose - this is not a custody instruction, and the
+     * watch's stamp guard must see nothing newer. It rides the card item,
+     * which the watch no longer needs for the card itself: custody moved only
+     * after the watch acknowledged the transfer.
+     */
+    fun sendAttest() {
+        val attestation = client.attestation() ?: return
+        scope.launch {
+            putItem(WearKeys.CARD_PATH) {
+                fill(WatchSync.encodeAttest(attestation.fingerprint, attestation.verifiedAtMillis, client.custodyChangedAtMillis))
+                common()
+            }
+        }
+    }
+
+    /**
      * Tells the watch the card has come back to the phone. The watch keeps it
      * and goes back to being a mirror. [stamp] is the custody stamp the phone
      * has just written, so the plain syncs that follow carry the same one and
      * the watch's acknowledgement matches either.
+     *
+     * The id comes back in the acknowledgement - see [handleWatchState] -
+     * and until it does the phone draws no code.
      */
     fun sendReclaim(stamp: Long) {
         prefs.edit()
@@ -312,9 +341,13 @@ class WearLink private constructor(context: Context) {
      */
     fun sendRevoke(reason: String, stamp: Long = freshStamp(), targetDevice: String? = null) {
         val path = if (targetDevice != null) WearKeys.REVOKE_PATH_PREFIX + targetDevice else WearKeys.CARD_PATH
+        // With the fingerprint of whatever the server names now, so a watch
+        // cut off for "card elsewhere" can see for itself that the id it
+        // holds is no longer the registered one.
+        val fingerprint = client.serverFingerprint
         scope.launch {
             putItem(path) {
-                fill(WatchSync.encodeRevoke(stamp, reason))
+                fill(WatchSync.encodeRevoke(stamp, reason, fingerprint))
                 common()
             }
         }
@@ -458,12 +491,32 @@ class WearLink private constructor(context: Context) {
         return true
     }
 
-    /** The watch's own state item: check-in, hand-off acknowledgement, request. */
+    /** The watch's own state item: check-in, hand-off acknowledgement, request, returned id. */
     fun handleWatchState(map: DataMap) {
         val device = map.getString(WearKeys.DEVICE)
         if (!admit(device)) return
         settlePendingHandoffs(map.getString(WatchSync.CUSTODY_KEY), map.getLong(WatchSync.CUSTODY_AT_KEY, 0L), device)
+        map.getString(WatchSync.RETURNED_ID_KEY)?.takeIf { it.isNotBlank() }?.let { acceptReturnedId(it) }
         if (map.getBoolean(WearKeys.WANTS_SNAPSHOT, false)) serveSnapshotRequest()
+    }
+
+    /**
+     * The id coming home. Accepted only when it hashes to the fingerprint the
+     * phone kept; then the cached card draws a code again at once, and a
+     * plain sync goes out so the watch sees custody PHONE with the card whole
+     * - its cue to drop the copy it was holding for the answer.
+     */
+    private fun acceptReturnedId(installationId: String) {
+        val accepted = client.acceptReturnedInstallationId(installationId)
+        if (!accepted) {
+            println("[watch-sync] the watch returned an id that is not this phone's; ignoring")
+            return
+        }
+        custodyChanged()
+        client.cachedSnapshot()?.let { snapshot ->
+            _snapshotEvents.tryEmit(snapshot)
+            reconcile(snapshot)
+        }
     }
 
     /**
