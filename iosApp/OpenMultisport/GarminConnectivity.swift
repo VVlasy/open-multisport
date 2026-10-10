@@ -224,7 +224,6 @@ final class GarminConnectivity: NSObject, ObservableObject {
             return false
         }
         message.merge(cardDetails(for: snapshot)) { _, new in new }
-        message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
         message.merge(verifyFields()) { _, new in new }
         defaults.set(stamp, forKey: pendingStampKey)
         defaults.set(device.id.uuidString, forKey: pendingDeviceKey)
@@ -278,7 +277,6 @@ final class GarminConnectivity: NSObject, ObservableObject {
         var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: stamp, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
         if let snapshot {
             message.merge(cardDetails(for: snapshot)) { _, new in new }
-            message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
         }
         message.merge(verifyFields()) { _, new in new }
         send(message)
@@ -288,17 +286,31 @@ final class GarminConnectivity: NSObject, ObservableObject {
         let client = CoreEnvironment.client
         var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: client.custodyChangedAtMillis, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
         message.merge(cardDetails(for: snapshot)) { _, new in new }
-        message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
         message.merge(verifyFields()) { _, new in new }
         send(message)
     }
 
+    /// When each picture last went to each watch. A watch that acknowledges
+    /// a picture-only message before the next picture lands would otherwise
+    /// ask for that one again.
+    private var mediaSentAt: [String: Date] = [:]
+
+    /// The photo and the art, each in a message of its own, once the watch
+    /// has said it lacks them. Never with the hand-off itself: the pictures
+    /// are fifteen kilobytes, the better part of a minute over the Connect
+    /// IQ link, and the member is standing at a desk. The card goes first,
+    /// small; the face follows while the sheet is already closed.
     private func sendMedia(for snapshot: CardSnapshot, to deviceId: UUID, photo: Bool, art: Bool) {
-        let fields = mediaFields(for: snapshot, photo: photo, art: art)
-        guard !fields.isEmpty else { return }
-        var message: [String: Any] = ["protocol": Int(GarminSync.shared.PROTOCOL_VERSION)]
-        message.merge(fields) { _, new in new }
-        send(message, to: deviceId)
+        for (wantPhoto, wantArt) in [(photo, false), (false, art)] where wantPhoto || wantArt {
+            let key = "\(deviceId.uuidString)-\(wantPhoto ? "photo" : "art")"
+            if let at = mediaSentAt[key], Date().timeIntervalSince(at) < 120 { continue }
+            let fields = mediaFields(for: snapshot, photo: wantPhoto, art: wantArt)
+            if fields.isEmpty { continue }
+            mediaSentAt[key] = Date()
+            var message: [String: Any] = ["protocol": Int(GarminSync.shared.PROTOCOL_VERSION)]
+            message.merge(fields) { _, new in new }
+            send(message, to: deviceId)
+        }
     }
 
     /// The request the watch may make itself to check the registration, as

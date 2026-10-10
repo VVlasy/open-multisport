@@ -301,7 +301,7 @@ class GarminLink private constructor(context: Context) {
             .putString(KEY_PENDING_TRANSFER_DEVICE, device.identifier.toString())
             .apply()
         _isTransferPending.value = true
-        send(message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) + verifyFields(), device.identifier)
+        send(message + cardDetails(snapshot) + verifyFields(), device.identifier)
         return true
     }
 
@@ -311,17 +311,34 @@ class GarminLink private constructor(context: Context) {
         _isReclaimPending.value = true
         val snapshot = client.cachedSnapshot()
         val message = GarminSync.encodeSync(snapshot, stamp, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null)
-        send((if (snapshot != null) message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) else message) + verifyFields())
+        send((if (snapshot != null) message + cardDetails(snapshot) else message) + verifyFields())
     }
 
     private fun sendSync(snapshot: CardSnapshot) {
-        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) + verifyFields())
+        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + verifyFields())
     }
 
+    /** When each picture last went to each watch: a watch that acknowledges a picture-only message before the next picture lands would otherwise ask for that one again. */
+    private val mediaSentAt = mutableMapOf<String, Long>()
+
+    /**
+     * The photo and the art, each in a message of its own, once the watch has
+     * said it lacks them. Never with the hand-off itself: the pictures are
+     * fifteen kilobytes, the better part of a minute over the Connect IQ
+     * link, and the member is standing at a desk. The card goes first, small;
+     * the face follows while the sheet is already closed.
+     */
     private fun sendMedia(snapshot: CardSnapshot, deviceIdentifier: Long, photo: Boolean, art: Boolean) {
-        val fields = mediaFields(snapshot, photo, art)
-        if (fields.isEmpty()) return
-        send(mapOf<String, Any>(GarminSync.PROTOCOL_KEY to GarminSync.PROTOCOL_VERSION) + fields, deviceIdentifier)
+        for ((wantPhoto, wantArt) in listOf(photo to false, false to art)) {
+            if (!wantPhoto && !wantArt) continue
+            val key = "$deviceIdentifier-" + if (wantPhoto) "photo" else "art"
+            val now = System.currentTimeMillis()
+            if (now - (mediaSentAt[key] ?: 0L) < 120_000L) continue
+            val fields = mediaFields(snapshot, wantPhoto, wantArt)
+            if (fields.isEmpty()) continue
+            mediaSentAt[key] = now
+            send(mapOf<String, Any>(GarminSync.PROTOCOL_KEY to GarminSync.PROTOCOL_VERSION) + fields, deviceIdentifier)
+        }
     }
 
     /** The request the watch may make itself to check the registration, as the shared core's provider writes it down; empty when signed out. */

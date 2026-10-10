@@ -88,6 +88,15 @@ class PhoneLink {
                 left instanceof Number ? left as Number : -1);
         }
 
+        // A message with no instruction in it - a picture, the recipe, the
+        // small print - changes the page and nothing else: no acknowledgement,
+        // which the phone would read as a fresh request for whatever is
+        // still on its way.
+        if (payload.get("custody") == null && payload.get("attest") == null) {
+            _onChange.invoke();
+            return;
+        }
+
         var attest = payload.get("attest");
         if (attest instanceof String) {
             // Not a custody instruction - it carries the stored stamp, which
