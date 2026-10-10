@@ -1,10 +1,12 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// Buttons. Select (or a tap) asks the phone for the card afresh and
-// re-states what this watch believes - which, after a lease has run out
-// with the phone back in range, is what brings the code back. Back on a
-// revoke notice puts the notice away.
+// Input. A swipe, the up and down keys and a tap on the screen turn the
+// page between the code and the card - the "scroll" a watch has. The select
+// key asks the phone for the card afresh and re-states what this watch
+// believes, which, after a lease has run out with the phone back in range,
+// is what brings the code back. Back on a revoke notice puts the notice
+// away; otherwise it leaves the app, as it should.
 class CardDelegate extends WatchUi.BehaviorDelegate {
 
     private var _view as CardView;
@@ -27,7 +29,18 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
-        return onSelect();
+        _view.togglePage();
+        return true;
+    }
+
+    function onNextPage() as Boolean {
+        _view.togglePage();
+        return true;
+    }
+
+    function onPreviousPage() as Boolean {
+        _view.togglePage();
+        return true;
     }
 
     function onBack() as Boolean {

@@ -21,4 +21,7 @@
 
     <string id="CodeTooLong">Code cannot be drawn</string>
     <string id="PreparingCode">Preparing your code…</string>
+    <string id="Inactive">Card inactive</string>
+    <string id="CodeHere">Active · code on this watch</string>
+    <string id="CodeWithheld">Code withheld · see the code page</string>
 </strings>

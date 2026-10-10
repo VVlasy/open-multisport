@@ -5,9 +5,12 @@ import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// The card screen: the code as large as the display takes, a fresh one every
-// three seconds (the official app's cadence), or one sentence saying why
-// there is no code and what fixes it.
+// The card screen, two pages. The code page: the code as large as the
+// display takes, a fresh one every three seconds (the official app's
+// cadence), or one sentence saying why there is no code and what fixes it.
+// The card page, a swipe or a tap away: whose card it is, its number and
+// plan, and whether it is active - what the Apple and Wear OS apps show
+// beside their codes.
 //
 // The code is not drawn in the update that asks for it. A real watch kills a
 // callback that runs too long, and a whole QR encode is several times that
@@ -31,6 +34,8 @@ class CardView extends WatchUi.View {
     private var _jobSecond as Number = -1;
     private var _jobStartedAt as Number = 0;
     private var _tooLong as Boolean = false;
+    // 0 is the code, 1 the card's face.
+    private var _page as Number = 0;
 
     function initialize() {
         View.initialize();
@@ -52,6 +57,14 @@ class CardView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    // Code to card and back. The encode in hand is dropped on the way to
+    // the card page - the code page asks for a fresh one on return.
+    function togglePage() as Void {
+        _page = 1 - _page;
+        if (_page == 1) { dropJob(); }
+        WatchUi.requestUpdate();
+    }
+
     // Storage changed under us - the phone said something. Drop the symbol
     // and any encode so the next draw re-reads everything.
     function reload() as Void {
@@ -63,11 +76,15 @@ class CardView extends WatchUi.View {
     }
 
     function onUpdate(dc as Dc) as Void {
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_WHITE);
-        dc.clear();
-
         var now = Time.now().value();
         var nowMillis = now.toLong() * 1000l;
+
+        if (_page == 1) {
+            drawFace(dc, nowMillis);
+            return;
+        }
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_WHITE);
+        dc.clear();
 
         if (Custody.canShowCode(nowMillis)) {
             if (_tooLong) {
@@ -152,10 +169,15 @@ class CardView extends WatchUi.View {
     private function drawSymbol(dc as Dc, symbol as QrCode.Symbol) as Void {
         var width = dc.getWidth();
         var height = dc.getHeight();
-        // The largest square that fits inside the display with the quiet zone;
-        // on a round face that is the inscribed square, which is why the code
-        // is drawn as big as it is and nothing else shares the screen.
+        // The largest square that fits inside the display with the quiet zone.
+        // On a round face that is the inscribed square - the diameter over
+        // the square root of two - not the width: a square the width of the
+        // circle loses its corners, and three of them are finders.
         var side = width < height ? width : height;
+        var shape = System.getDeviceSettings().screenShape;
+        if (shape == System.SCREEN_SHAPE_ROUND || shape == System.SCREEN_SHAPE_SEMI_ROUND) {
+            side = (side * 7071) / 10000;
+        }
         var modules = symbol.size + 2 * QUIET_MODULES;
         var scale = side / modules;
         if (scale < 1) { scale = 1; }
@@ -170,6 +192,75 @@ class CardView extends WatchUi.View {
         for (var k = 0; k < runs.size(); k += 3) {
             dc.fillRectangle(originX + runs[k] * scale, originY + runs[k + 1] * scale, runs[k + 2] * scale, scale);
         }
+    }
+
+    // The card's face: the mark, the holder, the number, the plan, and a
+    // line on whether it is active and where the code is. Dark, as a watch
+    // page is; the code page is white for the reader's sake.
+    private function drawFace(dc as Dc, nowMillis as Long) as Void {
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+        var width = dc.getWidth();
+        var height = dc.getHeight();
+        var cx = width / 2;
+        var card = Custody.card();
+
+        if (card == null || Custody.isSignedOut()) {
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, height / 2, Graphics.FONT_SMALL, str(Rez.Strings.NoCard), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            return;
+        }
+
+        var mark = WatchUi.loadResource(Rez.Drawables.LauncherIcon) as WatchUi.BitmapResource;
+        var y = height * 17 / 100;
+        dc.drawBitmap(cx - mark.getWidth() / 2, y - mark.getHeight() / 2, mark);
+
+        var holder = card.get("holder");
+        var number = card.get("number");
+        var plan = card.get("plan");
+        var active = card.get("active");
+
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        y = height * 40 / 100;
+        if (holder instanceof String && (holder as String).length() > 0) {
+            drawFitted(dc, cx, y, Graphics.FONT_SMALL, holder as String, width - 40);
+            y += dc.getFontHeight(Graphics.FONT_SMALL) + 2;
+        }
+        if (number instanceof String) {
+            drawFitted(dc, cx, y, Graphics.FONT_MEDIUM, number as String, width - 30);
+            y += dc.getFontHeight(Graphics.FONT_MEDIUM) + 2;
+        }
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        if (plan instanceof String && (plan as String).length() > 0) {
+            drawFitted(dc, cx, y, Graphics.FONT_XTINY, plan as String, width - 40);
+            y += dc.getFontHeight(Graphics.FONT_XTINY) + 4;
+        }
+
+        // Active or not, then where the code is: here, on the phone, or
+        // withheld - the same reasons the code page spells out.
+        var status;
+        var colour;
+        if (active instanceof Boolean && !(active as Boolean)) {
+            status = str(Rez.Strings.Inactive);
+            colour = Graphics.COLOR_RED;
+        } else if (Custody.canShowCode(nowMillis)) {
+            status = str(Rez.Strings.CodeHere);
+            colour = Graphics.COLOR_GREEN;
+        } else if (!Custody.isTransferred() && !Custody.isRevoked()) {
+            status = str(Rez.Strings.CardOnPhone);
+            colour = Graphics.COLOR_LT_GRAY;
+        } else {
+            status = str(Rez.Strings.CodeWithheld);
+            colour = Graphics.COLOR_ORANGE;
+        }
+        dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
+        drawFitted(dc, cx, y, Graphics.FONT_XTINY, status, width - 40);
+    }
+
+    // Centred at (cx, top), shrunk to the width by truncation if it has to be.
+    private function drawFitted(dc as Dc, cx as Number, top as Number, font as Graphics.FontDefinition, text as String, maxWidth as Number) as Void {
+        var fitted = Graphics.fitTextToArea(text, font, maxWidth, dc.getFontHeight(font) + 2, true);
+        dc.drawText(cx, top, font, fitted != null ? (fitted as String) : text, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     private function drawUnavailable(dc as Dc, nowMillis as Long) as Void {

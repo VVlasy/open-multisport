@@ -60,7 +60,8 @@ if [ -n "$test" ]; then
   out="bin/OpenMultisport-$device-test.prg"
   "$sdk/bin/monkeyc" -d "$device" -o "$out" -f monkey.jungle -y "$key" -w -t $typecheck
   start_simulator
-  "$sdk/bin/monkeydo" "$out" "$device" -t | tee bin/test-results.txt
+  # monkeydo exits non-zero after a clean run; the verdict is in its output.
+  "$sdk/bin/monkeydo" "$out" "$device" -t | tee bin/test-results.txt || true
   if grep -q -E "FAILED|ERROR" bin/test-results.txt; then echo "Tests failed." >&2; exit 1; fi
   grep -q "PASSED" bin/test-results.txt || { echo "No test results in the simulator output." >&2; exit 1; }
   exit 0

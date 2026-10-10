@@ -20,5 +20,8 @@
     <string id="CardRemovedDetail">Tato karta už na těchto hodinkách není aktivní. Pošlete ji z telefonu znovu.</string>
 
     <string id="PreparingCode">Připravuje se kód…</string>
+    <string id="Inactive">Karta neaktivní</string>
+    <string id="CodeHere">Aktivní · kód na těchto hodinkách</string>
+    <string id="CodeWithheld">Kód pozastaven · viz stránka s kódem</string>
     <string id="CodeTooLong">Kód nelze vykreslit</string>
 </strings>
