@@ -52,6 +52,7 @@ struct CustodyProgressSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                garminPicker
                 Button("OK") { dismiss() }
                     .buttonStyle(.borderedProminent)
             } else if handoff == .toWatch, target == nil, targets.count > 1 {
@@ -98,6 +99,7 @@ struct CustodyProgressSheet: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                garminPicker
                 Button("Cancel") { dismiss() }
             } else if isPending {
                 ProgressView()
@@ -128,6 +130,26 @@ struct CustodyProgressSheet: View {
         }
         .padding(24)
         .presentationDetents([.medium])
+    }
+
+    /// The way to a Garmin that is not on offer yet. iOS has no device list:
+    /// a Garmin is known only once Garmin Connect Mobile's picker has named
+    /// it, so the picker is reachable from here, where the watch is missed,
+    /// and not only from Settings.
+    @ViewBuilder
+    private var garminPicker: some View {
+        if handoff == .toWatch, garmin.isReady, garmin.isConnectMobileInstalled, !garmin.hasWatchWithApp {
+            Button {
+                garmin.chooseDevices()
+            } label: {
+                Label("Choose a Garmin in Garmin Connect", systemImage: "applewatch.radiowaves.left.and.right")
+            }
+            .buttonStyle(.bordered)
+            Text("Garmin Connect opens with the watches it is paired with. Pick yours with the Open Multisport app installed and come back here.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
     }
 
     private var confirmTitle: String {

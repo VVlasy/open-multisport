@@ -41,14 +41,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         scheduleRefresh()
     }
 
-    /// Garmin Connect Mobile calling back with the watches the user picked.
-    func application(
-        _ app: UIApplication,
-        open url: URL,
-        options: [UIApplication.OpenURLOptionsKey: Any] = [:]
-    ) -> Bool {
-        GarminConnectivity.shared.handle(url: url)
-    }
+    // No open-URL method here on purpose: under the SwiftUI scene lifecycle
+    // UIKit never calls it, and Garmin Connect Mobile's device-picker
+    // callback was lost that way. It is `.onOpenURL` in OpenMultisportApp.
 
     /// Best effort by definition - the system decides if and when this runs, and
     /// how often, from how the app is actually used. Nothing depends on it: it
