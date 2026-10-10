@@ -45,6 +45,9 @@ module Custody {
     const K_CARD_STATUS = "cardStatus";   // "ACTIVE" | "SUSPENDED" | "EXPIRED" | "UNKNOWN"
     const K_VISITS_USED = "visitsUsed";
     const K_VISITS_LEFT = "visitsLeft";
+    const K_VERIFY = "verify";            // Dictionary: url, headers, idField - see Verify.mc
+    const K_VERIFY_STATUS = "verifyStatus"; // the HTTP status the last check got, 0 for none
+    const K_VERIFY_ATTEMPT = "verifyAt";  // String of epoch millis, the last attempt
 
     // ── Reading ───────────────────────────────────────────────────────
 
@@ -117,6 +120,48 @@ module Custody {
         Storage.deleteValue(K_ART);
         Storage.deleteValue(K_ART_W);
         Storage.deleteValue(K_ART_H);
+    }
+
+    // ── The watch's own check (Verify.mc) ─────────────────────────────
+
+    function verifyRecipe() as Dictionary? {
+        var value = Storage.getValue(K_VERIFY);
+        return value instanceof Dictionary ? value as Dictionary : null;
+    }
+
+    // A fresh request from the phone; whatever status the old token earned
+    // is forgotten with it.
+    function storeVerifyRecipe(recipe as Dictionary) as Void {
+        Storage.setValue(K_VERIFY, recipe as Dictionary<Storage.KeyType, Storage.ValueType>);
+        Storage.deleteValue(K_VERIFY_STATUS);
+    }
+
+    function clearVerifyRecipe() as Void {
+        Storage.deleteValue(K_VERIFY);
+        Storage.deleteValue(K_VERIFY_STATUS);
+        Storage.deleteValue(K_VERIFY_ATTEMPT);
+    }
+
+    function verifyStatus() as Number { return readNumber(K_VERIFY_STATUS); }
+    function setVerifyStatus(code as Number) as Void { Storage.setValue(K_VERIFY_STATUS, code); }
+
+    function lastVerifyAttempt() as Long? {
+        var value = Storage.getValue(K_VERIFY_ATTEMPT);
+        return value instanceof String ? (value as String).toLong() : null;
+    }
+    function noteVerifyAttempt(nowMillis as Long) as Void { Storage.setValue(K_VERIFY_ATTEMPT, nowMillis.toString()); }
+
+    // The server, asked by this watch, named the id it holds: the lease
+    // runs from now, forward only, and any drift is over.
+    function recordVerification(nowMillis as Long) as Void {
+        var current = verifiedAt();
+        if (current == null || nowMillis > current) { Storage.setValue(K_VERIFIED_AT, nowMillis.toString()); }
+        Storage.setValue(K_DRIFT, false);
+    }
+
+    // The server named another id: the code is withheld until a match.
+    function recordDrift() as Void {
+        Storage.setValue(K_DRIFT, true);
     }
 
     // The card's status by name, as the phone last said; null until it has.
@@ -248,6 +293,7 @@ module Custody {
             clearPhoto();
             clearArt();
             clearCardDetails();
+            clearVerifyRecipe();
         } else {
             // PHONE: the reclaim. The id goes back - into the outbox first, so
             // a death between here and the acknowledgement loses nothing -

@@ -151,6 +151,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
         }
         message.merge(cardDetails(for: snapshot)) { _, new in new }
         message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
+        message.merge(verifyFields()) { _, new in new }
         defaults.set(stamp, forKey: pendingStampKey)
         defaults.set(device.id.uuidString, forKey: pendingDeviceKey)
         isTransferPending = true
@@ -169,6 +170,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
             message.merge(cardDetails(for: snapshot)) { _, new in new }
             message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
         }
+        message.merge(verifyFields()) { _, new in new }
         send(message)
     }
 
@@ -177,6 +179,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
         var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: client.custodyChangedAtMillis, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
         message.merge(cardDetails(for: snapshot)) { _, new in new }
         message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
+        message.merge(verifyFields()) { _, new in new }
         send(message)
     }
 
@@ -186,6 +189,13 @@ final class GarminConnectivity: NSObject, ObservableObject {
         var message: [String: Any] = ["protocol": Int(GarminSync.shared.PROTOCOL_VERSION)]
         message.merge(fields) { _, new in new }
         send(message, to: deviceId)
+    }
+
+    /// The request the watch may make itself to check the registration, as
+    /// the shared core's provider writes it down; empty when signed out.
+    private func verifyFields() -> [String: Any] {
+        guard let request = CoreEnvironment.client.garminVerification() else { return [:] }
+        return [GarminSync.shared.VERIFY_KEY: GarminSync.shared.encodeVerification(request: request)]
     }
 
     /// The profile's small print, with every message: the card's status by
@@ -243,8 +253,10 @@ final class GarminConnectivity: NSObject, ObservableObject {
         let client = CoreEnvironment.client
         guard let attestation = client.attestation() else { return }
         var message = GarminSync.shared.encodeAttest(fingerprint: attestation.fingerprint, verifiedAtMillis: attestation.verifiedAtMillis, custodyAtMillis: client.custodyChangedAtMillis)
-        // The profile's small print rides with every refresh.
+        // The profile's small print rides with every refresh, and so does the
+        // request the watch may make itself, with the session as it stands.
         if let snapshot = client.cachedSnapshot() { message.merge(cardDetails(for: snapshot)) { _, new in new } }
+        message.merge(verifyFields()) { _, new in new }
         send(message)
     }
 
@@ -286,6 +298,13 @@ final class GarminConnectivity: NSObject, ObservableObject {
         // screen has, once, on its own.
         if wantsPhoto || wantsArt, let snapshot = client.cachedSnapshot() {
             sendMedia(for: snapshot, to: device.uuid, photo: wantsPhoto, art: wantsArt)
+        }
+        // The watch's own check met an expired token: sign in again through a
+        // refresh, and the attestation that follows carries a fresh request.
+        if statement.needsFreshVerification {
+            Task {
+                if let snapshot = await PhoneConnectivity.shared.loadSnapshot(forceRefresh: true) { self.reconcile(snapshot) }
+            }
         }
         let pending = defaults.object(forKey: pendingStampKey) as? Int64 ?? 0
         if pending > 0, statement.custody == CardLocation.watch.name, statement.custodyAtMillis >= pending {

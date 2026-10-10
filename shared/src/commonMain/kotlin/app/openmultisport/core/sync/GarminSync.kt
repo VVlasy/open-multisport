@@ -5,6 +5,7 @@ import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceFingerprint
+import app.openmultisport.core.model.WatchVerificationRequest
 
 /**
  * Which kind of watch is holding, or being offered, the card.
@@ -63,6 +64,13 @@ object GarminSync {
     const val LANGUAGE_KEY: String = "lang"
 
     /**
+     * The verification request the watch can make itself ([encodeVerification]),
+     * with a transfer, a sync and an attestation: the token in it is the
+     * session's at the time, and every refresh carries the current one.
+     */
+    const val VERIFY_KEY: String = "verify"
+
+    /**
      * True on a plain sync when the phone holds the installation id again:
      * the watch's cue to drop the copy it kept for the reclaim answer. The id
      * itself is not sent - a Garmin that is not holding the card has no use
@@ -76,6 +84,8 @@ object GarminSync {
     const val DEVICE_KEY: String = "device"
     val RETURNED_ID_KEY: String = WatchSync.RETURNED_ID_KEY
     const val CUSTODY_CHANGED_KEY: String = "custodyChanged"
+    /** The HTTP status the watch's own verification last got, 0 for none; 401 asks for a fresh request. */
+    const val VERIFY_STATUS_KEY: String = "verifyStatus"
 
     const val REQUEST_CHECKIN: String = "checkin"
     const val REQUEST_ACK: String = "ack"
@@ -168,6 +178,13 @@ object GarminSync {
         CUSTODY_AT_KEY to custodyAtMillis.toString(),
     )
 
+    /** [WatchVerificationRequest] as the watch reads it: url, headers, idField. */
+    fun encodeVerification(request: WatchVerificationRequest): Map<String, Any> = mapOf(
+        "url" to request.url,
+        "headers" to request.headers,
+        "idField" to request.installationIdField,
+    )
+
     /** The lease renewal: the fingerprint of the server's id and when the phone last asked. */
     fun encodeAttest(fingerprint: String, verifiedAtMillis: Long, custodyAtMillis: Long): Map<String, Any> = mapOf(
         PROTOCOL_KEY to PROTOCOL_VERSION,
@@ -189,7 +206,11 @@ object GarminSync {
         /** The newest custody stamp the watch applied. */
         val custodyAtMillis: Long,
         val returnedInstallationId: String?,
+        /** The HTTP status the watch's own verification last got; 0 when it has not tried or did not say. */
+        val verifyStatus: Int = 0,
     ) {
+        /** The watch's token no longer works: sign in again and send it a fresh request. */
+        val needsFreshVerification: Boolean get() = verifyStatus == 401 || verifyStatus == 403
         val isCheckIn: Boolean get() = request == REQUEST_CHECKIN
         val isAcknowledgement: Boolean get() = request == REQUEST_ACK
         val wantsSnapshot: Boolean get() = request == REQUEST_SNAPSHOT
@@ -204,6 +225,7 @@ object GarminSync {
             custodyAtMillis = (payload[CUSTODY_AT_KEY] as? String)?.toLongOrNull()
                 ?: (payload[CUSTODY_AT_KEY] as? Number)?.toLong() ?: 0L,
             returnedInstallationId = (payload[RETURNED_ID_KEY] as? String)?.takeIf { it.isNotBlank() },
+            verifyStatus = (payload[VERIFY_STATUS_KEY] as? Number)?.toInt() ?: 0,
         )
     }
 }

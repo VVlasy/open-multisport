@@ -223,6 +223,35 @@ module CustodyTest {
     }
 
     (:test)
+    function theWatchesOwnCheckRenewsTheLeaseForwardOnly(logger as Logger) as Boolean {
+        fresh();
+        Custody.applyCustody(transfer(T0 + 1000l));
+        Custody.recordDrift();
+        Test.assert(Custody.hasDrifted());
+        Custody.recordVerification(T0 + 5l * HOUR);
+        Test.assert(!Custody.hasDrifted());
+        Test.assertMessage(Custody.verifiedAt() == T0 + 5l * HOUR, "the lease runs from the watch's own check");
+        Custody.recordVerification(T0 + 2l * HOUR);
+        Test.assertMessage(Custody.verifiedAt() == T0 + 5l * HOUR, "never backwards");
+        return true;
+    }
+
+    (:test)
+    function theVerifyRequestLivesUntilSignOut(logger as Logger) as Boolean {
+        fresh();
+        Test.assert(Custody.verifyRecipe() == null);
+        Custody.storeVerifyRecipe({ "url" => "https://h/x", "headers" => { "Authorization" => "Bearer t" }, "idField" => "currentVAPhoneInstallationId" });
+        Custody.setVerifyStatus(401);
+        Test.assertEqual(Custody.verifyStatus(), 401);
+        Custody.storeVerifyRecipe({ "url" => "https://h/y", "headers" => {}, "idField" => "f" });
+        Test.assertMessage(Custody.verifyStatus() == 0, "a fresh request forgets the old token's status");
+        Test.assert("https://h/y".equals((Custody.verifyRecipe() as Dictionary).get("url")));
+        Custody.applyCustody({ "custody" => "SIGNED_OUT", "custodyAt" => (T0 + 3000l).toString() });
+        Test.assert(Custody.verifyRecipe() == null);
+        return true;
+    }
+
+    (:test)
     function theDeviceIdIsMintedOnceAndKept(logger as Logger) as Boolean {
         fresh();
         var first = Custody.deviceId();

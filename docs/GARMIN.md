@@ -70,13 +70,16 @@ Phone → watch:
 | sync | `custody: PHONE`, `custodyAt`, `card`, `hasInstallationId` | the reclaim, and after the id came home |
 | (media) | `photo`, `photoW`, `photoH` and `art`, `artW`, `artH` on a transfer or a sync, or alone with `protocol` | the member's photo (96x96) and the card's art (90x58) for the profile: raw RGB332 pixels, one byte each, from the same sources the phone's own watch gets; alone when the watch's statement says `hasPhoto` or `hasArt` is false |
 | (details) | `cardStatus`, `visitsUsed`, `visitsRemaining` on a transfer, a sync or an attestation | the profile's small print, fresh with every refresh |
+| (verify) | `verify: {url, headers, idField}` on a transfer, a sync or an attestation | the request the watch may make itself, written by the core's provider (`WatchVerificationRequest`); the token in it is the session's at the time |
 | revoke | `custody: REVOKED`, `custodyAt`, `reason`, `fingerprint` | 48-hour revoke, card moved elsewhere, not set up |
 | sign-out | `custody: SIGNED_OUT`, `custodyAt` | the account is gone |
 | attest | `attest: WATCH`, `custodyAt` (the *stored* stamp), `fingerprint`, `verifiedAt` | after every refresh while the card is out |
 
 Watch → phone, one shape for everything (`request: checkin | ack | snapshot`):
 `device`, `custody`, `custodyAt` (the newest stamp applied), `hasPhoto`,
-`hasArt`, `returnedInstallationId` while the reclaim answer is owed.
+`hasArt`, `verifyStatus` (what the watch's own check last got; 401 asks
+for a fresh request), `returnedInstallationId` while the reclaim answer is
+owed.
 
 The photo is raw pixels because a Connect IQ app has no image decoder and
 the SDKs carry byte arrays; the watch paints it into an off-screen bitmap a
@@ -99,11 +102,21 @@ extend a lease past what the phone actually confirmed. Expired, the screen
 says "Confirm the card": open the phone app nearby, press the button, and the
 next attestation brings the code back.
 
-When the lease moves, then: whenever the phone app refreshes the card
-with the watch in reach - at launch, on a pull to refresh, and from the
-background refresh task the system runs now and then - and whenever the
-watch asks (the menu key) with the phone app running. The watch never
-renews it by itself: it has no internet to ask with. On iOS the
+The watch also checks for itself. A Garmin has no client of its own, but
+it can make an HTTP request through Garmin Connect Mobile on the phone,
+and the phone hands it the request to make - written down by the core's
+provider, URL, headers with the bearer token, and the field the id is read
+from (`WatchVerificationRequest`, carried as `verify`). At launch, and on
+the menu key, with the phone in Bluetooth reach and at most once a quarter
+hour, the watch performs it (`Verify.mc`) and compares: a match renews the
+lease from its own clock, a mismatch is drift, a 401 is reported in the
+next statement and the phone signs in again and sends a fresh request.
+The phone app need not be running for the check; Garmin Connect must be.
+
+The lease moves, then: whenever the watch's own check matches, and
+whenever the phone app refreshes the card with the watch in reach - at
+launch, on a pull to refresh, and from the background refresh task the
+system runs now and then. On iOS the
 `bluetooth-central` background mode, with the SDK's state-restoration
 identifier, is what lets the attestation reach the watch while the app is
 in the background; on Android the SDK goes through Garmin Connect

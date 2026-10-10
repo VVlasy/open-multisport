@@ -196,6 +196,14 @@ class GarminLink private constructor(context: Context) {
         // The watch has no face or art for its profile; give it what the card
         // screen has, once, on its own.
         if (wantsPhoto || wantsArt) client.cachedSnapshot()?.let { sendMedia(it, from.deviceIdentifier, wantsPhoto, wantsArt) }
+        // The watch's own check met an expired token: sign in again through a
+        // refresh, and the attestation that follows carries a fresh request.
+        if (statement.needsFreshVerification) {
+            scope.launch {
+                client.reloadSnapshot()
+                client.cachedSnapshot()?.let { reconcile(it) }
+            }
+        }
         val pendingTransfer = prefs.getLong(KEY_PENDING_TRANSFER_STAMP, 0L)
         if (pendingTransfer > 0 && statement.custody == CardLocation.WATCH.name && statement.custodyAtMillis >= pendingTransfer) {
             // The watch has it. Only now does the phone let go.
@@ -260,7 +268,7 @@ class GarminLink private constructor(context: Context) {
             .putString(KEY_PENDING_TRANSFER_DEVICE, device.identifier.toString())
             .apply()
         _isTransferPending.value = true
-        send(message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true), device.identifier)
+        send(message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) + verifyFields(), device.identifier)
         return true
     }
 
@@ -269,17 +277,23 @@ class GarminLink private constructor(context: Context) {
         _isTransferPending.value = false
         val snapshot = client.cachedSnapshot()
         val message = GarminSync.encodeSync(snapshot, stamp, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null)
-        send(if (snapshot != null) message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) else message)
+        send((if (snapshot != null) message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) else message) + verifyFields())
     }
 
     private fun sendSync(snapshot: CardSnapshot) {
-        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true))
+        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) + verifyFields())
     }
 
     private fun sendMedia(snapshot: CardSnapshot, deviceIdentifier: Long, photo: Boolean, art: Boolean) {
         val fields = mediaFields(snapshot, photo, art)
         if (fields.isEmpty()) return
         send(mapOf<String, Any>(GarminSync.PROTOCOL_KEY to GarminSync.PROTOCOL_VERSION) + fields, deviceIdentifier)
+    }
+
+    /** The request the watch may make itself to check the registration, as the shared core's provider writes it down; empty when signed out. */
+    private fun verifyFields(): Map<String, Any> {
+        val request = client.garminVerification() ?: return emptyMap()
+        return mapOf(GarminSync.VERIFY_KEY to GarminSync.encodeVerification(request))
     }
 
     /** The profile's small print, with every message: the card's status by name, and the visits used and left this period. */
@@ -326,9 +340,10 @@ class GarminLink private constructor(context: Context) {
     fun sendAttest() {
         val attestation = client.attestation() ?: return
         val message = GarminSync.encodeAttest(attestation.fingerprint, attestation.verifiedAtMillis, client.custodyChangedAtMillis)
-        // The profile's small print rides with every refresh.
+        // The profile's small print rides with every refresh, and so does the
+        // request the watch may make itself, with the session as it stands.
         val snapshot = client.cachedSnapshot()
-        send(if (snapshot != null) message + cardDetails(snapshot) else message)
+        send((if (snapshot != null) message + cardDetails(snapshot) else message) + verifyFields())
     }
 
     /** To the holder, or to one named device; to every connected Garmin with the app when neither is known. */

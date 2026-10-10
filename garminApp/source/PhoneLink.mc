@@ -25,7 +25,8 @@ import Toybox.WatchUi;
 //   { request: "checkin" | "ack" | "snapshot", device, custody, custodyAt,
 //     hasPhoto, hasArt, returnedInstallationId? }
 // Phone → watch, on hasPhoto or hasArt false: { protocol, photo?, photoW?, photoH?, art?, artW?, artH? }
-// Any phone → watch message may add cardStatus, visitsUsed, visitsRemaining.
+// Any phone → watch message may add cardStatus, visitsUsed, visitsRemaining,
+// and verify: { url, headers, idField } - the watch's own check (Verify.mc).
 class PhoneLink {
 
     private var _onChange as Method() as Void;
@@ -66,6 +67,12 @@ class PhoneLink {
             && (artW as Number) > 0 && (artH as Number) > 0
             && (artW as Number) * (artH as Number) <= (art as ByteArray).size()) {
             Custody.storeArt(art as ByteArray, artW as Number, artH as Number);
+        }
+        // The request this watch may make itself to check the registration,
+        // with every transfer, sync and attestation (Verify.mc).
+        var verify = payload.get("verify");
+        if (verify instanceof Dictionary && (verify as Dictionary).get("url") instanceof String) {
+            Custody.storeVerifyRecipe(verify as Dictionary);
         }
         // The card's status and the visits, with every transfer, sync and
         // attestation: the profile's small print, fresh with each refresh.
@@ -133,7 +140,10 @@ class PhoneLink {
             // Whether the card page has a face to show; the phone sends one
             // when this is false and it has one.
             "hasPhoto" => Custody.photo() != null,
-            "hasArt" => Custody.art() != null
+            "hasArt" => Custody.art() != null,
+            // What the last check of our own got from the server; 401 asks
+            // the phone for a fresh request.
+            "verifyStatus" => Custody.verifyStatus()
         } as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
         var returning = Custody.returnOutbox();
         if (returning != null) {

@@ -16,6 +16,7 @@ class OpenMultisportApp extends Application.AppBase {
 
     private var _link as PhoneLink?;
     private var _view as CardView?;
+    private var _verify as Verify.Check?;
 
     function initialize() {
         AppBase.initialize();
@@ -26,10 +27,22 @@ class OpenMultisportApp extends Application.AppBase {
         // Every launch is a contact worth recording on the phone, and an id
         // still owed to it is owed again.
         _link.checkIn();
+        // And a chance to check the registration ourselves, through the
+        // phone's Garmin Connect, if it has been a while.
+        _verify = new Verify.Check(method(:onCustodyChanged));
+        verifyNow(false);
+    }
+
+    // The watch's own check against the server; [force] ignores the
+    // interval between checks, for the menu key.
+    function verifyNow(force as Boolean) as Void {
+        var check = _verify;
+        if (check != null) { check.run(force); }
     }
 
     function onStop(state as Dictionary?) as Void {
         _link = null;
+        _verify = null;
     }
 
     function getInitialView() as [Views] or [Views, InputDelegates] {

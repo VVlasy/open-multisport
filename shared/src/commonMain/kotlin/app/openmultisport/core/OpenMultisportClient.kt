@@ -34,6 +34,7 @@ import app.openmultisport.core.model.Session
 import app.openmultisport.core.model.SnapshotResult
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.model.StoredCredentials
+import app.openmultisport.core.model.WatchVerificationRequest
 import app.openmultisport.core.provider.ProviderException
 import app.openmultisport.core.provider.SignInRequest
 import app.openmultisport.core.provider.SportsProvider
@@ -855,6 +856,17 @@ class OpenMultisportClient(
         val stored = storedSnapshot() ?: return null
         val fingerprint = CheckInCredential.fingerprintOf(stored.credential) ?: return null
         return WatchAttestation(fingerprint = fingerprint, verifiedAtMillis = stored.generatedAtMillis)
+    }
+
+    /**
+     * What a Garmin needs to check the registration itself through the phone's
+     * Garmin Connect, with the session as it stands - see
+     * [WatchVerificationRequest]. Null when signed out, or for a provider
+     * with no such request.
+     */
+    fun garminVerification(): WatchVerificationRequest? {
+        val session = readSession() ?: return null
+        return provider.watchVerification(session)
     }
 
     /** The fingerprint of the id the server reports, from the latest snapshot - for a revoke to carry. */

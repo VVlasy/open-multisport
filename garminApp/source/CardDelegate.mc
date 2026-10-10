@@ -41,6 +41,7 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             link.requestSnapshot();
             link.checkIn();
         }
+        getApp().verifyNow(true);
         _view.reload();
         return true;
     }

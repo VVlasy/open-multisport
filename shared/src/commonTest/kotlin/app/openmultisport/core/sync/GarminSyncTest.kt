@@ -7,6 +7,7 @@ import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.DeviceFingerprint
 import app.openmultisport.core.model.Member
+import app.openmultisport.core.model.WatchVerificationRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -96,6 +97,24 @@ class GarminSyncTest {
         assertNull(fromNumbers.returnedInstallationId, "blank is absent")
 
         assertNull(GarminSync.decodeStatement(mapOf("something" to "else")), "not one of ours")
+    }
+
+    @Test
+    fun theVerificationRequestIsUrlHeadersAndField() {
+        val request = WatchVerificationRequest("https://h/x", mapOf("Authorization" to "Bearer t"), "currentVAPhoneInstallationId")
+        val encoded = GarminSync.encodeVerification(request)
+        assertEquals("https://h/x", encoded["url"])
+        assertEquals(mapOf("Authorization" to "Bearer t"), encoded["headers"])
+        assertEquals("currentVAPhoneInstallationId", encoded["idField"])
+    }
+
+    @Test
+    fun theWatchSaysWhenItsTokenStoppedWorking() {
+        val stale = GarminSync.decodeStatement(mapOf("request" to "checkin", "verifyStatus" to 401))!!
+        assertTrue(stale.needsFreshVerification)
+        val fine = GarminSync.decodeStatement(mapOf("request" to "checkin", "verifyStatus" to 200))!!
+        assertFalse(fine.needsFreshVerification)
+        assertEquals(0, GarminSync.decodeStatement(mapOf("request" to "checkin"))!!.verifyStatus)
     }
 
     @Test

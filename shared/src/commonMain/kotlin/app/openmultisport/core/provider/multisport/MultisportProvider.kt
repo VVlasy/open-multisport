@@ -28,6 +28,7 @@ import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.ProviderAuthException
 import app.openmultisport.core.provider.ProviderException
 import app.openmultisport.core.model.FailureReason
+import app.openmultisport.core.model.WatchVerificationRequest
 import app.openmultisport.core.provider.ProviderCapabilities
 import app.openmultisport.core.provider.ProviderNotSupportedException
 import app.openmultisport.core.provider.ProviderProtocolException
@@ -543,6 +544,25 @@ class MultisportProvider(
             val iso = api.postJson<Map<String, String>, String>(endpoints.utcNowPath, emptyMap())
             Iso8601.parseUtcMillis(iso)
         }.getOrNull()
+    }
+
+    /**
+     * The card-details call, written down for a watch to make: the same URL
+     * and headers [cardDetails] sends, token included, and the field the
+     * id is read from in [GetUserCardDetailsDto].
+     */
+    override fun watchVerification(session: Session): WatchVerificationRequest? {
+        requireConfigured()
+        return WatchVerificationRequest(
+            url = api.baseUrl + endpoints.cardDetailsPath(),
+            headers = buildMap {
+                put("User-Agent", api.userAgent)
+                put("Accept", "application/json")
+                putAll(api.staticHeaders)
+                put("Authorization", "Bearer ${session.accessToken}")
+            },
+            installationIdField = "currentVAPhoneInstallationId",
+        )
     }
 
     private suspend fun cardDetails(session: Session): GetUserCardDetailsDto {

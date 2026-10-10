@@ -13,6 +13,7 @@ source/
   OpenMultisportApp.mc   app entry; opens the phone link, checks in
   PhoneLink.mc           messages to and from the phone, acknowledgements
   Custody.mc             storage, custody stamps, the lease, the fingerprint
+  Verify.mc              the watch's own check of the registration, through Garmin Connect
   VisitCode.mc           MultiSport's visit code, from the id and the clock
   QrCode.mc              a QR encoder, ported from the Swift one
   Avatar.mc              the member's photo: raw pixels in, painted a few rows a tick
