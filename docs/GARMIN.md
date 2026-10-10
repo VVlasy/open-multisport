@@ -46,13 +46,20 @@ Phone → watch:
 |---|---|---|
 | transfer | `custody: WATCH`, `custodyAt`, `credential {cardServiceId, installationId, countryCode, countryWindId}`, `card {number, plan, holder, active}`, `verifiedAt`, `fingerprint`, `lang` | the hand-off; the only message that carries the id |
 | sync | `custody: PHONE`, `custodyAt`, `card`, `hasInstallationId` | the reclaim, and after the id came home |
+| (photo) | `photo`, `photoW`, `photoH` on a transfer or a sync, or alone with `protocol` | the member's photo for the card page: raw RGB332 pixels, one byte each, 96x96, from the same source the phone's own watch gets; alone when the watch's statement says `hasPhoto: false` |
 | revoke | `custody: REVOKED`, `custodyAt`, `reason`, `fingerprint` | 48-hour revoke, card moved elsewhere, not set up |
 | sign-out | `custody: SIGNED_OUT`, `custodyAt` | the account is gone |
 | attest | `attest: WATCH`, `custodyAt` (the *stored* stamp), `fingerprint`, `verifiedAt` | after every refresh while the card is out |
 
 Watch → phone, one shape for everything (`request: checkin | ack | snapshot`):
-`device`, `custody`, `custodyAt` (the newest stamp applied),
+`device`, `custody`, `custodyAt` (the newest stamp applied), `hasPhoto`,
 `returnedInstallationId` while the reclaim answer is owed.
+
+The photo is raw pixels because a Connect IQ app has no image decoder and
+the SDKs carry byte arrays; the watch paints it into an off-screen bitmap a
+few rows per timer tick (`Avatar.mc`), the same way it encodes the code,
+because a real watch kills any callback that runs long. Neither phone
+fetches a photo for the Garmin's sake: it sends what its card screen has.
 
 The custody stamp guard is the same as on the other watches: an instruction
 older than the newest applied is dropped. The attestation is not an

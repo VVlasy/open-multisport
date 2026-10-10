@@ -183,7 +183,7 @@ class GarminLink private constructor(context: Context) {
                 for (item in message ?: emptyList<Any>()) {
                     val payload = item as? Map<*, *> ?: continue
                     val statement = GarminSync.decodeStatement(payload) ?: continue
-                    handle(from, statement)
+                    handle(from, statement, wantsPhoto = payload["hasPhoto"] == false)
                 }
             }
         }
@@ -191,8 +191,11 @@ class GarminLink private constructor(context: Context) {
 
     // ── Receiving ─────────────────────────────────────────────────────
 
-    private fun handle(from: IQDevice, statement: GarminSync.WatchStatement) {
+    private fun handle(from: IQDevice, statement: GarminSync.WatchStatement, wantsPhoto: Boolean) {
         noteContact()
+        // The watch has no face for its card page; give it the one the card
+        // screen has, once, on its own.
+        if (wantsPhoto) client.cachedSnapshot()?.let { sendPhoto(it, from.deviceIdentifier) }
         val pendingTransfer = prefs.getLong(KEY_PENDING_TRANSFER_STAMP, 0L)
         if (pendingTransfer > 0 && statement.custody == CardLocation.WATCH.name && statement.custodyAtMillis >= pendingTransfer) {
             // The watch has it. Only now does the phone let go.
@@ -257,18 +260,40 @@ class GarminLink private constructor(context: Context) {
             .putString(KEY_PENDING_TRANSFER_DEVICE, device.identifier.toString())
             .apply()
         _isTransferPending.value = true
-        send(message, device.identifier)
+        send(message + photoFields(snapshot), device.identifier)
         return true
     }
 
     fun sendReclaim(stamp: Long) {
         prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).apply()
         _isTransferPending.value = false
-        send(GarminSync.encodeSync(client.cachedSnapshot(), stamp, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null))
+        val snapshot = client.cachedSnapshot()
+        val message = GarminSync.encodeSync(snapshot, stamp, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null)
+        send(if (snapshot != null) message + photoFields(snapshot) else message)
     }
 
     private fun sendSync(snapshot: CardSnapshot) {
-        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null))
+        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + photoFields(snapshot))
+    }
+
+    private fun sendPhoto(snapshot: CardSnapshot, deviceIdentifier: Long) {
+        val fields = photoFields(snapshot)
+        if (fields.isEmpty()) return
+        send(mapOf<String, Any>(GarminSync.PROTOCOL_KEY to GarminSync.PROTOCOL_VERSION) + fields, deviceIdentifier)
+    }
+
+    /**
+     * The member's photo for the watch's card page, sourced the way the Wear
+     * OS watch's is: the locally chosen avatar, else the card's own photo if
+     * the card screen has cached it. Never fetched from here - the sync after
+     * the screen has it carries it. Empty when there is none.
+     */
+    private fun photoFields(snapshot: CardSnapshot): Map<String, Any> {
+        val account = snapshot.member?.id ?: snapshot.card.id
+        val image = AvatarStore.load(app, client.providerId, account)
+            ?: snapshot.card.photoUrl?.let { RemoteImageCache.load(app, it) }
+            ?: return emptyMap()
+        return GarminPhoto.fields(image)
     }
 
     fun sendRevoke(reason: String, stamp: Long = System.currentTimeMillis()) {

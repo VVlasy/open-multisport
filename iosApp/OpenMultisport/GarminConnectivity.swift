@@ -142,9 +142,10 @@ final class GarminConnectivity: NSObject, ObservableObject {
     @discardableResult
     func sendTransfer(snapshot: CardSnapshot, to device: GarminDevice) -> Bool {
         let stamp = Int64(Date().timeIntervalSince1970 * 1000)
-        guard let message = GarminSync.shared.encodeTransfer(snapshot: snapshot, custodyAtMillis: stamp, language: Localization.effective.code) else {
+        guard var message = GarminSync.shared.encodeTransfer(snapshot: snapshot, custodyAtMillis: stamp, language: Localization.effective.code) else {
             return false
         }
+        message.merge(photoFields(for: snapshot)) { _, new in new }
         defaults.set(stamp, forKey: pendingStampKey)
         defaults.set(device.id.uuidString, forKey: pendingDeviceKey)
         isTransferPending = true
@@ -157,12 +158,39 @@ final class GarminConnectivity: NSObject, ObservableObject {
         defaults.removeObject(forKey: pendingDeviceKey)
         isTransferPending = false
         let client = CoreEnvironment.client
-        send(GarminSync.shared.encodeSync(snapshot: client.cachedSnapshot(), custodyAtMillis: stamp, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil))
+        let snapshot = client.cachedSnapshot()
+        var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: stamp, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
+        if let snapshot { message.merge(photoFields(for: snapshot)) { _, new in new } }
+        send(message)
     }
 
     private func sendSync(_ snapshot: CardSnapshot) {
         let client = CoreEnvironment.client
-        send(GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: client.custodyChangedAtMillis, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil))
+        var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: client.custodyChangedAtMillis, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
+        message.merge(photoFields(for: snapshot)) { _, new in new }
+        send(message)
+    }
+
+    private func sendPhoto(for snapshot: CardSnapshot, to deviceId: UUID) {
+        let fields = photoFields(for: snapshot)
+        guard !fields.isEmpty else { return }
+        var message: [String: Any] = ["protocol": Int(GarminSync.shared.PROTOCOL_VERSION)]
+        message.merge(fields) { _, new in new }
+        send(message, to: deviceId)
+    }
+
+    /// The member's photo for the watch's card page, sourced the way the
+    /// Apple Watch's is: the locally chosen avatar, else the card's own photo
+    /// if the card screen has cached it. Never fetched from here - the sync
+    /// after the screen has it carries it. Empty when there is none.
+    private func photoFields(for snapshot: CardSnapshot) -> [String: Any] {
+        let account = snapshot.member?.id ?? snapshot.card.id
+        var image = AvatarStore.load(for: CoreEnvironment.client.providerId, account: account)
+        if image == nil, let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) {
+            image = RemoteImageCache.load(for: url)
+        }
+        guard let image else { return [:] }
+        return GarminPhoto.fields(for: image)
     }
 
     func sendRevoke(reason: String) {
@@ -218,9 +246,12 @@ final class GarminConnectivity: NSObject, ObservableObject {
 
     // MARK: - Receiving
 
-    private func handle(_ statement: GarminSyncWatchStatement, from device: IQDevice) {
+    private func handle(_ statement: GarminSyncWatchStatement, from device: IQDevice, wantsPhoto: Bool) {
         noteContact()
         let client = CoreEnvironment.client
+        // The watch has no face for its card page; give it the one the card
+        // screen has, once, on its own.
+        if wantsPhoto, let snapshot = client.cachedSnapshot() { sendPhoto(for: snapshot, to: device.uuid) }
         let pending = defaults.object(forKey: pendingStampKey) as? Int64 ?? 0
         if pending > 0, statement.custody == CardLocation.watch.name, statement.custodyAtMillis >= pending {
             if client.cardLocation == .phone {
@@ -290,7 +321,8 @@ extension GarminConnectivity: IQAppMessageDelegate {
         guard let payload = message as? [AnyHashable: Any],
               let statement = GarminSync.shared.decodeStatement(payload: payload) else { return }
         guard let device = app.device else { return }
-        DispatchQueue.main.async { self.handle(statement, from: device) }
+        let wantsPhoto = (payload["hasPhoto"] as? Bool) == false
+        DispatchQueue.main.async { self.handle(statement, from: device, wantsPhoto: wantsPhoto) }
     }
 }
 

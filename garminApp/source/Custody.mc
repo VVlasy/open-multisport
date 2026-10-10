@@ -36,6 +36,9 @@ module Custody {
     const K_REVOKE_ACK = "revokeAck";
     const K_DEVICE_ID = "deviceId";       // this watch's own id, per install
     const K_LANGUAGE = "lang";
+    const K_PHOTO = "photo";              // ByteArray: RGB332 pixels, see Avatar.mc
+    const K_PHOTO_W = "photoW";
+    const K_PHOTO_H = "photoH";
 
     // ── Reading ───────────────────────────────────────────────────────
 
@@ -66,6 +69,27 @@ module Custody {
     function verifiedAt() as Long? {
         var value = Storage.getValue(K_VERIFIED_AT);
         return value instanceof String ? (value as String).toLong() : null;
+    }
+
+    // The member's photo as the phone sent it, or null.
+    function photo() as ByteArray? {
+        var value = Storage.getValue(K_PHOTO);
+        return value instanceof ByteArray ? value as ByteArray : null;
+    }
+
+    function photoWidth() as Number { return readNumber(K_PHOTO_W); }
+    function photoHeight() as Number { return readNumber(K_PHOTO_H); }
+
+    function storePhoto(bytes as ByteArray, width as Number, height as Number) as Void {
+        Storage.setValue(K_PHOTO, bytes);
+        Storage.setValue(K_PHOTO_W, width);
+        Storage.setValue(K_PHOTO_H, height);
+    }
+
+    function clearPhoto() as Void {
+        Storage.deleteValue(K_PHOTO);
+        Storage.deleteValue(K_PHOTO_W);
+        Storage.deleteValue(K_PHOTO_H);
     }
 
     function hasDrifted() as Boolean {
@@ -172,6 +196,7 @@ module Custody {
             Storage.deleteValue(K_REVOKE_REASON);
             Storage.deleteValue(K_REVOKE_ACK);
             Storage.deleteValue(K_DRIFT);
+            clearPhoto();
         } else {
             // PHONE: the reclaim. The id goes back - into the outbox first, so
             // a death between here and the acknowledgement loses nothing -
@@ -246,6 +271,11 @@ module Custody {
 
     function nowMillis() as Long {
         return Time.now().value().toLong() * 1000l;
+    }
+
+    function readNumber(key as String) as Number {
+        var value = Storage.getValue(key);
+        return value instanceof Number ? value as Number : 0;
     }
 
     function readBool(key as String) as Boolean {

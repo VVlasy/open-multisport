@@ -36,6 +36,9 @@ class CardView extends WatchUi.View {
     private var _tooLong as Boolean = false;
     // 0 is the code, 1 the card's face.
     private var _page as Number = 0;
+    // The member's photo, painted (Avatar.Builder) - or being painted.
+    private var _avatar as Avatar.Builder?;
+    private var _avatarBuilder as Avatar.Builder?;
 
     function initialize() {
         View.initialize();
@@ -71,6 +74,7 @@ class CardView extends WatchUi.View {
         _symbol = null;
         _symbolSecond = -1;
         _tooLong = false;
+        _avatar = null;
         dropJob();
         WatchUi.requestUpdate();
     }
@@ -129,6 +133,16 @@ class CardView extends WatchUi.View {
         _job = new QrCode.Job(payload, QrCode.LEVEL_L);
         _jobSecond = nowSeconds;
         _jobStartedAt = System.getTimer();
+        startStepping();
+    }
+
+    private function startAvatar(photo as ByteArray) as Void {
+        _avatarBuilder = new Avatar.Builder(photo, Custody.photoWidth(), Custody.photoHeight());
+        startStepping();
+    }
+
+    private function startStepping() as Void {
+        if (_stepTimer != null) { return; }
         var timer = new Timer.Timer();
         _stepTimer = timer;
         timer.start(method(:stepJob), STEP_MILLIS, true);
@@ -137,6 +151,15 @@ class CardView extends WatchUi.View {
     // One step of the encode per timer tick: each is a bounded piece of
     // work, which is the whole point.
     function stepJob() as Void {
+        var builder = _avatarBuilder;
+        if (builder != null) {
+            if (!builder.step()) { return; }
+            _avatar = builder;
+            _avatarBuilder = null;
+            if (_job == null) { dropJob(); }
+            WatchUi.requestUpdate();
+            return;
+        }
         var job = _job;
         if (job == null) {
             dropJob();
@@ -162,6 +185,7 @@ class CardView extends WatchUi.View {
         if (_stepTimer != null) { _stepTimer.stop(); }
         _stepTimer = null;
         _job = null;
+        _avatarBuilder = null;
     }
 
     // ── Drawing ───────────────────────────────────────────────────────
@@ -211,9 +235,22 @@ class CardView extends WatchUi.View {
             return;
         }
 
-        var mark = WatchUi.loadResource(Rez.Drawables.LauncherIcon) as WatchUi.BitmapResource;
-        var y = height * 17 / 100;
-        dc.drawBitmap(cx - mark.getWidth() / 2, y - mark.getHeight() / 2, mark);
+        // The photo if the phone sent one - painted once per launch, a few
+        // rows per tick - else the mark.
+        var photo = Custody.photo();
+        var avatar = _avatar;
+        if (photo != null && avatar == null && _avatarBuilder == null && Avatar.supported()) {
+            startAvatar(photo);
+        }
+        var y = height * 19 / 100;
+        var face = avatar != null ? avatar.bitmap : null;
+        if (face != null) {
+            var side = height * 30 / 100;
+            dc.drawScaledBitmap(cx - side / 2, y - side / 2, side, side, face);
+        } else {
+            var mark = WatchUi.loadResource(Rez.Drawables.LauncherIcon) as WatchUi.BitmapResource;
+            dc.drawBitmap(cx - mark.getWidth() / 2, y - mark.getHeight() / 2, mark);
+        }
 
         var holder = card.get("holder");
         var number = card.get("number");

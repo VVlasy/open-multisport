@@ -185,6 +185,24 @@ module CustodyTest {
     }
 
     (:test)
+    function thePhotoIsKeptUntilSignOut(logger as Logger) as Boolean {
+        fresh();
+        Test.assert(Custody.photo() == null);
+        Custody.storePhoto([1, 2, 3, 4]b, 2, 2);
+        Test.assertEqual((Custody.photo() as ByteArray).size(), 4);
+        Test.assertEqual(Custody.photoWidth(), 2);
+        Test.assertEqual(Custody.photoHeight(), 2);
+        Custody.applyCustody(transfer(T0 + 1000l));
+        Test.assertMessage(Custody.photo() != null, "a transfer without a photo keeps the one held");
+        Custody.applyCustody({ "custody" => "REVOKED", "custodyAt" => (T0 + 2000l).toString(), "reason" => "WITHDRAWN" });
+        Test.assertMessage(Custody.photo() != null, "a revoke keeps the face, as it keeps the card's fields");
+        Custody.applyCustody({ "custody" => "SIGNED_OUT", "custodyAt" => (T0 + 3000l).toString() });
+        Test.assert(Custody.photo() == null);
+        Test.assertEqual(Custody.photoWidth(), 0);
+        return true;
+    }
+
+    (:test)
     function theDeviceIdIsMintedOnceAndKept(logger as Logger) as Boolean {
         fresh();
         var first = Custody.deviceId();
