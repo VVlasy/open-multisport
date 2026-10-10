@@ -5,7 +5,10 @@ import Toybox.WatchUi;
 //
 // A tap on the upper two thirds of the screen brings the code back, on the
 // lower third the profile, as on Wear; the select key goes to whichever is
-// not showing. The finger scrolls the content as it drags, a flick carries
+// not showing. A tap on the photo shows it the size of the screen, and while
+// it is up any input puts it away first - a tap or the select key and
+// nothing more, a key or a swipe and then what it asked for. The finger
+// scrolls the content as it drags, a flick carries
 // it on, and the up and down keys move a page at a time, all eased. The
 // menu key (or a long press of up) asks the phone for the card afresh and
 // re-states what this watch believes - after a lease has run out with the
@@ -25,17 +28,30 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        if (_view.isShowingPhoto()) {
+            _view.hidePhoto();
+            return true;
+        }
         _view.jump(!_view.isAtCode());
         return true;
     }
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
-        var y = event.getCoordinates()[1];
-        _view.jump(y < _view.screenHeight() * 2 / 3);
+        if (_view.isShowingPhoto()) {
+            _view.hidePhoto();
+            return true;
+        }
+        var xy = event.getCoordinates();
+        if (_view.hasPhotoAt(xy[0], xy[1])) {
+            _view.showPhoto();
+            return true;
+        }
+        _view.jump(xy[1] < _view.screenHeight() * 2 / 3);
         return true;
     }
 
     function onMenu() as Boolean {
+        _view.hidePhoto();
         var link = _link;
         if (link != null) {
             link.requestSnapshot();
@@ -52,11 +68,13 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             // Enter, menu and back reach onSelect, onMenu and onBack.
             return false;
         }
+        _view.hidePhoto();
         _view.fling(key == WatchUi.KEY_DOWN ? _view.pageHeight() : -_view.pageHeight());
         return true;
     }
 
     function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        _view.hidePhoto();
         var direction = event.getDirection();
         if (direction == WatchUi.SWIPE_UP) {
             // A flick: momentum beyond the drag it arrived with.
@@ -73,6 +91,13 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     function onDrag(event as WatchUi.DragEvent) as Boolean {
         var y = event.getCoordinates()[1];
         var type = event.getType();
+        if (_view.isShowingPhoto()) {
+            // The drag takes the photo down and does nothing more; the
+            // rest of it arrives with no start recorded and is ignored.
+            _view.hidePhoto();
+            _dragY = -1;
+            return true;
+        }
         if (type == WatchUi.DRAG_TYPE_START) {
             _dragY = y;
             _lastDelta = 0;
@@ -91,6 +116,10 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onBack() as Boolean {
+        if (_view.isShowingPhoto()) {
+            _view.hidePhoto();
+            return true;
+        }
         if (Custody.isRevoked() && !Custody.isRevokeAcknowledged()) {
             Custody.acknowledgeRevoke();
             _view.reload();

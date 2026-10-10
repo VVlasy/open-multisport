@@ -46,7 +46,10 @@ way back. A tap on the upper two thirds of the screen brings the code
 back, on the lower third the profile; the select key goes to whichever
 is not showing; the finger drags, a flick carries on, the up and down
 keys move a page, all eased by `WatchUi.animate`; the menu key asks the
-phone for the card afresh.
+phone for the card afresh. A tap on the photo shows it the size of the
+screen, for the person at the desk comparing it with a face - as on the
+other two watches - and a tap anywhere, any key, or five seconds puts it
+away.
 
 Nothing heavy runs inside a screen update. A real watch kills a callback
 that runs long (the simulator does not), so the QR encode and the photo's

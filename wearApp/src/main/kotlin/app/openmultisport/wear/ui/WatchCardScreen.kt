@@ -113,6 +113,8 @@ import app.openmultisport.wear.R
 import app.openmultisport.wear.WatchCardModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.graphics.Bitmap
+import androidx.compose.foundation.interaction.MutableInteractionSource
 
 private val codeHeight = 150.dp
 /** The straight status row's height, which its slot keeps on a round screen. */
@@ -135,6 +137,9 @@ fun WatchCardScreen(model: WatchCardModel) {
     // wherever the column last was, profile page included.
     LaunchedEffect(Unit) { scrollState.scrollTo(0) }
     var showUnavailable by remember { mutableStateOf(false) }
+    // The photo filling the screen: opened by a tap on the avatar, closed by
+    // a tap anywhere or by itself after five seconds.
+    var showPhoto by remember { mutableStateOf(false) }
 
     // Every unavailable reason wears the same clothes - banner, blurred code,
     // one sheet - announced once per arrival at the state, and re-announced
@@ -255,7 +260,7 @@ fun WatchCardScreen(model: WatchCardModel) {
                         }
                     }
 
-                    Profile(state)
+                    Profile(state, onAvatarTap = { showPhoto = true })
 
                     state.snapshot?.usage?.let { usage ->
                         val remaining = usage.visitsRemaining
@@ -315,6 +320,13 @@ fun WatchCardScreen(model: WatchCardModel) {
                     .align(Alignment.TopStart)
                     .padding(start = configuration.screenWidthDp.dp * 0.2f, top = configuration.screenHeightDp.dp * 0.02f),
             )
+
+            // Over the lot, the refresh glyph included: the photo, as big as
+            // the screen, for the person checking it.
+            val avatar = state.avatar
+            if (showPhoto && avatar != null) {
+                FullScreenPhoto(avatar, onDismiss = { showPhoto = false })
+            }
             }
         }
     }
@@ -664,16 +676,43 @@ private fun DrawScope.drawPiece(piece: LinePiece) {
 }
 
 /**
- * The photo spans the block's full height on the left - it is the thing a
- * human checks, so it gets the stature - and the right half stacks name,
- * number, then the card image with its status.
+ * The photo, the screen's own size and shape, over everything. It leaves on
+ * a tap - its own, which it consumes, so the screen's tap zones stay out of
+ * it - or on its own after five seconds; the timer is the composable's, so a
+ * tap that removes it cancels it.
  */
 @Composable
-private fun Profile(state: WatchCardModel.UiState) {
+private fun FullScreenPhoto(avatar: Bitmap, onDismiss: () -> Unit) {
+    LaunchedEffect(Unit) {
+        delay(5_000)
+        onDismiss()
+    }
+    Image(
+        avatar.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+    )
+}
+
+/**
+ * The photo spans the block's full height on the left - it is the thing a
+ * human checks, so it gets the stature - and the right half stacks name,
+ * number, then the card image with its status. A tap on the photo shows it
+ * the size of the screen; the placeholder has nothing to enlarge.
+ */
+@Composable
+private fun Profile(state: WatchCardModel.UiState, onAvatarTap: () -> Unit) {
     val snapshot = state.snapshot ?: return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
         val avatar = state.avatar
-        Box(Modifier.size(60.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(60.dp).clip(CircleShape).then(if (avatar != null) Modifier.clickable(onClick = onAvatarTap) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
             if (avatar != null) {
                 Image(avatar.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {

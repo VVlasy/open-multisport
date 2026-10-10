@@ -14,7 +14,10 @@ import Toybox.WatchUi;
 // period, and until when the phone's last confirmation is good. A tap on
 // the upper two thirds of the screen brings the code back, on the lower
 // third the profile: a crown-scroll on a wrist is fiddly with someone
-// waiting at a desk, as the Wear app puts it; a tap is not.
+// waiting at a desk, as the Wear app puts it; a tap is not. A tap on the
+// photo itself shows it the size of the screen, for the person at the desk
+// comparing it with a face; a tap anywhere puts it away, as does its own
+// five-second timer.
 //
 // Nothing heavy runs inside a screen update. A real watch kills a callback
 // that runs too long, and a whole QR encode or a photo's painting is
@@ -51,6 +54,16 @@ class CardView extends WatchUi.View {
     private var _screenHeight as Number = 0;
     private var _profileHeight as Number = 0;
 
+    // Where the photo was last drawn on the screen - a side of 0 when it was
+    // not - so a tap can tell it is the target; and whether it is up at the
+    // size of the screen, with the timer that takes it down again.
+    private var _avatarX as Number = 0;
+    private var _avatarY as Number = 0;
+    private var _avatarSide as Number = 0;
+    private var _showingPhoto as Boolean = false;
+    private var _photoTimer as Timer.Timer?;
+    const PHOTO_MILLIS = 5000;
+
     function initialize() {
         View.initialize();
     }
@@ -64,7 +77,39 @@ class CardView extends WatchUi.View {
     function onHide() as Void {
         if (_timer != null) { _timer.stop(); }
         _timer = null;
+        hidePhoto();
         dropAll();
+    }
+
+    // ── The photo, full screen ────────────────────────────────────────
+
+    // Whether (x, y) lands on the photo as last drawn - with a finger's
+    // slack - and there is a photo to enlarge.
+    function hasPhotoAt(x as Number, y as Number) as Boolean {
+        if (_avatarSide == 0) { return false; }
+        var slack = 8;
+        return x >= _avatarX - slack && x <= _avatarX + _avatarSide + slack
+            && y >= _avatarY - slack && y <= _avatarY + _avatarSide + slack;
+    }
+
+    function isShowingPhoto() as Boolean { return _showingPhoto; }
+
+    function showPhoto() as Void {
+        if (_avatar == null) { return; }
+        _showingPhoto = true;
+        if (_photoTimer != null) { (_photoTimer as Timer.Timer).stop(); }
+        var timer = new Timer.Timer();
+        _photoTimer = timer;
+        timer.start(method(:hidePhoto), PHOTO_MILLIS, false);
+        WatchUi.requestUpdate();
+    }
+
+    function hidePhoto() as Void {
+        if (_photoTimer != null) { (_photoTimer as Timer.Timer).stop(); }
+        _photoTimer = null;
+        if (!_showingPhoto) { return; }
+        _showingPhoto = false;
+        WatchUi.requestUpdate();
     }
 
     function tick() as Void {
@@ -138,6 +183,12 @@ class CardView extends WatchUi.View {
 
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
+        _avatarSide = 0;
+
+        // The photo over everything, the largest square the screen takes -
+        // the whole of a round face, its corners painted black at birth.
+        // The page under it keeps its place and comes back as it was.
+        if (_showingPhoto && drawPhotoFull(dc)) { return; }
 
         var card = Custody.card();
         if (card == null || Custody.isSignedOut()) {
@@ -325,6 +376,9 @@ class CardView extends WatchUi.View {
         var face = _avatar != null ? (_avatar as Avatar.Builder).bitmap : null;
         if (face != null) {
             dc.drawScaledBitmap(left, y, avatarSide, avatarSide, face);
+            _avatarX = left;
+            _avatarY = y;
+            _avatarSide = avatarSide;
         } else {
             dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(left + avatarSide / 2, y + avatarSide / 2, avatarSide / 2);
@@ -405,6 +459,21 @@ class CardView extends WatchUi.View {
         // What this page needs: its content and a margin that clears the
         // bottom of the circle, where the last line would otherwise sit.
         _profileHeight = (y2 - top) + height * 14 / 100;
+    }
+
+    // The photo at the size of the screen; false, and nothing drawn, if the
+    // watch has reclaimed its bitmap in the meantime.
+    private function drawPhotoFull(dc as Dc) as Boolean {
+        var face = _avatar != null ? (_avatar as Avatar.Builder).bitmap : null;
+        if (face == null || face.get() == null) {
+            _showingPhoto = false;
+            return false;
+        }
+        var width = dc.getWidth();
+        var height = dc.getHeight();
+        var side = width < height ? width : height;
+        dc.drawScaledBitmap((width - side) / 2, (height - side) / 2, side, side, face);
+        return true;
     }
 
     // [text, colour] for the card's status: by name as the phone last said
