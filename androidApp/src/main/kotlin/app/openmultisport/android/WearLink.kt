@@ -406,6 +406,8 @@ class WearLink private constructor(context: Context) {
         putLong(WearKeys.SYNCED_AT, System.currentTimeMillis())
         // The wrist mirrors the phone's language, not the watch's system one.
         putString(WearKeys.LANGUAGE, Localization.effective(app).code)
+        // And the phone's developer mode, the gate for the watch's own diagnostics.
+        putBoolean(WearKeys.DEVELOPER, CoreEnvironment.developerMode(app))
     }
 
     private fun DataMap.fill(payload: Map<String, Any>) {

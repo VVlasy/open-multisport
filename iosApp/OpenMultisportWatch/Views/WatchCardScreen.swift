@@ -215,6 +215,21 @@ struct WatchCardScreen: View {
                         UsageCaption(usage: usage)
                     }
 
+                    // Behind the phone's developer mode, as sent with every
+                    // payload: the wrist's own diagnostics. Its tap is noted
+                    // like the photo's, so the screen's jump stands down.
+                    if model.isDeveloper {
+                        NavigationLink {
+                            WatchDeveloperScreen()
+                        } label: {
+                            Label("Developer", systemImage: "wrench.and.screwdriver")
+                                .font(.caption2)
+                        }
+                        .buttonStyle(.bordered)
+                        .simultaneousGesture(TapGesture().onEnded { photoTapAt = Date() })
+                        .padding(.top, 4)
+                    }
+
                 } else {
                     noCardView
                 }

@@ -151,6 +151,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // out of range, and must not be replaced by a later plain sync.
         var enriched = payload as [String: Any]
         enriched[WatchLanguage.key] = Localization.effective.code
+        enriched[WatchDeveloper.key] = WatchDeveloper.isOn
         let transfer = session.transferUserInfo(enriched)
         lock.withLock {
             pendingTransfer = transfer
@@ -255,6 +256,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         guard let session, session.activationState == .activated, session.isPaired else { return }
         var payload = WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchDeveloper.key] = WatchDeveloper.isOn
         let transfer = session.transferUserInfo(payload)
         lock.withLock { pendingReclaim = transfer }
         // Both channels, like the transfer and the sign-out. See sendTransfer.
@@ -274,6 +276,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         forgetPersistedFacts()
         var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchDeveloper.key] = WatchDeveloper.isOn
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // The retained context too, not only the queued transfer. A transfer
@@ -299,6 +302,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             fingerprint: CoreEnvironment.client.serverFingerprint
         ) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchDeveloper.key] = WatchDeveloper.isOn
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // Both channels, like every other custody instruction. See sendTransfer.
@@ -419,6 +423,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             // one: the person reading both screens is one person, and a Czech
             // phone next to an English watch reads as a bug.
             WatchLanguage.key: Localization.effective.code,
+            WatchDeveloper.key: WatchDeveloper.isOn,
         ]
         if let avatar = avatarData(for: snapshot) {
             payload[WatchAvatar.key] = avatar

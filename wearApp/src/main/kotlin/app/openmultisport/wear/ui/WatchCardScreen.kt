@@ -1,6 +1,7 @@
 package app.openmultisport.wear.ui
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -140,6 +141,14 @@ fun WatchCardScreen(model: WatchCardModel) {
     // The photo filling the screen: opened by a tap on the avatar, closed by
     // a tap anywhere or by itself after five seconds.
     var showPhoto by remember { mutableStateOf(false) }
+    // The developer page, behind the phone's developer mode; the system's
+    // back gesture closes it rather than the app.
+    var showDeveloper by remember { mutableStateOf(false) }
+    if (showDeveloper) {
+        BackHandler { showDeveloper = false }
+        DeveloperScreen(model, state, onBack = { showDeveloper = false })
+        return
+    }
 
     // Every unavailable reason wears the same clothes - banner, blurred code,
     // one sheet - announced once per arrival at the state, and re-announced
@@ -270,6 +279,12 @@ fun WatchCardScreen(model: WatchCardModel) {
                             fontSize = 11.sp,
                             color = Secondary,
                         )
+                    }
+
+                    if (state.isDeveloper) {
+                        Button(onClick = { showDeveloper = true }, modifier = Modifier.padding(top = 4.dp)) {
+                            Text("Developer", fontSize = 12.sp)
+                        }
                     }
 
                     state.photoWarning?.let { warning ->

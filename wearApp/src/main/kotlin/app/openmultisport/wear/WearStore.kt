@@ -76,6 +76,10 @@ class WearStore(context: Context) {
      * `WatchLease` in the shared core.
      */
     fun readLastVerifiedAt(): Long? = readText("lease_verified_at.txt")?.toLongOrNull()
+
+    /** The phone's developer mode, as last sent: the gate for the watch's own diagnostics. */
+    fun readDeveloper(): Boolean = readText("developer.txt") == "1"
+    fun writeDeveloper(on: Boolean) = writeText("developer.txt", if (on) "1" else "0")
     fun writeLastVerifiedAt(millis: Long) = writeText("lease_verified_at.txt", millis.toString())
     fun deleteLastVerifiedAt() = file("lease_verified_at.txt").delete()
 

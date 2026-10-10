@@ -195,6 +195,11 @@ final class WatchCardModel: ObservableObject {
     /// refresh is fire-and-forget anyway, so there is no completion to wait for
     /// and nothing honest to report beyond "asked".
     @Published private(set) var isRefreshing = false
+    /// The phone's developer mode, as last sent: the gate for the wrist's
+    /// own diagnostics page.
+    @Published private(set) var isDeveloper = WatchDeveloper.isOn
+    /// The developer page's last look at the server, in a sentence.
+    @Published private(set) var serverTest: String?
 
     /// Once per run, and on the model so the language-switch rebuild (the
     /// tree is keyed on the language revision) cannot re-present the sheet.
@@ -350,6 +355,9 @@ final class WatchCardModel: ObservableObject {
         }
         // Reachability must not depend on the ticker: it decides whether the
         // code may be shown at all, and a stalled ticker would freeze it.
+        receiver.onDeveloperChange = { [weak self] on in
+            self?.isDeveloper = on
+        }
         receiver.onReachabilityChange = { [weak self] reachable, ready in
             guard let self else { return }
             self.isPhoneReachable = reachable
@@ -584,6 +592,31 @@ final class WatchCardModel: ObservableObject {
         let remaining = max(0, Self.minimumSpin - elapsed)
         DispatchQueue.main.asyncAfter(deadline: .now() + remaining) { [weak self] in
             self?.isRefreshing = false
+        }
+    }
+
+    /// The developer's own look at the server: the request a refresh makes,
+    /// timed, with the answer in a sentence - and applied, when it is a card.
+    func testServer() {
+        serverTest = "Testing…"
+        Task {
+            let started = Date()
+            func elapsed() -> Int { Int(Date().timeIntervalSince(started) * 1000) }
+            guard let credsJson = receiver.storedCredentials(), let client = makeWatchClient(credentialsJson: credsJson) else {
+                serverTest = "No credentials on this watch: the card is not transferred here, so there is nothing to ask the server with."
+                return
+            }
+            do {
+                let result = try await client.reloadSnapshot()
+                if let snapshot = result.snapshot {
+                    apply(snapshot, source: .api)
+                    serverTest = "OK in \(elapsed()) ms · card \(snapshot.card.displayNumber ?? "?") · \(snapshot.card.status.name)"
+                } else {
+                    serverTest = "Answered in \(elapsed()) ms, but without a card: \(String(describing: result))"
+                }
+            } catch {
+                serverTest = "Failed after \(elapsed()) ms: \(error.localizedDescription)"
+            }
         }
     }
 

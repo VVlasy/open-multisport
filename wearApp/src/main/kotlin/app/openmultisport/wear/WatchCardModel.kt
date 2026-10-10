@@ -76,6 +76,10 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
         val isPhoneUncertain: Boolean = false,
         val isRefreshing: Boolean = false,
         val nextCodeRefreshAtMillis: Long? = null,
+        /** The phone's developer mode, as last sent: the gate for the developer page. */
+        val isDeveloper: Boolean = false,
+        /** The developer page's last look at the server, in a sentence. */
+        val serverTest: String? = null,
     ) {
         val isTransferred: Boolean get() = flags.transferred
         val isRevoked: Boolean get() = flags.revoked
@@ -199,7 +203,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
     init {
         // Custody before the card, not after: the device-binding check only
         // compares while transferred, so it has to know that first.
-        _state.update { it.copy(flags = store.readFlags(), avatar = store.readAvatar(), cardArt = store.readCardArt()) }
+        _state.update { it.copy(flags = store.readFlags(), isDeveloper = store.readDeveloper(), avatar = store.readAvatar(), cardArt = store.readCardArt()) }
         store.readSnapshot()?.let { apply(it, SnapshotSource.CACHE) }
         viewModelScope.launch { WearState.revision.drop(1).collect { reloadFromStore() } }
         viewModelScope.launch { WearState.phoneConnected.collect { connected -> if (connected != null) onReachability(connected) } }
@@ -232,7 +236,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
     fun acknowledgeRevoke() {
         val flags = store.readFlags().copy(acknowledged = true)
         store.writeFlags(flags)
-        _state.update { it.copy(flags = flags) }
+        _state.update { it.copy(isDeveloper = store.readDeveloper(), flags = flags) }
     }
 
     fun refresh() {
@@ -267,7 +271,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
     private fun syncCustody() {
         val flags = store.readFlags()
         val becameRevoked = flags.revoked && !_state.value.flags.revoked
-        _state.update { it.copy(flags = flags) }
+        _state.update { it.copy(isDeveloper = store.readDeveloper(), flags = flags) }
         if (flags.signedOut) {
             // Nothing survives a sign-out. The receiver has already deleted the
             // files; this drops what is still in memory.
@@ -322,6 +326,36 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ── Independence ──────────────────────────────────────────────────
+
+    /**
+     * The developer's own look at the server: the request a refresh makes,
+     * timed, with the answer in a sentence - and applied, when it is a card.
+     * English only; it is a tool, not a screen.
+     */
+    fun testServer() {
+        _state.update { it.copy(serverTest = "Testing…") }
+        viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            fun elapsed() = System.currentTimeMillis() - started
+            val credentials = store.readCredentials()
+            val text = if (credentials == null) {
+                "No credentials on this watch: the card is not transferred here, so there is nothing to ask the server with."
+            } else try {
+                val result = makeWatchClient(credentials).reloadSnapshot()
+                val snapshot = result.snapshot
+                if (snapshot != null) {
+                    store.writeSnapshot(SnapshotCodec.encode(snapshot))
+                    apply(snapshot, SnapshotSource.API)
+                    "OK in ${elapsed()} ms · card ${snapshot.card.displayNumber ?: "?"} · ${snapshot.card.status}"
+                } else {
+                    "Answered in ${elapsed()} ms, but without a card: $result"
+                }
+            } catch (e: Exception) {
+                "Failed after ${elapsed()} ms: ${e.message ?: e}"
+            }
+            _state.update { it.copy(serverTest = text) }
+        }
+    }
 
     private suspend fun refreshFromApi() {
         val credentials = store.readCredentials() ?: return

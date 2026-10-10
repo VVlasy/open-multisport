@@ -48,6 +48,7 @@ module Custody {
     const K_VERIFY = "verify";            // Dictionary: url, headers, idField - see Verify.mc
     const K_VERIFY_STATUS = "verifyStatus"; // the HTTP status the last check got, 0 for none
     const K_VERIFY_ATTEMPT = "verifyAt";  // String of epoch millis, the last attempt
+    const K_DEVELOPER = "developer";      // Boolean: the phone's developer mode, as last sent
 
     // ── Reading ───────────────────────────────────────────────────────
 
@@ -143,6 +144,11 @@ module Custody {
     }
 
     function verifyStatus() as Number { return readNumber(K_VERIFY_STATUS); }
+
+    // The phone's developer mode, as last sent: the gate for the menu's
+    // developer page.
+    function isDeveloper() as Boolean { return readBool(K_DEVELOPER); }
+    function setDeveloper(on as Boolean) as Void { Storage.setValue(K_DEVELOPER, on); }
     function setVerifyStatus(code as Number) as Void { Storage.setValue(K_VERIFY_STATUS, code); }
 
     function lastVerifyAttempt() as Long? {

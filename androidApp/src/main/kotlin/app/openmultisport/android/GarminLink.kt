@@ -411,6 +411,9 @@ class GarminLink private constructor(context: Context) {
     private fun send(message: Map<String, Any>, deviceIdentifier: Long? = null) {
         val sdk = connectIq ?: return
         val target = deviceIdentifier ?: prefs.getLong(KEY_HOLDER_DEVICE, 0L).takeIf { it > 0 }
+        // The phone's developer mode rides with every message, the gate for
+        // the watch's own diagnostics.
+        val message = message + ("developer" to CoreEnvironment.developerMode(app))
         val devices = runCatching { sdk.knownDevices ?: emptyList() }.getOrDefault(emptyList<IQDevice>())
             .filter { target == null || it.deviceIdentifier == target }
         for (device in devices) {

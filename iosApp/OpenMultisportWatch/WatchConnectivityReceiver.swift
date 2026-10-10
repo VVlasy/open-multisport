@@ -57,6 +57,8 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     var onCardIdentityChanged: (() -> Void)?
     /// Called with (isPhoneReachable, isSessionReady) whenever either changes.
     var onReachabilityChange: ((Bool, Bool) -> Void)?
+    /// The phone's developer mode changed, as last sent.
+    var onDeveloperChange: ((Bool) -> Void)?
 
     /// The watch holds one card at a time, so it does not need to key the photo
     /// by provider the way the phone does.
@@ -375,6 +377,12 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     /// snapshot gate - the transport does not change the rules.
 
     private func processOnMain(_ payload: [String: Any]) {
+        // The phone's developer mode rides with every payload; the wrist's
+        // own diagnostics page sits behind the same gate.
+        if let developer = payload[WatchDeveloper.key] as? Bool, developer != WatchDeveloper.isOn {
+            WatchDeveloper.isOn = developer
+            onDeveloperChange?(developer)
+        }
         adoptLanguage(from: payload)
 
         // The phone vouching for the registration, fingerprint only. Not a

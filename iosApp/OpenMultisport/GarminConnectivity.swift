@@ -407,6 +407,10 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// To the holder, or to one named device; to every known Garmin with the app otherwise.
     private func send(_ message: [String: Any], to deviceId: UUID? = nil, onResult: ((IQDevice, IQSendMessageResult) -> Void)? = nil) {
         let target = deviceId ?? defaults.string(forKey: holderKey).flatMap(UUID.init(uuidString:))
+        // The phone's developer mode rides with every message, the gate for
+        // the watch's own diagnostics.
+        var message = message
+        message[WatchDeveloper.key] = WatchDeveloper.isOn
         for (id, device) in sdkDevices where target == nil || id == target {
             ConnectIQ.sharedInstance().sendMessage(message, to: app(on: device), progress: nil) { status in
                 if status != .success {

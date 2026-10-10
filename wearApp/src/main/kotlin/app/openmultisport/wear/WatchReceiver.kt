@@ -38,6 +38,8 @@ class WatchReceiver(context: Context) {
     /** One payload, live or retained, through the same door. */
     fun handle(map: DataMap) {
         adoptLanguage(map)
+        // The phone's developer mode rides with every item.
+        if (map.containsKey(WearKeys.DEVELOPER)) store.writeDeveloper(map.getBoolean(WearKeys.DEVELOPER))
 
         // A hand-off addressed to another watch is not this watch's business,
         // snapshot included: applying its card would be exactly the duplicate

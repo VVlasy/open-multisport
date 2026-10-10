@@ -46,10 +46,14 @@ way back. A tap on the upper two thirds of the screen brings the code
 back, on the lower third the profile; the select key goes to whichever
 is not showing; the finger drags, a flick carries on, the up and down
 keys move a page, all eased by `WatchUi.animate`; the menu key asks the
-phone for the card afresh. A tap on the photo shows it the size of the
-screen, for the person at the desk comparing it with a face - as on the
-other two watches - and a tap anywhere, any key, or five seconds puts it
-away.
+phone for the card afresh - or, with the phone's developer mode on, opens
+a menu: the refresh, and a developer page with what the watch holds and a
+server test (the watch's own request, run on arrival and on the select
+key, with the HTTP code, the outcome and the round trip). The Apple Watch
+and Wear OS apps have the same page behind the same gate. A tap on the
+photo shows it the size of the screen, for the person at the desk
+comparing it with a face - as on the other two watches - and a tap
+anywhere, any key, or five seconds puts it away.
 
 Nothing heavy runs inside a screen update. A real watch kills a callback
 that runs long (the simulator does not), so the QR encode and the photo's
@@ -74,6 +78,7 @@ Phone → watch:
 | (media) | `photo`, `photoW`, `photoH` and `art`, `artW`, `artH` on a transfer or a sync, or alone with `protocol` | the member's photo (96x96) and the card's art (90x58) for the profile: raw RGB332 pixels, one byte each, from the same sources the phone's own watch gets; alone when the watch's statement says `hasPhoto` or `hasArt` is false |
 | (details) | `cardStatus`, `visitsUsed`, `visitsRemaining` on a transfer, a sync or an attestation | the profile's small print, fresh with every refresh |
 | (verify) | `verify: {url, headers, idField}` on a transfer, a sync or an attestation | the request the watch may make itself, written by the core's provider (`WatchVerificationRequest`); the token in it is the session's at the time |
+| (developer) | `developer: Boolean` on every message | the phone's developer mode, the gate for the watch's developer page: the menu key then opens a menu whose second entry shows what the watch holds and runs its own request to the server, with the HTTP code, the outcome and the round trip |
 | revoke | `custody: REVOKED`, `custodyAt`, `reason`, `fingerprint` | 48-hour revoke, card moved elsewhere, not set up |
 | sign-out | `custody: SIGNED_OUT`, `custodyAt` | the account is gone |
 | attest | `attest: WATCH`, `custodyAt` (the *stored* stamp), `fingerprint`, `verifiedAt` | after every refresh while the card is out |

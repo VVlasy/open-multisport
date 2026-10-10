@@ -50,8 +50,24 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // Plainly, the card afresh from the phone and the watch's own check;
+    // with the phone's developer mode on, a menu that also opens the
+    // developer page (DeveloperView.mc).
     function onMenu() as Boolean {
         _view.hidePhoto();
+        if (Custody.isDeveloper()) {
+            var menu = new WatchUi.Menu2({ :title => "Open Multisport" });
+            menu.addItem(new WatchUi.MenuItem("Refresh from phone", null, :refresh, null));
+            menu.addItem(new WatchUi.MenuItem("Developer", "Status, server test", :developer, null));
+            WatchUi.pushView(menu, new CardMenuDelegate(self, _view), WatchUi.SLIDE_UP);
+            return true;
+        }
+        refresh();
+        return true;
+    }
+
+    // The menu key's plain duty.
+    function refresh() as Void {
         var link = _link;
         if (link != null) {
             link.requestSnapshot();
@@ -59,7 +75,6 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
         }
         getApp().verifyNow(true);
         _view.reload();
-        return true;
     }
 
     function onKey(event as WatchUi.KeyEvent) as Boolean {

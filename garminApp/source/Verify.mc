@@ -2,6 +2,7 @@ import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Time;
+import Toybox.WatchUi;
 
 // The watch's own check that the registration is still the pair's.
 //
@@ -28,6 +29,25 @@ module Verify {
     // At most one check per this long: the lease is 48 hours, and the API
     // is not the watch's to hammer.
     const MIN_INTERVAL_MILLIS = 15l * 60l * 1000l;
+
+    // The last check's answer, for the developer page: the HTTP code, the
+    // outcome, when, and the round trip; and whether one is under way.
+    var lastCode as Number = 0;
+    var lastOutcome as Number = 0;
+    var lastAtMillis as Long = 0l;
+    var lastElapsedMillis as Number = 0;
+    var running as Boolean = false;
+
+    // Why a check cannot run right now: 0 when it can, else 1 with no card
+    // held here, 2 with no request from the phone, 3 with the phone out of
+    // reach.
+    function blocker() as Number {
+        if (!Custody.isTransferred() || Custody.installationId() == null) { return 1; }
+        var recipe = Custody.verifyRecipe();
+        if (recipe == null || !(recipe.get("url") instanceof String) || !(recipe.get("headers") instanceof Dictionary)) { return 2; }
+        if (!System.getDeviceSettings().phoneConnected) { return 3; }
+        return 0;
+    }
 
     // What [code] and [data] from the server mean for the card this watch
     // holds, and the effect on Custody. Pure enough to test with dictionaries.
@@ -61,6 +81,7 @@ module Verify {
     class Check {
         private var _onDone as Method() as Void;
         private var _running as Boolean = false;
+        private var _startedAt as Number = 0;
 
         function initialize(onDone as Method() as Void) {
             _onDone = onDone;
@@ -85,6 +106,8 @@ module Verify {
             }
             Custody.noteVerifyAttempt(now);
             _running = true;
+            Verify.running = true;
+            _startedAt = System.getTimer();
             Communications.makeWebRequest(url as String, null, {
                 :method => Communications.HTTP_REQUEST_METHOD_GET,
                 :headers => headers as Dictionary,
@@ -97,9 +120,16 @@ module Verify {
             _running = false;
             var outcome = apply(code, data, Custody.nowMillis());
             System.println("verify: http " + code + " -> " + outcome);
+            Verify.running = false;
+            Verify.lastCode = code;
+            Verify.lastOutcome = outcome;
+            Verify.lastAtMillis = Custody.nowMillis();
+            Verify.lastElapsedMillis = System.getTimer() - _startedAt;
             if (outcome == OUTCOME_VERIFIED || outcome == OUTCOME_DRIFT || outcome == OUTCOME_STALE_TOKEN) {
                 _onDone.invoke();
             }
+            // The developer page, if it is up, shows the answer.
+            WatchUi.requestUpdate();
         }
     }
 }

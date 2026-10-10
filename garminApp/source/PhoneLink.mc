@@ -49,6 +49,9 @@ class PhoneLink {
 
         var lang = payload.get("lang");
         if (lang instanceof String) { Toybox.Application.Storage.setValue(Custody.K_LANGUAGE, lang); }
+        // The phone's developer mode rides with every message.
+        var developer = payload.get("developer");
+        if (developer instanceof Boolean) { Custody.setDeveloper(developer as Boolean); }
 
         // The member's photo rides along with a transfer or a sync when the
         // phone has one: raw pixels, kept as they are (Avatar.mc).
