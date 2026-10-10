@@ -577,11 +577,15 @@ fun CardSummary(
     val stored = remember(providerId, accountId, avatarRevision) { AvatarStore.load(context, providerId, accountId) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-        // One shape in every state, tinted or not, so the rest of the screen
-        // stays still for the days a photo spends in review.
+        // The profile as the watches draw it: the photo on the left - it is
+        // the thing a person at a desk checks, so it gets the stature - and
+        // one column beside it with the name, the number, and the card's art
+        // beside its status and plan. One shape in every state, tinted or
+        // not, so the rest of the screen stays still for the days a photo
+        // spends in review.
         Row(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
@@ -592,7 +596,7 @@ fun CardSummary(
             Box(contentAlignment = Alignment.BottomEnd) {
                 Box(
                     Modifier
-                        .size(132.dp)
+                        .size(110.dp)
                         .clip(CircleShape)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                 ) {
@@ -615,52 +619,45 @@ fun CardSummary(
                         Icons.Default.CheckCircle,
                         contentDescription = null,
                         tint = Tone.green,
-                        modifier = Modifier.size(34.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
+                        modifier = Modifier.size(30.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
                     )
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 (snapshot.card.holderName ?: snapshot.member?.displayName)?.let {
                     Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+                }
+                snapshot.card.displayNumber?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = Tone.secondary)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.width(84.dp).height(54.dp).clip(RoundedCornerShape(6.dp))) {
+                        val art = snapshot.card.imageUrl
+                        if (art != null) {
+                            CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { CardArtPlaceholder() }
+                        } else {
+                            CardArtPlaceholder()
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StatusPill(statusLabel(snapshot.card.status), statusColor(snapshot.card.status))
+                            if (snapshot.card.isVirtualOnly == true) StatusPill(stringResource(R.string.card_virtual), Tone.purple)
+                            if (snapshot.card.loyaltyEnabled == true) {
+                                Icon(Icons.Default.Star, contentDescription = null, tint = Tone.yellow, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        snapshot.card.planName?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
+                        }
+                        snapshot.card.validUntilMillis?.let {
+                            Text(stringResource(R.string.card_valid_until, formatDate(it)), style = MaterialTheme.typography.labelSmall, color = Tone.secondary)
+                        }
+                    }
                 }
                 if (notice != null) {
                     Text(notice.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = notice.color)
                     Text(notice.detail, style = MaterialTheme.typography.bodySmall, color = Tone.secondary)
-                }
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(138.dp).height(92.dp).clip(RoundedCornerShape(8.dp))) {
-                val art = snapshot.card.imageUrl
-                if (art != null) {
-                    CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { CardArtPlaceholder() }
-                } else {
-                    CardArtPlaceholder()
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    snapshot.card.displayNumber?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StatusPill(statusLabel(snapshot.card.status), statusColor(snapshot.card.status))
-                        if (snapshot.card.isVirtualOnly == true) StatusPill(stringResource(R.string.card_virtual), Tone.purple)
-                        if (snapshot.card.loyaltyEnabled == true) {
-                            Icon(Icons.Default.Star, contentDescription = null, tint = Tone.yellow, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    snapshot.card.planName?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    snapshot.card.validUntilMillis?.let {
-                        Text(stringResource(R.string.card_valid_until, formatDate(it)), style = MaterialTheme.typography.labelSmall, color = Tone.secondary)
-                    }
                 }
             }
         }

@@ -582,36 +582,62 @@ struct CardSummary: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            photoBlock
+            profileBlock
 
-            // The artwork is decoration; the facts beside it are what matters,
-            // so it shrinks to a thumbnail and the details get the width.
-            HStack(alignment: .center, spacing: 12) {
-                Group {
-                    if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
-                        CachedRemoteImage(url: url) { cardArtPlaceholder }
-                    } else {
-                        // No artwork from the provider (the demo has none): a
-                        // neutral card stands in where the real one would be,
-                        // so the layout does not collapse to just text.
-                        cardArtPlaceholder
-                    }
+            // Under the block and centred: tenure is about the person, not the
+            // plastic, so it reads better as a caption to the whole card than
+            // as a cell in its grid.
+            if let memberSince {
+                Text(memberSince)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The profile as the watches draw it: the photo on the left - it is the
+    /// thing a person at a desk checks, so it gets the stature - and one
+    /// column beside it with the name, the number, and the card's art beside
+    /// its status and plan. Under those, when the server has something to
+    /// say about the photo, what that is.
+    ///
+    /// One shape in every state, tinted or not: drawing the block the same
+    /// whether or not there is a notice is what keeps the rest of the screen
+    /// still for the days a photo spends in review.
+    private var profileBlock: some View {
+        let notice = photoNotice
+        return HStack(alignment: .top, spacing: 14) {
+            photo
+            VStack(alignment: .leading, spacing: 6) {
+                if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
+                    Text(name)
+                        .font(.title3.bold())
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                // Tall enough to stand shoulder to shoulder with the text rows
-                // beside it, not a thumbnail; width capped so the text keeps room.
-                .frame(width: 138, height: 92)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                if let number = snapshot.card.displayNumber {
+                    Text(number)
+                        .font(.system(.subheadline, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
 
-                // Two full-width rows instead of a stack of narrow ones: each
-                // pairs a left-aligned fact with a right-aligned one, so the
-                // space between them is spanned rather than left blank.
-                VStack(spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        if let number = snapshot.card.displayNumber {
-                            Text(number)
-                                .font(.system(.subheadline, design: .monospaced))
+                HStack(alignment: .top, spacing: 8) {
+                    Group {
+                        if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
+                            CachedRemoteImage(url: url) { cardArtPlaceholder }
+                        } else {
+                            // No artwork from the provider (the demo has none):
+                            // a neutral card stands in where the real one would be.
+                            cardArtPlaceholder
                         }
-                        Spacer()
+                    }
+                    .frame(width: 84, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                    VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(L(String.LocalizationValue(snapshot.card.status.name.capitalized)))
                                 .font(.caption)
@@ -633,14 +659,12 @@ struct CardSummary: View {
                                     .foregroundStyle(.yellow)
                             }
                         }
-                    }
-
-                    HStack(alignment: .firstTextBaseline) {
                         if let plan = snapshot.card.planName {
                             Text(plan)
                                 .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
-                        Spacer()
                         if let validUntil {
                             Text(validUntil)
                                 .font(.caption)
@@ -648,43 +672,7 @@ struct CardSummary: View {
                         }
                     }
                 }
-                .frame(maxWidth: .infinity)
-            }
 
-            // Under the block and centred: tenure is about the person, not the
-            // plastic, so it reads better as a caption to the whole card than
-            // as a cell in its grid.
-            if let memberSince {
-                Text(memberSince)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// The photo, the name, and - when the server has something to say about
-    /// the photo - what that is, all on one row.
-    ///
-    /// One shape in every state, tinted or not. The notice used to be a
-    /// full-width banner above the code, so the QR moved down the screen for
-    /// the days a photo spends in review and back up again afterwards; drawing
-    /// the row identically whether or not there is a notice is what keeps the
-    /// rest of the screen still. It also puts the two things a person at a desk
-    /// reads together - the face and the name - side by side.
-    private var photoBlock: some View {
-        let notice = photoNotice
-        return HStack(spacing: 14) {
-            photo
-            VStack(alignment: .leading, spacing: 5) {
-                if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
-                    Text(name)
-                        .font(.title3.bold())
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 if let notice {
                     Text(notice.text)
                         .font(.subheadline.weight(.medium))
@@ -709,7 +697,7 @@ struct CardSummary: View {
 
     private var photo: some View {
         avatar
-            .frame(width: 132, height: 132)
+            .frame(width: 110, height: 110)
             .clipShape(Circle())
             .overlay(Circle().strokeBorder(.quaternary, lineWidth: 1))
             .overlay(alignment: .bottomTrailing) {
