@@ -130,12 +130,13 @@ final class GarminConnectivity: NSObject, ObservableObject {
         return devices.contains { $0.id == holder && $0.connected }
     }
 
-    /// The card came back, or was taken back by force: the Garmin is no
-    /// longer the watch. Garmin Connect's picker memory stays, so the next
-    /// hand-off goes straight to it and a mirror still reaches it; what goes
-    /// is the holder, the flags about it, and the chosen kind.
+    /// The card came back, or was taken back by force: every Garmin this
+    /// phone knows is forgotten - the holder, the flags about it, the chosen
+    /// kind, and Garmin Connect's picker memory - as a fresh install would
+    /// have it. The next hand-off asks Garmin Connect again.
     func forgetHolder() {
-        for key in [pendingStampKey, pendingDeviceKey, holderKey, reclaimPendingKey] {
+        forgetDevices()
+        for key in [pendingStampKey, pendingDeviceKey, holderKey, reclaimPendingKey, devicesKey] {
             defaults.removeObject(forKey: key)
         }
         isTransferPending = false
@@ -211,10 +212,25 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// settling after a sync, so the question is put a few times, seconds
     /// apart, and `probing` holds the screens back until it is settled or
     /// given up on.
+    private var probeGeneration: [UUID: Int] = [:]
+
     private func probeApp(on device: IQDevice, attempt: Int = 1) {
         if attempt == 1 { probing += 1 }
+        let generation = (probeGeneration[device.uuid] ?? 0) + 1
+        probeGeneration[device.uuid] = generation
+        var answered = false
+        // The SDK sometimes never answers at all - after Bluetooth was
+        // toggled, say - and the screens would wait for ever: twenty
+        // seconds, then the question is given up on as unanswered.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self, !answered, self.probeGeneration[device.uuid] == generation else { return }
+            print("[garmin-sync] app status on \(device.friendlyName ?? "Garmin"): no answer in 20 s")
+            self.update(device.uuid) { $0.appChecked = false }
+            self.probing = max(0, self.probing - 1)
+        }
         ConnectIQ.sharedInstance().getAppStatus(app(on: device)) { [weak self] status in
             guard let self else { return }
+            DispatchQueue.main.async { answered = true }
             let name = device.friendlyName ?? "Garmin"
             if let status {
                 print("[garmin-sync] app status on \(name): installed=\(status.isInstalled) version=\(status.version)")
@@ -318,25 +334,14 @@ final class GarminConnectivity: NSObject, ObservableObject {
         let client = CoreEnvironment.client
         var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: client.custodyChangedAtMillis, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
         message.merge(cardDetails(for: snapshot)) { _, new in new }
-        // The mirror: with the card on this phone, the credential goes too,
-        // so the watch can draw the code while the phone is in reach, as
-        // the Apple Watch and Wear OS do.
-        if client.cardLocation == .phone { message.merge(mirrorFields(for: snapshot)) { _, new in new } }
+        // No mirror on a Garmin: the sync carries no credential, so with the
+        // card on the phone the watch shows where the code is and nothing
+        // else. Tried, and dropped - the watch's view of the phone's reach
+        // through Garmin Connect was never trustworthy enough for a code.
         message.merge(verifyFields()) { _, new in new }
         send(message)
     }
 
-    /// The credential for a watch mirroring the card this phone holds: the
-    /// four fields the hand-off carries, the id as the watch stores it.
-    private func mirrorFields(for snapshot: CardSnapshot) -> [String: Any] {
-        guard let credential = snapshot.credential as? CheckInCredentialMultisport else { return [:] }
-        return [GarminSync.shared.CREDENTIAL_KEY: [
-            "cardServiceId": Int(credential.cardServiceId),
-            "installationId": credential.installationId.lowercased(),
-            "countryCode": credential.countryCode,
-            "countryWindId": Int(credential.countryWindId),
-        ] as [String: Any]]
-    }
 
     /// When each picture last went to each watch. A watch that acknowledges
     /// a picture-only message before the next picture lands would otherwise
@@ -592,9 +597,20 @@ final class GarminConnectivity: NSObject, ObservableObject {
 
 extension GarminConnectivity: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        let wasOff = bluetoothOff
         bluetoothOff = central.state == .poweredOff
         bluetoothDenied = central.state == .unauthorized
         print("[garmin-sync] bluetooth state \(central.state.rawValue)")
+        // Back on after being off: the SDK's own link does not always find
+        // the watch again by itself, so every remembered Garmin is
+        // registered afresh and asked again.
+        if central.state == .poweredOn, wasOff {
+            for device in sdkDevices.values {
+                ConnectIQ.sharedInstance().unregister(forDeviceEvents: device, delegate: self)
+                ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
+                probeApp(on: device)
+            }
+        }
     }
 }
 

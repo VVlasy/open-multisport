@@ -64,9 +64,14 @@ enum WatchChoice: String {
                 .foregroundStyle(.primary)
                 .frame(height: 48)
         case .garmin:
+            // One mark, tinted with the text colour: black on light, white
+            // on dark, whatever the theme does. Garmin allows the mark in a
+            // single colour; the blue delta goes with it.
             Image("GarminLogo")
+                .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .foregroundStyle(.primary)
                 .frame(height: 34)
                 .frame(height: 48)
         }

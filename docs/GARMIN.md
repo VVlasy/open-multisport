@@ -22,15 +22,13 @@ Two consequences:
 - **The watch has to be self-sufficient for a long time.** It holds the
   installation id, draws the visit code from its own clock, and needs the
   phone only to renew the 48-hour lease. Mirror mode (phone holds the card,
-  watch shows it while the phone is near) works as on the other watches:
-  every sync while the phone holds the card carries the credential, and the
-  watch draws the code from it only while `phoneConnected` says the phone is
-  in reach *and* the phone has answered within the last three minutes - the
-  watch checks in every minute while it mirrors, and the phone answers with
-  the sync. Bluetooth alone says "connected" for a while after the phone has
-  gone quiet, which is why the link's word is not enough. Otherwise the watch
-  says "looking for your phone" or "phone out of reach". A sync without the
-  credential - the card went to another watch - ends the mirror.
+  watch shows it while the phone is near) was tried and dropped on the phone
+  side: the watch's view of the phone's reach through Garmin Connect -
+  `phoneConnected`, plus a check-in the phone answers - was never
+  trustworthy enough to vouch for a code. With the card on the phone the
+  watch shows the card's face and says where the code is. The watch still
+  understands a `credential` on a sync (`Custody.applyMirror`) should the
+  phone ever send one again; the phones do not.
 - **The phone does the server check for it.** Every refresh while the card is
   out ends in an *attestation* to the watch: `SHA-256(server id)` and the
   time of the refresh. The watch hashes the id it holds and compares. A
@@ -157,10 +155,10 @@ carries `returnedInstallationId` - until a sync arrives with
 `hasInstallationId: true`, which is the phone saying it accepted the id. The
 phone accepts only an id that hashes to the fingerprint it kept.
 
-When the id comes home the phone forgets the Garmin as the watch: the
-holder, the flags about it and the chosen kind go, so the next hand-off asks
-which watch again; Garmin Connect's picker memory stays, so that hand-off
-goes straight to the same Garmin and the mirror keeps reaching it. A watch
+When the id comes home the phone forgets the Garmin altogether: the holder,
+the flags about it, the chosen kind and Garmin Connect's picker memory, as a
+fresh install would have it, so the next hand-off asks Garmin Connect which
+watch again. A watch
 that cannot be reached cannot answer a reclaim, so Settings offers a forced
 removal instead of the 48-hour revoke: the card is cleared on the phone, the
 watch is told when it next connects, and the member signs out and in again -

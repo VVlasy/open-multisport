@@ -4,7 +4,6 @@ import android.content.Context
 import app.openmultisport.core.OpenMultisportClient
 import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSnapshot
-import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.sync.GarminSync
 import app.openmultisport.core.sync.WatchKind
 import app.openmultisport.core.sync.WatchSync
@@ -353,25 +352,13 @@ class GarminLink private constructor(context: Context) {
     }
 
     private fun sendSync(snapshot: CardSnapshot) {
-        // The mirror: with the card on this phone, the credential goes too,
-        // so the watch can draw the code while the phone is in reach, as
-        // Wear OS does.
-        val mirror = if (client.cardLocation == CardLocation.PHONE) mirrorFields(snapshot) else emptyMap()
-        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + mirror + verifyFields())
+        // No mirror on a Garmin: the sync carries no credential, so with the
+        // card on the phone the watch shows where the code is and nothing
+        // else. Tried, and dropped - the watch's view of the phone's reach
+        // through Garmin Connect was never trustworthy enough for a code.
+        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + verifyFields())
     }
 
-    /** The credential for a watch mirroring the card this phone holds: the four fields the hand-off carries, the id as the watch stores it. */
-    private fun mirrorFields(snapshot: CardSnapshot): Map<String, Any> {
-        val credential = snapshot.credential as? CheckInCredential.Multisport ?: return emptyMap()
-        return mapOf(
-            GarminSync.CREDENTIAL_KEY to mapOf(
-                "cardServiceId" to credential.cardServiceId,
-                "installationId" to credential.installationId.lowercase(),
-                "countryCode" to credential.countryCode,
-                "countryWindId" to credential.countryWindId,
-            ),
-        )
-    }
 
     /** When each picture last went to each watch: a watch that acknowledges a picture-only message before the next picture lands would otherwise ask for that one again. */
     private val mediaSentAt = mutableMapOf<String, Long>()

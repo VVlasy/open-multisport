@@ -67,6 +67,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import app.openmultisport.android.WatchChoice
+import androidx.compose.ui.graphics.ColorFilter
 
 // ── Formatting ─────────────────────────────────────────────────────────
 
@@ -576,9 +577,12 @@ val captionSize = 11.sp
 fun WatchMark(kind: WatchChoice.Kind) {
     Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
         when (kind) {
+            // One mark, tinted with the text colour: right on light and dark
+            // alike. Garmin allows the mark in a single colour.
             WatchChoice.Kind.GARMIN -> Image(
                 painterResource(R.drawable.garmin_logo),
                 contentDescription = "Garmin",
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
                 modifier = Modifier.height(34.dp),
             )
             WatchChoice.Kind.WEAR -> Image(
