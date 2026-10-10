@@ -280,8 +280,6 @@
     <string name="garmin_app_installed">Open Multisport installed</string>
     <string name="garmin_app_missing">Watch app not installed</string>
     <string name="garmin_refresh">Check again</string>
-    <string name="watch_select_title">Select watch</string>
-    <string name="watch_select_detail">Which watch carries your card? You can change this in Settings.</string>
     <string name="watch_kind_wear">Wear OS</string>
     <string name="watch_kind_garmin">Garmin</string>
     <string name="watch_status_handing_garmin_title">Handing the card to your Garmin</string>

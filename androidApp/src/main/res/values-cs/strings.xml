@@ -254,8 +254,6 @@
     <string name="garmin_app_installed">Open Multisport nainstalován</string>
     <string name="garmin_app_missing">Aplikace v hodinkách není nainstalována</string>
     <string name="garmin_refresh">Zkontrolovat znovu</string>
-    <string name="watch_select_title">Vyberte hodinky</string>
-    <string name="watch_select_detail">Které hodinky ponesou vaši kartu? Lze změnit v Nastavení.</string>
     <string name="watch_kind_garmin">Garmin</string>
     <string name="watch_status_handing_garmin_title">Předávání karty hodinkám Garmin</string>
     <string name="transfer_block_garmin_no_app_title">Aplikace na hodinkách Garmin chybí</string>

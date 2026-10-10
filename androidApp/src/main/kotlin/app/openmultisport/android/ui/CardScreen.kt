@@ -83,11 +83,6 @@ import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.model.UsageSummary
 import kotlinx.coroutines.delay
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.VerticalDivider
-import app.openmultisport.android.WatchChoice
 
 /** How much room the check-in code takes. Whatever stands in for it uses the same. */
 private val codeSlotHeight = 260.dp
@@ -100,7 +95,6 @@ fun CardScreen(viewModel: CardViewModel) {
     val code by viewModel.code.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val facts by viewModel.facts.collectAsStateWithLifecycle()
-    val watchChoice by viewModel.watchChoice.collectAsStateWithLifecycle()
     val lastUpdated by viewModel.lastUpdatedMillis.collectAsStateWithLifecycle()
     val nextRefreshAt by viewModel.nextCodeRefreshAtMillis.collectAsStateWithLifecycle()
     val avatarRevision by viewModel.avatarRevision.collectAsStateWithLifecycle()
@@ -199,11 +193,6 @@ fun CardScreen(viewModel: CardViewModel) {
             Masthead()
 
             val currentSnapshot = snapshot
-            // The first card, until the member has said which watch they
-            // wear: nothing watch-related starts before that.
-            if (watchChoice == null && (currentSnapshot != null || facts.isCardOnWatch)) {
-                WatchSelectionPanel(onChoose = viewModel::chooseWatch)
-            }
             if (facts.isCardOnWatch && !facts.needsCardSetup) {
                 CardOnWatchView(
                     snapshot = currentSnapshot,
@@ -367,44 +356,6 @@ private fun AwaitingReturnPanel() {
             color = Tone.secondary,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-/**
- * "Select watch": two big glyphs that are the buttons, split by a line, as
- * on iOS. Choosing Garmin is what starts the Garmin link.
- */
-@Composable
-private fun WatchSelectionPanel(onChoose: (WatchChoice.Kind) -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(16.dp),
-    ) {
-        Text(stringResource(R.string.watch_select_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.watch_select_detail), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, textAlign = TextAlign.Center)
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            WatchChoiceButton({ WatchMark(WatchChoice.Kind.GARMIN) }, stringResource(R.string.watch_kind_garmin), Modifier.weight(1f)) { onChoose(WatchChoice.Kind.GARMIN) }
-            VerticalDivider(Modifier.fillMaxHeight())
-            WatchChoiceButton({ WatchMark(WatchChoice.Kind.WEAR) }, stringResource(R.string.watch_kind_wear), Modifier.weight(1f)) { onChoose(WatchChoice.Kind.WEAR) }
-        }
-    }
-}
-
-@Composable
-private fun WatchChoiceButton(mark: @Composable () -> Unit, label: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.clickable(onClick = onClick).padding(vertical = 10.dp),
-    ) {
-        mark()
-        Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     }
 }
 
