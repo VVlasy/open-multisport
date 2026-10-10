@@ -205,6 +205,7 @@
     <string name="settings_photo_copy_footer">Režim kopie: fotografie se změní jen v této aplikaci. Na MultiSport se nic neposílá, registrace na serveru zůstává nedotčená.</string>
     <string name="settings_set_avatar_manually">Nastavit fotografii ručně</string>
     <string name="settings_clear_avatar">Smazat uloženou fotografii</string>
+    <string name="settings_reset_garmin">Zapomenout spojení s Garminem</string>
     <string name="settings_watch">Hodinky</string>
     <string name="settings_transfer_to_watch">Přenést kartu do hodinek</string>
     <string name="settings_return_to_phone">Vrátit kartu do telefonu</string>

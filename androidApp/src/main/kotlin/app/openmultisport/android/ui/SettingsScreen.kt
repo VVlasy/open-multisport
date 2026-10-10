@@ -279,6 +279,12 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                                     viewModel.clearAvatar()
                                 }
                             }
+                            // As a fresh install would have it: no flag about a
+                            // Garmin, no watch chosen. The watch is not told.
+                            RowDivider()
+                            ActionRow(Icons.Default.WatchOff, stringResource(R.string.settings_reset_garmin), tint = Tone.orange, developerOnly = true) {
+                                viewModel.resetGarminConnection()
+                            }
                         }
                     }
                 }

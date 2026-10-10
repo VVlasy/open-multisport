@@ -118,6 +118,12 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     val link: WearLink = WearLink.get(application)
     val garmin: GarminLink = GarminLink.get(application)
 
+    /** The developer's reset: the Garmin forgotten, and the watch choice with it. */
+    fun resetGarminConnection() {
+        garmin.resetConnection()
+        WatchChoice.set(getApplication(), null)
+    }
+
     private val _snapshot = MutableStateFlow<CardSnapshot?>(null)
     val snapshot: StateFlow<CardSnapshot?> = _snapshot.asStateFlow()
 

@@ -369,6 +369,18 @@ class GarminLink private constructor(context: Context) {
      * with a stamp newer than the hand-off's, that the card is on the phone -
      * and its stamp guard then drops the hand-off.
      */
+    /**
+     * The developer's reset: every flag about a Garmin forgotten, as a fresh
+     * install would have it. The watch itself is not told; it keeps whatever
+     * it holds.
+     */
+    fun resetConnection() {
+        prefs.edit().clear().apply()
+        _isTransferPending.value = false
+        _isReclaimPending.value = false
+        _lastContactAt.value = null
+    }
+
     fun cancelTransfer() {
         val device = prefs.getString(KEY_PENDING_TRANSFER_DEVICE, null)?.toLongOrNull()
         prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).apply()

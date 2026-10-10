@@ -2,6 +2,7 @@ import Foundation
 import Shared
 import UIKit
 import ConnectIQ
+import CoreBluetooth
 
 /// Phone side of the link to a Garmin watch, over Garmin Connect Mobile and
 /// the Connect IQ Mobile SDK.
@@ -42,6 +43,15 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// Watches whose app status is being asked for right now: the sheet
     /// waits on this rather than calling a watch app-less too soon.
     @Published private(set) var probing = 0
+    /// Whether iOS lets this app use Bluetooth at all. The card reaches a
+    /// Garmin over the app's own Bluetooth link, not through Garmin Connect,
+    /// so a refused permission is a watch that can never be reached.
+    @Published private(set) var bluetoothDenied = false
+    /// Why the hand-off could not even be sent, in the member's words, or
+    /// nil while it is on its way or has arrived. The watch's own answer -
+    /// custody moving - is what settles a pending transfer; this speaks
+    /// only for the sending.
+    @Published private(set) var transferFailure: String?
     /// When Garmin Connect last handed back a picked watch; the Card tab
     /// carries on into the hand-off from it. Read once with `consumePickerReturn`.
     @Published private(set) var pickerReturnedAt: Date?
@@ -51,6 +61,9 @@ final class GarminConnectivity: NSObject, ObservableObject {
         let name: String
         var connected: Bool
         var appInstalled: Bool
+        /// Whether Garmin Connect has answered the question at all. No
+        /// answer is not no: it says nothing while the watch is out of reach.
+        var appChecked = false
     }
 
     /// A Garmin with the watch app, whatever its connection state right now.
@@ -113,6 +126,9 @@ final class GarminConnectivity: NSObject, ObservableObject {
         // at launch below, which is all the SDK asks of an app for it.
         ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.urlScheme, uiOverrideDelegate: nil, stateRestorationIdentifier: "app.openmultisport.ios.connectiq")
         isConnectMobileInstalled = UIApplication.shared.canOpenURL(URL(string: "gcm-ciq://")!)
+        let bluetooth = CBManager.authorization
+        bluetoothDenied = bluetooth == .denied || bluetooth == .restricted
+        print("[garmin-sync] bluetooth authorization \(bluetooth.rawValue), Garmin Connect installed \(isConnectMobileInstalled)")
         isTransferPending = defaults.object(forKey: pendingStampKey) != nil
         isReclaimPending = defaults.bool(forKey: reclaimPendingKey)
         if let stored = defaults.object(forKey: lastContactKey) as? Date { lastContactAt = stored }
@@ -138,8 +154,10 @@ final class GarminConnectivity: NSObject, ObservableObject {
         guard let picked = ConnectIQ.sharedInstance().parseDeviceSelectionResponse(from: url) as? [IQDevice] else { return true }
         for device in picked {
             sdkDevices[device.uuid] = device
+            let status = ConnectIQ.sharedInstance().getDeviceStatus(device)
+            print("[garmin-sync] picked \(device.friendlyName ?? "Garmin") \(device.uuid.uuidString): device status \(status.rawValue)")
             if !devices.contains(where: { $0.id == device.uuid }) {
-                devices.append(GarminDevice(id: device.uuid, name: device.friendlyName ?? "Garmin", connected: false, appInstalled: false))
+                devices.append(GarminDevice(id: device.uuid, name: device.friendlyName ?? "Garmin", connected: status == .connected, appInstalled: false))
             }
             ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
             probeApp(on: device)
@@ -156,16 +174,33 @@ final class GarminConnectivity: NSObject, ObservableObject {
         return true
     }
 
-    private func probeApp(on device: IQDevice) {
-        probing += 1
+    /// Asks Garmin Connect whether the watch app is on the device. No answer
+    /// is not no: it answers nothing while the watch is out of reach or still
+    /// settling after a sync, so the question is put a few times, seconds
+    /// apart, and `probing` holds the screens back until it is settled or
+    /// given up on.
+    private func probeApp(on device: IQDevice, attempt: Int = 1) {
+        if attempt == 1 { probing += 1 }
         ConnectIQ.sharedInstance().getAppStatus(app(on: device)) { [weak self] status in
             guard let self else { return }
-            let installed = status?.isInstalled ?? false
+            let name = device.friendlyName ?? "Garmin"
+            if let status {
+                print("[garmin-sync] app status on \(name): installed=\(status.isInstalled) version=\(status.version)")
+            } else {
+                print("[garmin-sync] app status on \(name): no answer, attempt \(attempt)")
+            }
             DispatchQueue.main.async {
-                self.update(device.uuid) { $0.appInstalled = installed }
+                if status == nil, attempt < 4 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.probeApp(on: device, attempt: attempt + 1) }
+                    return
+                }
+                self.update(device.uuid) {
+                    $0.appInstalled = status?.isInstalled ?? false
+                    $0.appChecked = status != nil
+                }
                 self.probing = max(0, self.probing - 1)
             }
-            if installed {
+            if status?.isInstalled == true {
                 ConnectIQ.sharedInstance().register(forAppMessages: self.app(on: device), delegate: self)
             }
         }
@@ -194,8 +229,42 @@ final class GarminConnectivity: NSObject, ObservableObject {
         defaults.set(stamp, forKey: pendingStampKey)
         defaults.set(device.id.uuidString, forKey: pendingDeviceKey)
         isTransferPending = true
-        send(message, to: device.id)
+        transferFailure = nil
+        send(message, to: device.id) { [weak self] _, result in
+            DispatchQueue.main.async { self?.noteTransferSend(result, to: device) }
+        }
         return true
+    }
+
+    /// What Garmin Connect's SDK said about sending the hand-off, as a
+    /// sentence the sheet can show - or nothing, when it went.
+    private func noteTransferSend(_ result: IQSendMessageResult, to device: GarminDevice) {
+        switch result.rawValue {
+        case 0:
+            transferFailure = nil
+        case 3:
+            transferFailure = String(format: L("%@ is out of reach. Bring it near this iPhone, check that it is connected in Garmin Connect, and try again."), device.name)
+        case 4:
+            transferFailure = String(format: L("Open Multisport is not on %@. Install it from the Connect IQ store and try again."), device.name)
+        case 5:
+            transferFailure = String(format: L("%@ is busy. Give it a moment and try again."), device.name)
+        default:
+            transferFailure = String(format: L("Garmin Connect could not deliver the card to %@ (error %d). Try again."), device.name, result.rawValue)
+        }
+    }
+
+    /// The developer's reset: every Garmin this phone remembers, and every
+    /// flag about one, forgotten - as a fresh install would have it. The
+    /// watch itself is not told; it keeps whatever it holds.
+    func resetConnection() {
+        forgetDevices()
+        for key in [pendingStampKey, pendingDeviceKey, holderKey, reclaimPendingKey, lastContactKey, devicesKey] {
+            defaults.removeObject(forKey: key)
+        }
+        isTransferPending = false
+        isReclaimPending = false
+        lastContactAt = nil
+        transferFailure = nil
     }
 
     func sendReclaim(stamp: Int64) {
@@ -336,13 +405,14 @@ final class GarminConnectivity: NSObject, ObservableObject {
     }
 
     /// To the holder, or to one named device; to every known Garmin with the app otherwise.
-    private func send(_ message: [String: Any], to deviceId: UUID? = nil) {
+    private func send(_ message: [String: Any], to deviceId: UUID? = nil, onResult: ((IQDevice, IQSendMessageResult) -> Void)? = nil) {
         let target = deviceId ?? defaults.string(forKey: holderKey).flatMap(UUID.init(uuidString:))
         for (id, device) in sdkDevices where target == nil || id == target {
             ConnectIQ.sharedInstance().sendMessage(message, to: app(on: device), progress: nil) { status in
                 if status != .success {
                     print("[garmin-sync] send to \(device.friendlyName ?? "Garmin"): \(status.rawValue)")
                 }
+                onResult?(device, status)
             }
         }
     }
@@ -431,7 +501,8 @@ final class GarminConnectivity: NSObject, ObservableObject {
                   let device = IQDevice(id: id, modelName: row["name"] ?? "Garmin", friendlyName: row["name"] ?? "Garmin")
             else { continue }
             sdkDevices[id] = device
-            devices.append(GarminDevice(id: id, name: row["name"] ?? "Garmin", connected: false, appInstalled: false))
+            let status = ConnectIQ.sharedInstance().getDeviceStatus(device)
+            devices.append(GarminDevice(id: id, name: row["name"] ?? "Garmin", connected: status == .connected, appInstalled: false))
             ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
             probeApp(on: device)
         }
@@ -440,6 +511,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
 
 extension GarminConnectivity: IQDeviceEventDelegate {
     func deviceStatusChanged(_ device: IQDevice, status: IQDeviceStatus) {
+        print("[garmin-sync] \(device.friendlyName ?? "Garmin"): device status \(status.rawValue)")
         DispatchQueue.main.async {
             self.update(device.uuid) { $0.connected = status == .connected }
         }

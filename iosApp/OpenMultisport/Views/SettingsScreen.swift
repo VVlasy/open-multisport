@@ -860,6 +860,16 @@ struct SettingsScreen: View {
             }
             .tint(.orange)
 
+            // As a fresh install would have it: no Garmin remembered, no flag
+            // about one, no watch chosen. The watch itself is not told.
+            Button {
+                GarminConnectivity.shared.resetConnection()
+                UserDefaults.standard.removeObject(forKey: WatchChoice.key)
+            } label: {
+                Label("Reset Garmin connection", systemImage: "applewatch.slash")
+            }
+            .tint(.orange)
+
             Button("Hide developer settings") { developerMode = false }
 
             Button("Reset app to first install", role: .destructive) {

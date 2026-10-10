@@ -149,13 +149,30 @@ struct CustodyProgressSheet: View {
                 .buttonStyle(.borderedProminent)
                 Button("Cancel") { dismiss() }
             } else if isPending {
-                ProgressView()
-                    .controlSize(.large)
-                Text(pendingTitle).font(.headline)
-                Text(pendingDetail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                if case .garmin? = target, let failure = garmin.transferFailure {
+                    // The hand-off could not even be sent. Garmin Connect
+                    // said why, in short; the way forward is to try again.
+                    Image(systemName: "applewatch.slash")
+                        .font(.system(size: 40))
+                        .foregroundStyle(.orange)
+                    Text("Not sent yet").font(.headline)
+                    Text(failure)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("Try again") {
+                        if let onTransfer, let target { onTransfer(target) }
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    ProgressView()
+                        .controlSize(.large)
+                    Text(pendingTitle).font(.headline)
+                    Text(pendingDetail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
             } else {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 48))

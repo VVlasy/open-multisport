@@ -94,12 +94,42 @@ struct TransferBlock {
     @MainActor
     static func garmin(_ garmin: GarminConnectivity) -> TransferBlock? {
         if garmin.hasWatchWithApp || garmin.probing > 0 { return nil }
+        if garmin.bluetoothDenied {
+            return TransferBlock(
+                title: L("Bluetooth is off for Open Multisport"),
+                detail: L("The card reaches your Garmin over Bluetooth. Allow Bluetooth for Open Multisport in the iPhone's Settings, then try again."),
+                symbol: "antenna.radiowaves.left.and.right.slash",
+                tint: .orange,
+                isGarmin: true
+            )
+        }
         if garmin.devices.isEmpty {
             return TransferBlock(
                 title: L("No Garmin chosen yet"),
                 detail: L("Pick your watch in Garmin Connect first. It needs the Open Multisport app installed, from the Connect IQ store."),
                 symbol: "applewatch.slash",
                 tint: .secondary,
+                isGarmin: true
+            )
+        }
+        // Not reachable and not answered are each their own sentence: a
+        // watch out of Garmin Connect's reach, or one it has not answered
+        // for, is not a watch without the app.
+        if !garmin.devices.contains(where: { $0.connected }) {
+            return TransferBlock(
+                title: L("Garmin not connected"),
+                detail: L("Garmin Connect can't reach your watch right now. Check that it is on, near this iPhone and connected in Garmin Connect, then try again."),
+                symbol: "applewatch.slash",
+                tint: .orange,
+                isGarmin: true
+            )
+        }
+        if !garmin.devices.contains(where: { $0.appChecked }) {
+            return TransferBlock(
+                title: L("Can't see the watch app"),
+                detail: L("Garmin Connect didn't say whether Open Multisport is on your watch. Open the app on the watch once near this iPhone, then try again."),
+                symbol: "applewatch.slash",
+                tint: .orange,
                 isGarmin: true
             )
         }

@@ -226,6 +226,7 @@
     <string name="settings_photo_copy_footer">Copy mode: the photo changes only in this app. Nothing is sent to MultiSport, so the server\'s registration stays untouched.</string>
     <string name="settings_set_avatar_manually">Set avatar manually</string>
     <string name="settings_clear_avatar">Clear stored avatar</string>
+    <string name="settings_reset_garmin">Reset Garmin connection</string>
     <string name="settings_watch">Watch</string>
     <string name="settings_transfer_to_watch">Transfer card to watch</string>
     <string name="settings_return_to_phone">Return card to phone</string>
