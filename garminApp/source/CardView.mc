@@ -108,9 +108,10 @@ class CardView extends WatchUi.View {
             nowSeconds,
             false
         );
-        // Level L: the visit code is long, and the symbol has to stay at
-        // version 6 to be scannable on a 260px round display. The other
-        // platforms use M on bigger, flatter screens.
+        // Level L: the visit code is long, and at L it packs into version 5
+        // (37 modules a side) rather than the version 6 the Apple screens
+        // draw at M - one module step bigger on a 260px round display, which
+        // is what makes it scannable there. QrCodeTest pins both.
         _symbol = QrCode.encode(payload, QrCode.LEVEL_L);
         _symbolSecond = nowSeconds;
         return _symbol;

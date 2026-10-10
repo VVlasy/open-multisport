@@ -102,4 +102,7 @@ phone accepts only an id that hashes to the fingerprint it kept.
 
 See [garminApp/README.md](../garminApp/README.md): the SDK Manager, a
 developer key, a JDK. None of it is on CI; the store checklist is
-[GARMIN-STORE.md](GARMIN-STORE.md).
+[GARMIN-STORE.md](GARMIN-STORE.md). `build.sh --test` runs the watch's
+unit tests in the simulator: the visit code against the Kotlin core's
+vectors, the QR encoder against the Swift encoder's output, and the
+custody rules above against the messages `GarminSync` builds.

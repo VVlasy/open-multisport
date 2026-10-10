@@ -8,10 +8,11 @@
 #   ./build.sh --sideload            # copy to a USB-mounted watch
 #   ./build.sh --package             # the store upload (.iq)
 #   ./build.sh --strict              # the compiler's strict type check (-l 3)
+#   ./build.sh --test                # the unit tests under test/, in the simulator
 set -euo pipefail
 cd "$(dirname "$0")"
 
-device="fenix7"; release=""; sideload=""; simulate=""; package=""; typecheck=""
+device="fenix7"; release=""; sideload=""; simulate=""; package=""; typecheck=""; test=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -d) device="$2"; shift ;;
@@ -20,6 +21,7 @@ while [ $# -gt 0 ]; do
     --simulate) simulate=1 ;;
     --package) package=1 ;;
     --strict) typecheck="-l 3" ;;
+    --test) test=1 ;;
     *) echo "unknown flag $1" >&2; exit 2 ;;
   esac
   shift
@@ -37,10 +39,31 @@ fi
 key="${CIQ_DEVELOPER_KEY:-$HOME/.garmin/connectiq/developer_key}"
 [ -f "$key" ] || { echo "No developer key at $key (README.md, step 2)." >&2; exit 1; }
 
+# monkeydo only pushes to a simulator that is already up. On macOS the SDK
+# ships it as an app bundle; elsewhere as a binary that must stay running.
+start_simulator() {
+  if [ "$(uname)" = "Darwin" ]; then
+    pgrep -q -f "ConnectIQ.app/Contents/MacOS" || { open -a "$sdk/bin/ConnectIQ.app"; sleep 8; }
+  else
+    pgrep -q -f "$sdk/bin/simulator" || { "$sdk/bin/simulator" & sleep 8; }
+  fi
+}
+
 mkdir -p bin
 if [ -n "$package" ]; then
   "$sdk/bin/monkeyc" -e -r -o bin/OpenMultisport.iq -f monkey.jungle -y "$key" -w
   echo "Store package: bin/OpenMultisport.iq"; exit 0
+fi
+
+if [ -n "$test" ]; then
+  # A test build carries the (:test) functions; it is never the one that ships.
+  out="bin/OpenMultisport-$device-test.prg"
+  "$sdk/bin/monkeyc" -d "$device" -o "$out" -f monkey.jungle -y "$key" -w -t $typecheck
+  start_simulator
+  "$sdk/bin/monkeydo" "$out" "$device" -t | tee bin/test-results.txt
+  if grep -q -E "FAILED|ERROR" bin/test-results.txt; then echo "Tests failed." >&2; exit 1; fi
+  grep -q "PASSED" bin/test-results.txt || { echo "No test results in the simulator output." >&2; exit 1; }
+  exit 0
 fi
 
 out="bin/OpenMultisport-$device.prg"
@@ -55,5 +78,5 @@ if [ -n "$sideload" ]; then
   [ -n "$target" ] || { echo "No Garmin watch mounted (looked for GARMIN/Apps). On macOS, Garmin watches mount only through Android File Transfer or OpenMTP." >&2; exit 1; }
   cp "$out" "$target/OpenMultisport.prg"; echo "Sideloaded to $target"
 fi
-[ -n "$simulate" ] && "$sdk/bin/monkeydo" "$out" "$device"
+[ -n "$simulate" ] && { start_simulator; "$sdk/bin/monkeydo" "$out" "$device"; }
 exit 0

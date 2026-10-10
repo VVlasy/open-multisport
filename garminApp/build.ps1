@@ -25,6 +25,10 @@
 .PARAMETER Package
   Build the store upload (.iq) for every product in the manifest.
 
+.PARAMETER Test
+  Build with the (:test) functions under test\ and run them in the simulator
+  (monkeydo -t). Fails when any test fails.
+
 .PARAMETER Strict
   Compile with the compiler's strict type check (-l 3). The default build
   checks gradually and lets a wrong cast through to the wrist; strict
@@ -36,7 +40,8 @@ param(
     [switch] $Sideload,
     [switch] $Simulate,
     [switch] $Package,
-    [switch] $Strict
+    [switch] $Strict,
+    [switch] $Test
 )
 
 $ErrorActionPreference = "Stop"
@@ -55,6 +60,13 @@ if (-not $sdk -or -not (Test-Path (Join-Path $sdk "bin\monkeyc.bat"))) {
 }
 $monkeyc = Join-Path $sdk "bin\monkeyc.bat"
 $monkeydo = Join-Path $sdk "bin\monkeydo.bat"
+$simulator = Join-Path $sdk "bin\simulator.exe"
+function Start-Simulator {
+    if (-not (Get-Process simulator -ErrorAction SilentlyContinue)) {
+        Start-Process $simulator
+        Start-Sleep -Seconds 8
+    }
+}
 
 $key = $env:CIQ_DEVELOPER_KEY
 if (-not $key) { $key = Join-Path $env:USERPROFILE ".garmin\connectiq\developer_key" }
@@ -84,6 +96,19 @@ if ($Package) {
     return
 }
 
+if ($Test) {
+    $out = Join-Path $bin "OpenMultisport-$Device-test.prg"
+    $flags = @("-d", $Device, "-o", $out, "-f", $jungle, "-y", $key, "-w", "-t")
+    if ($Strict) { $flags += @("-l", "3") }
+    & $monkeyc @flags
+    if ($LASTEXITCODE -ne 0) { throw "monkeyc failed" }
+    Start-Simulator
+    $results = & $monkeydo $out $Device -t 2>&1 | Tee-Object -FilePath (Join-Path $bin "test-results.txt")
+    if ($results -match "FAILED|ERROR") { throw "Tests failed" }
+    if (-not ($results -match "PASSED")) { throw "No test results in the simulator output" }
+    return
+}
+
 $out = Join-Path $bin "OpenMultisport-$Device.prg"
 $flags = @("-d", $Device, "-o", $out, "-f", $jungle, "-y", $key, "-w")
 if ($Release) { $flags += "-r" }
@@ -104,5 +129,6 @@ if ($Sideload) {
 }
 
 if ($Simulate) {
+    Start-Simulator
     & $monkeydo $out $Device
 }

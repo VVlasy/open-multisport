@@ -72,10 +72,11 @@ install.
 .\build.ps1 -Sideload             # watch plugged in over USB and mounted as a drive
 .\build.ps1 -Package              # the store upload (.iq), all products
 .\build.ps1 -Strict               # the compiler's strict type check
+.\build.ps1 -Test                 # the unit tests under test\, in the simulator
 ```
 
 `build.sh` takes the same flags spelled `-d`, `-r`, `--simulate`,
-`--sideload`, `--package`, `--strict`.
+`--sideload`, `--package`, `--strict`, `--test`.
 
 Run the strict build before committing. The default build type-checks
 gradually, and a Monkey C cast is a promise the compiler takes at its word:
@@ -92,6 +93,21 @@ To talk to the phone a sideloaded watch app needs the companion app's
 Garmin link enabled (Settings → Watch → Garmin, in the phone app) and Garmin
 Connect Mobile running on the phone. The simulator can only fake the phone
 side; the real round trip needs the real watch.
+
+## Unit tests
+
+`test/` holds `(:test)` functions the compiler only includes with `-t`;
+`build.sh --test` builds them, starts the simulator if it is not up, and
+runs them with `monkeydo -t`. They pin the port to the other platforms:
+`VisitCodeTest` checks the visit code against the vectors the Kotlin core's
+test holds, `QrCodeTest` checks the QR encoder against digests computed by
+the Swift encoder it was ported from (size, dark-module count and a
+polynomial digest of the grid, per payload and level), and `CustodyTest`
+drives the custody rules with the dictionaries `GarminSync` builds - the
+stamp guard, the 48-hour lease, the attestation, the reclaim outbox, the
+revoke, the sign-out. The simulator prints "Communications transmit queue
+full" between tests: that is the launch's check-in with no phone to take
+it, not a failure.
 
 ## Testing without a MultiSport account
 
