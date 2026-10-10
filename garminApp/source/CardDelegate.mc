@@ -29,6 +29,16 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     private var _touchY as Number = -1;
     private var _touchAt as Number = 0;
     const TOUCH_MILLIS = 1500;
+    // A drag that barely moves and ends quickly is a tap the watch took for
+    // a drag - most of a wrist's taps, by the log - and is handled as one
+    // at the point it began. Up to this much travel, within this long.
+    private var _dragStartX as Number = -1;
+    private var _dragStartY as Number = -1;
+    private var _dragStartedAt as Number = 0;
+    private var _dragTravel as Number = 0;
+    private var _tappedAt as Number = -100000;
+    const TAP_TRAVEL = 24;
+    const TAP_MILLIS = 600;
 
     function initialize(view as CardView, link as PhoneLink?) {
         BehaviorDelegate.initialize();
@@ -44,6 +54,8 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             _view.hidePhoto();
             return true;
         }
+        // A drag just handled as a tap must not also count here.
+        if (System.getTimer() - _tappedAt < 400) { return true; }
         if (_touchY >= 0 && System.getTimer() - _touchAt < TOUCH_MILLIS) {
             var x = _touchX;
             var y = _touchY;
@@ -77,6 +89,7 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     // A tap at (x, y): the photo if it is there, else the code or the
     // profile by the screen's thirds.
     private function tapped(x as Number, y as Number) as Boolean {
+        _tappedAt = System.getTimer();
         if (_view.hasPhotoAt(x, y)) {
             _view.showPhoto();
             return true;
@@ -139,7 +152,9 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onDrag(event as WatchUi.DragEvent) as Boolean {
-        var y = event.getCoordinates()[1];
+        var xy = event.getCoordinates();
+        var x = xy[0];
+        var y = xy[1];
         var type = event.getType();
         if (_view.isShowingPhoto()) {
             // The drag takes the photo down and does nothing more; the
@@ -151,16 +166,32 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
         if (type == WatchUi.DRAG_TYPE_START) {
             _dragY = y;
             _lastDelta = 0;
+            _dragStartX = x;
+            _dragStartY = y;
+            _dragStartedAt = System.getTimer();
+            _dragTravel = 0;
         } else if (type == WatchUi.DRAG_TYPE_CONTINUE) {
             if (_dragY >= 0) {
                 _lastDelta = _dragY - y;
+                _dragTravel += _lastDelta.abs();
                 _view.scrollBy(_lastDelta);
             }
             _dragY = y;
         } else {
+            if (_dragStartY >= 0 && _dragTravel <= TAP_TRAVEL && System.getTimer() - _dragStartedAt <= TAP_MILLIS) {
+                // Barely moved, over quickly: a tap, where it began. The
+                // few pixels it scrolled are put back.
+                System.println("drag-tap " + _dragStartX + "," + _dragStartY + " travel " + _dragTravel);
+                _view.scrollBy(-(_dragStartY - y));
+                _touchY = -1;
+                _dragY = -1;
+                _dragStartY = -1;
+                return tapped(_dragStartX, _dragStartY);
+            }
             // The finger left moving: let the content run on and ease out.
             if (_lastDelta.abs() > 4) { _view.fling(_lastDelta * 6); }
             _dragY = -1;
+            _dragStartY = -1;
         }
         return true;
     }
