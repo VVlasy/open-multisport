@@ -78,6 +78,13 @@ targets:
         NSCameraUsageDescription: >-
           To take the photo shown on your card. It is kept on this device and
           on your watch, and is never uploaded.
+        # Garmin's Connect IQ SDK reaches the watch over Bluetooth LE itself;
+        # Garmin Connect Mobile only names the watch. Without this key iOS
+        # terminates the app the moment the SDK touches CoreBluetooth - on
+        # registering a picked watch, and at every launch after that.
+        NSBluetoothAlwaysUsageDescription: >-
+          To reach your Garmin watch and put your card on it. Nothing else
+          uses Bluetooth.
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo

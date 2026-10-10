@@ -25,8 +25,8 @@ struct TransferBlock {
             // nowhere.
             guard connectivity.hasActivatedSession, connectivity.isWatchPaired else {
                 return TransferBlock(
-                    title: L("No Apple Watch found"),
-                    detail: L("No Apple Watch is paired with this iPhone. Pair one and install OpenMultisport on it to check in from your wrist."),
+                    title: L("No watch found"),
+                    detail: L("No Apple Watch is paired with this iPhone, and no Garmin has been chosen in Garmin Connect. Pair an Apple Watch and install Open Multisport on it, or pick a Garmin that has the app, to check in from your wrist."),
                     symbol: "applewatch.slash",
                     tint: .secondary
                 )

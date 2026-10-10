@@ -48,7 +48,7 @@ struct CardScreen: View {
                                     showTransferSheet = true
                                 } label: {
                                     HStack(spacing: 5) {
-                                        Text("Transfer to Apple Watch")
+                                        Text("Transfer to watch")
                                         TransferToWatchGlyph(size: 14)
                                     }
                                     .font(.footnote)
@@ -232,7 +232,7 @@ struct CardScreen: View {
         VStack(spacing: 10) {
             ProgressView()
                 .controlSize(.large)
-            Text("Waiting for your Apple Watch")
+            Text("Waiting for your watch")
                 .font(.headline)
                 .multilineTextAlignment(.center)
             Text("The card is coming back to this iPhone. The watch hands the card's device id back when it next wakes; until then there is no code here.")
@@ -300,7 +300,7 @@ struct CardScreen: View {
                 Image(systemName: "applewatch")
                     .font(.system(size: 44))
                     .foregroundStyle(Color.accentColor)
-                Text("Card is on your Apple Watch")
+                Text(model.client.holderWatchKind == .garmin ? L("Card is on your Garmin") : L("Card is on your Apple Watch"))
                     .font(.headline)
                     .multilineTextAlignment(.center)
                 Text("Check in from your watch — it works on its own, with or without this phone.")

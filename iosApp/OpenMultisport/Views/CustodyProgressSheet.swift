@@ -154,7 +154,12 @@ struct CustodyProgressSheet: View {
 
     private var confirmTitle: String {
         switch handoff {
-        case .toWatch: return L("Transfer card to Apple Watch")
+        case .toWatch:
+            // Named once a target is known; "your watch" while the sheet is
+            // still asking which, or has none to offer.
+            if case .garmin? = target { return L("Transfer card to your Garmin") }
+            if case .apple? = target { return L("Transfer card to Apple Watch") }
+            return L("Transfer card to your watch")
         case .toPhone: return L("Return card to iPhone")
         }
     }
@@ -186,7 +191,9 @@ struct CustodyProgressSheet: View {
 
     private var pendingTitle: String {
         switch handoff {
-        case .toWatch: return L("Open the app on your Apple Watch")
+        case .toWatch:
+            if case .garmin? = target { return L("Open Open Multisport on your Garmin") }
+            return L("Open the app on your Apple Watch")
         case .toPhone: return L("Returning your card")
         }
     }
@@ -199,13 +206,17 @@ struct CustodyProgressSheet: View {
             // what makes it finish.
             return L("The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this iPhone — you can close this and it will finish on its own next time the watch wakes.")
         case .toPhone:
-            return L("Open OpenMultisport on your Apple Watch to finish. The watch stops showing the code as soon as it receives this and sends the card's device id back — it will happen on its own the next time the watch wakes.")
+            // Whichever watch holds it: custody has already flipped here, so
+            // the holder's kind is not something this sheet can still read.
+            return L("Open the Open Multisport app on your watch to finish. The watch stops showing the code as soon as it receives this and hands the card's device id back — it happens on its own the next time the watch wakes.")
         }
     }
 
     private var doneTitle: String {
         switch handoff {
-        case .toWatch: return L("Card is on your Apple Watch")
+        case .toWatch:
+            if case .garmin? = target { return L("Card is on your Garmin") }
+            return L("Card is on your Apple Watch")
         case .toPhone: return L("Card returned")
         }
     }
