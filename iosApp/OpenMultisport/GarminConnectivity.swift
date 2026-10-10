@@ -115,8 +115,12 @@ final class GarminConnectivity: NSObject, ObservableObject {
     }
 
     /// Asks GCM to show its device picker; the answer arrives in `handle(url:)`.
+    /// What was remembered is forgotten first: choosing Garmin means asking
+    /// Garmin Connect afresh, so a watch removed there - or an app removed
+    /// from the watch - does not linger here.
     func chooseDevices() {
         activate()
+        forgetDevices()
         ConnectIQ.sharedInstance().showDeviceSelection()
     }
 
@@ -385,6 +389,16 @@ final class GarminConnectivity: NSObject, ObservableObject {
         defaults.set(now, forKey: lastContactKey)
         lastContactAt = now
         CoreEnvironment.client.recordWatchContact()
+    }
+
+    private func forgetDevices() {
+        for device in sdkDevices.values {
+            ConnectIQ.sharedInstance().unregister(forDeviceEvents: device, delegate: self)
+            ConnectIQ.sharedInstance().unregister(forAppMessages: app(on: device), delegate: self)
+        }
+        sdkDevices = [:]
+        devices = []
+        persistDevices()
     }
 
     // MARK: - Persistence

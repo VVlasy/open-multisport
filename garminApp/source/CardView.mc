@@ -149,11 +149,28 @@ class CardView extends WatchUi.View {
         // The code's screen, then the profile, as tall as its content plus
         // room to clear the bezel - measured as it is drawn, so the scroll
         // ends where the content does rather than a screen later.
+        // The profile begins right under the code's status line - the slot
+        // the bent line straightens into - so that, scrolled to the bottom,
+        // the foot of the code is still in view above the name, as on Wear.
+        var profileTop = height - codeGap(dc) / 2 + dc.getFontHeight(Graphics.FONT_XTINY) / 2;
         if (_profileHeight == 0) { _profileHeight = height; }
-        _contentHeight = height + _profileHeight;
+        _contentHeight = profileTop + _profileHeight;
         var top = -scrollOffset.toNumber();
         if (top + height > 0) { drawCodeScreen(dc, top, nowMillis, card); }
-        if (top + height < height) { drawProfile(dc, top + height, nowMillis, card); }
+        if (top + profileTop < height) { drawProfile(dc, top + profileTop, nowMillis, card); }
+    }
+
+    // The strip above and below the code's panel: what the inscribed square
+    // leaves of the height, halved.
+    private function codeGap(dc as Dc) as Number {
+        var width = dc.getWidth();
+        var height = dc.getHeight();
+        var side = width < height ? width : height;
+        var shape = System.getDeviceSettings().screenShape;
+        if (shape == System.SCREEN_SHAPE_ROUND || shape == System.SCREEN_SHAPE_SEMI_ROUND) {
+            side = (side * 7071) / 10000;
+        }
+        return (height - side) / 2;
     }
 
     // The clock, the code on its panel - or the sentence saying why there is
@@ -301,7 +318,7 @@ class CardView extends WatchUi.View {
         var left = width * 8 / 100;
         var right = width * 94 / 100;
         var avatarSide = width * 34 / 100;
-        var y = top + height * 18 / 100;
+        var y = top + height * 5 / 100;
 
         ensurePainted();
 

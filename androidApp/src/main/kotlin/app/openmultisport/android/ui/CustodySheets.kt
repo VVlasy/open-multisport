@@ -34,6 +34,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.openmultisport.android.CardViewModel
 import app.openmultisport.android.R
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 
 enum class Handoff { TO_WATCH, TO_PHONE }
 
@@ -100,14 +108,33 @@ fun CustodyProgressSheet(
                     Icon(Icons.Default.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
                     Text(stringResource(R.string.custody_choose_watch_title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     Text(stringResource(R.string.custody_choose_watch_detail), style = MaterialTheme.typography.bodyMedium, color = Tone.secondary, textAlign = TextAlign.Center)
-                    for (target in targets) {
-                        Button(onClick = { chosen = target }, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                when (target) {
-                                    CardViewModel.TransferTarget.Wear -> stringResource(R.string.custody_target_wear)
-                                    is CardViewModel.TransferTarget.Garmin -> stringResource(R.string.custody_target_garmin, target.device.name)
-                                },
-                            )
+                    // The same two glyphs as the Card screen's first card, side
+                    // by side and split by a line: the glyphs are the buttons.
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        targets.forEachIndexed { index, target ->
+                            if (index > 0) VerticalDivider(Modifier.fillMaxHeight())
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f).clickable { chosen = target }.padding(vertical = 10.dp),
+                            ) {
+                                Icon(
+                                    if (target is CardViewModel.TransferTarget.Garmin) Icons.Default.Sensors else Icons.Default.Watch,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(42.dp),
+                                )
+                                Text(
+                                    when (target) {
+                                        CardViewModel.TransferTarget.Wear -> stringResource(R.string.custody_target_wear)
+                                        is CardViewModel.TransferTarget.Garmin -> target.device.name
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }

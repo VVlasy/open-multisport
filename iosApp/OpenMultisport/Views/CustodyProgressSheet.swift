@@ -64,9 +64,29 @@ struct CustodyProgressSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                ForEach(Array(targets.enumerated()), id: \.offset) { _, candidate in
-                    Button(candidate.title) { chosen = candidate }
-                        .buttonStyle(.bordered)
+                // The same two glyphs as the Card tab's first card, side by
+                // side and split by a line: the glyphs are the buttons.
+                Divider()
+                HStack(spacing: 0) {
+                    ForEach(Array(targets.enumerated()), id: \.offset) { index, candidate in
+                        if index > 0 { Divider().frame(height: 76) }
+                        Button {
+                            chosen = candidate
+                        } label: {
+                            VStack(spacing: 8) {
+                                Image(systemName: candidate.kind.systemImage)
+                                    .font(.system(size: 42))
+                                Text(candidate.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.accentColor)
+                    }
                 }
                 Button("Cancel") { dismiss() }
             } else if !confirmed {
@@ -272,7 +292,7 @@ enum TransferTarget {
     var title: String {
         switch self {
         case .apple: return L("Apple Watch")
-        case .garmin(let device): return "Garmin · \(device.name)"
+        case .garmin(let device): return device.name
         }
     }
 
