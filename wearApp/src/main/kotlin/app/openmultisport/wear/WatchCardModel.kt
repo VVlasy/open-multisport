@@ -333,13 +333,20 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
      * English only; it is a tool, not a screen.
      */
     fun testServer() {
+        // A mirror asks the phone, not the server: with the card on the phone
+        // this watch has no session of its own to ask with.
+        if (!_state.value.isTransferred) {
+            _state.update { it.copy(serverTest = "Card is on the phone, so this watch asks the phone rather than the server. Asked it for a fresh card now; the code page shows the answer.") }
+            viewModelScope.launch { link.requestSnapshotNow() }
+            return
+        }
         _state.update { it.copy(serverTest = "Testing…") }
         viewModelScope.launch {
             val started = System.currentTimeMillis()
             fun elapsed() = System.currentTimeMillis() - started
             val credentials = store.readCredentials()
             val text = if (credentials == null) {
-                "No credentials on this watch: the card is not transferred here, so there is nothing to ask the server with."
+                "No credentials on this watch although the card is here: the hand-off did not carry them. Return the card and hand it over again."
             } else try {
                 val result = makeWatchClient(credentials).reloadSnapshot()
                 val snapshot = result.snapshot
@@ -348,7 +355,10 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
                     apply(snapshot, SnapshotSource.API)
                     "OK in ${elapsed()} ms · card ${snapshot.card.displayNumber ?: "?"} · ${snapshot.card.status}"
                 } else {
-                    "Answered in ${elapsed()} ms, but without a card: $result"
+                    // The reason, not the object: an instant refusal is the
+                    // client finding no usable session, a different problem
+                    // from the server saying no.
+                    "Refused after ${elapsed()} ms: ${result.failureReason?.name ?: "unknown"} · ${result.failureMessage ?: "no message"}"
                 }
             } catch (e: Exception) {
                 "Failed after ${elapsed()} ms: ${e.message ?: e}"

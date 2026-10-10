@@ -598,12 +598,19 @@ final class WatchCardModel: ObservableObject {
     /// The developer's own look at the server: the request a refresh makes,
     /// timed, with the answer in a sentence - and applied, when it is a card.
     func testServer() {
+        // A mirror asks the iPhone, not the server: with the card on the
+        // phone this watch has no session of its own to ask with.
+        guard isTransferred else {
+            serverTest = "Card is on the iPhone, so this watch asks the iPhone rather than the server. Asked it for a fresh card now; the code page shows the answer."
+            receiver.requestRefresh()
+            return
+        }
         serverTest = "Testing…"
         Task {
             let started = Date()
             func elapsed() -> Int { Int(Date().timeIntervalSince(started) * 1000) }
             guard let credsJson = receiver.storedCredentials(), let client = makeWatchClient(credentialsJson: credsJson) else {
-                serverTest = "No credentials on this watch: the card is not transferred here, so there is nothing to ask the server with."
+                serverTest = "No credentials on this watch although the card is here: the hand-off did not carry them. Return the card and hand it over again."
                 return
             }
             do {
@@ -612,7 +619,10 @@ final class WatchCardModel: ObservableObject {
                     apply(snapshot, source: .api)
                     serverTest = "OK in \(elapsed()) ms · card \(snapshot.card.displayNumber ?? "?") · \(snapshot.card.status.name)"
                 } else {
-                    serverTest = "Answered in \(elapsed()) ms, but without a card: \(String(describing: result))"
+                    // The reason, not the object: an instant refusal is the
+                    // client finding no usable session, which is a different
+                    // problem from the server saying no.
+                    serverTest = "Refused after \(elapsed()) ms: \(result.failureReason?.name ?? "unknown") · \(result.failureMessage ?? "no message")"
                 }
             } catch {
                 serverTest = "Failed after \(elapsed()) ms: \(error.localizedDescription)"

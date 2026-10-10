@@ -172,6 +172,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // the watch makes the duplicate harmless; the context always holds the
         // newest instruction, so replays re-apply only what is already true.
         try? session.updateApplicationContext(enriched)
+        sendLive(enriched)
         // Set synchronously: this is only called from the UI, and the sheet
         // reads it on the very next render - an async hop would show one frame
         // of "done" before the wait had visibly begun.
@@ -261,6 +262,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         lock.withLock { pendingReclaim = transfer }
         // Both channels, like the transfer and the sign-out. See sendTransfer.
         try? session.updateApplicationContext(payload)
+        sendLive(payload)
         isReclaimPending = true // synchronous for the same reason as the transfer
         isReturnPending = CoreEnvironment.client.isAwaitingInstallationReturn
     }
@@ -287,6 +289,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // truth; the stamp guard on the watch drops whichever copy arrives
         // second.
         try? session.updateApplicationContext(payload)
+        sendLive(payload)
     }
 
     /// - Parameter reason: what the watch should say about it. The wording for
@@ -307,6 +310,19 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         session.transferUserInfo(payload)
         // Both channels, like every other custody instruction. See sendTransfer.
         try? session.updateApplicationContext(payload)
+        sendLive(payload)
+    }
+
+    /// The instruction as a live message too, when the watch app is up and
+    /// reachable. The queued transfer and the context are delivered when
+    /// the system gets to them, which for a watch app already on screen can
+    /// be a while - the member saw the old state until the app was reopened.
+    /// The stamp guard on the watch drops whichever copy arrives second.
+    private func sendLive(_ payload: [String: Any]) {
+        guard let session, session.isReachable else { return }
+        session.sendMessage(payload, replyHandler: nil) { error in
+            print("[watch-sync] live message failed: \(error.localizedDescription)")
+        }
     }
 
     /// Loads a snapshot with no UI involved.

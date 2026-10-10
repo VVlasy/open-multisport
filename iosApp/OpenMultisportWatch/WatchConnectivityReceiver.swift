@@ -741,6 +741,14 @@ extension WatchConnectivityReceiver: WCSessionDelegate {
         DispatchQueue.main.async { self.drainHeldTasks() }
     }
 
+    /// The live copy of an instruction, sent while this app is reachable: the
+    /// same pipeline, and the stamp guard drops it if the queued copy got in
+    /// first.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        handle(payload: message)
+        DispatchQueue.main.async { self.drainHeldTasks() }
+    }
+
     func sessionReachabilityDidChange(_ session: WCSession) {
         DispatchQueue.main.async {
             self.isPhoneReachable = session.isReachable
