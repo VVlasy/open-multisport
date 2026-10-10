@@ -23,8 +23,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         FreshInstall.purgeKeychainIfReinstalled()
 
         PhoneConnectivity.shared.activate()
-        // Binds to Garmin Connect Mobile; nothing visible without it.
-        GarminConnectivity.shared.activate()
+        // Binds to Garmin Connect Mobile - only for a member who chose a
+        // Garmin, as that is when Bluetooth is first asked for.
+        GarminConnectivity.shared.activateIfChosen()
         SpotlightIndex.index()
 
         // Registration has to happen before launch finishes, hence here.

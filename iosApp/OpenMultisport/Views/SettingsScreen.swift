@@ -229,9 +229,34 @@ struct SettingsScreen: View {
 
     // MARK: - Apple Watch
 
+    /// Observed here so the section re-reads the choice as it changes.
+    @AppStorage(WatchChoice.key) private var watchChoiceRaw = ""
+
+    private var watchChoiceBinding: Binding<String> {
+        Binding(
+            get: { WatchChoice.current?.rawValue ?? "" },
+            set: { raw in
+                watchChoiceRaw = raw
+                // Garmin chosen here for the first time: start the SDK and,
+                // with no watch remembered, go straight to the picker.
+                if raw == WatchChoice.garmin.rawValue {
+                    GarminConnectivity.shared.activate()
+                    if GarminConnectivity.shared.devices.isEmpty { GarminConnectivity.shared.chooseDevices() }
+                }
+            }
+        )
+    }
+
     @ViewBuilder
     private var watchSection: some View {
         Section {
+            Picker("Watch", selection: watchChoiceBinding) {
+                Label(WatchChoice.apple.title, systemImage: WatchChoice.apple.systemImage).tag(WatchChoice.apple.rawValue)
+                Label(WatchChoice.garmin.title, systemImage: WatchChoice.garmin.systemImage).tag(WatchChoice.garmin.rawValue)
+            }
+            .pickerStyle(.segmented)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+
             watchStatusPanel
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
 
@@ -241,7 +266,7 @@ struct SettingsScreen: View {
                 watchDetails
             }
         } header: {
-            Text("Apple Watch")
+            Text(WatchChoice.current?.title ?? L("Watch"))
         } footer: {
             // The explanation still belongs where a Form puts explanations, not
             // floating inside a disabled button's label. What changed is that it
@@ -285,11 +310,11 @@ struct SettingsScreen: View {
             )
         }
 
-        if connectivity.isTransferPending {
+        if connectivity.isTransferPending || garmin.isTransferPending {
             return WatchStatus(
                 symbol: .transferToWatch,
                 tint: .accentColor,
-                title: L("Handing the card to your Apple Watch"),
+                title: garmin.isTransferPending ? L("Handing the card to your Garmin") : L("Handing the card to your Apple Watch"),
                 caption: L("Open the app on your watch to finish"),
                 captionSymbol: "applewatch.radiowaves.left.and.right",
                 busy: true,
@@ -403,7 +428,8 @@ struct SettingsScreen: View {
     /// question: the stamp only accrues while the card is on the watch, so it
     /// read "Never" forever for someone who wears one daily.
     private var watchContactCaption: String? {
-        guard let seen = connectivity.lastWatchContactAt else { return nil }
+        let garminHolds = model.client.holderWatchKind == .garmin || (model.cardLocation == .phone && WatchChoice.current == .garmin)
+        guard let seen = garminHolds ? garmin.lastContactAt : connectivity.lastWatchContactAt else { return nil }
         return L("Checked in \(seen.formatted(.relative(presentation: .named).locale(Localization.locale)))")
     }
 
@@ -471,8 +497,18 @@ struct SettingsScreen: View {
 
     /// The diagnostics, behind a disclosure. None of it is a health signal and
     /// none of it is presented as one.
+    /// The chosen kind's details; the other kind's are not this section's.
     @ViewBuilder
     private var watchDetails: some View {
+        if WatchChoice.current == .garmin {
+            garminDetails
+        } else {
+            appleDetails
+        }
+    }
+
+    @ViewBuilder
+    private var appleDetails: some View {
         LabeledContent("Watch app") {
             if !connectivity.hasActivatedSession {
                 StatusPill(text: L("Checking"), color: .secondary)
@@ -517,8 +553,6 @@ struct SettingsScreen: View {
         Text("\"Watch app open now\" is only yes while OpenMultisport is on screen on the watch. Checking in from your wrist does not need it.")
             .font(.footnote)
             .foregroundStyle(.secondary)
-
-        garminDetails
     }
 
     @ObservedObject private var garmin = GarminConnectivity.shared
@@ -548,6 +582,13 @@ struct SettingsScreen: View {
                 }
             }
         }
+        LabeledContent("Last watch contact") {
+            if let seen = garmin.lastContactAt {
+                Text(seen, format: .relative(presentation: .named))
+            } else {
+                Text("Not yet").foregroundStyle(.secondary)
+            }
+        }
         if garmin.isConnectMobileInstalled {
             Button {
                 garmin.chooseDevices()
@@ -555,6 +596,9 @@ struct SettingsScreen: View {
                 Label("Choose Garmin watches in Garmin Connect", systemImage: "applewatch.radiowaves.left.and.right")
             }
         }
+        Text("A Garmin reaches this iPhone through Garmin Connect, over Bluetooth. Pick the watch there once; it is remembered.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 
     /// Applies the language before the tree is rebuilt.

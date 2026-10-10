@@ -348,6 +348,15 @@
 "Open Multisport installed" = "Open Multisport nainstalován";
 "Choose Garmin watches in Garmin Connect" = "Vybrat hodinky Garmin v Garmin Connect";
 "Choose a Garmin in Garmin Connect" = "Vybrat Garmin v Garmin Connect";
+"Select watch" = "Vyberte hodinky";
+"Which watch carries your card? You can change this in Settings." = "Které hodinky ponesou vaši kartu? Lze změnit v Nastavení.";
+"Garmin" = "Garmin";
+"Watch" = "Hodinky";
+"Handing the card to your Garmin" = "Předávání karty hodinkám Garmin";
+"Watch app not on your Garmin" = "Aplikace na hodinkách Garmin chybí";
+"Install Open Multisport on the watch from the Connect IQ store, then open it once near this iPhone." = "Nainstalujte Open Multisport na hodinky z obchodu Connect IQ a jednou ji otevřete poblíž tohoto iPhonu.";
+"Pick your watch in Garmin Connect first. It needs the Open Multisport app installed, from the Connect IQ store." = "Nejprve vyberte hodinky v Garmin Connect. Musí mít nainstalovanou aplikaci Open Multisport z obchodu Connect IQ.";
+"A Garmin reaches this iPhone through Garmin Connect, over Bluetooth. Pick the watch there once; it is remembered." = "Garmin se s tímto iPhonem spojuje přes Garmin Connect, Bluetoothem. Hodinky tam vyberte jednou; zůstanou zapamatované.";
 "Transfer to watch" = "Přenést do hodinek";
 "Waiting for your watch" = "Čeká se na hodinky";
 "Transfer card to your Garmin" = "Přenést kartu do hodinek Garmin";

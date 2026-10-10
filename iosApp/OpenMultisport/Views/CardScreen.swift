@@ -15,6 +15,8 @@ struct CardScreen: View {
     @State private var showPhotoChange = false
     @State private var rejectedAvatarItem: PhotosPickerItem?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
+    /// Observed here so the selection card leaves the moment a choice is made.
+    @AppStorage(WatchChoice.key) private var watchChoiceRaw = ""
 
 
     var body: some View {
@@ -33,6 +35,12 @@ struct CardScreen: View {
                         Text("OpenMultisport")
                             .font(.largeTitle.bold())
                         Spacer()
+                    }
+
+                    // The first card, until the member has said which watch
+                    // they wear: nothing watch-related starts before that.
+                    if WatchChoice.current == nil, model.snapshot != nil || model.isCardOnWatch {
+                        watchSelectionPanel
                     }
 
                     if model.isCardOnWatch, !model.needsCardSetup {
@@ -241,6 +249,52 @@ struct CardScreen: View {
                 .multilineTextAlignment(.center)
         }
         .padding(16)
+    }
+
+    /// "Select watch": two big glyphs that are the buttons, split by a line.
+    /// Choosing Garmin is what starts the Connect IQ SDK - and so the
+    /// Bluetooth prompt - and opens Garmin Connect's picker.
+    private var watchSelectionPanel: some View {
+        VStack(spacing: 12) {
+            Text("Select watch")
+                .font(.headline)
+            Text("Which watch carries your card? You can change this in Settings.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Divider()
+            HStack(spacing: 0) {
+                watchChoiceButton(.garmin)
+                Divider()
+                    .frame(height: 76)
+                watchChoiceButton(.apple)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .background(.quaternary.opacity(0.4))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func watchChoiceButton(_ choice: WatchChoice) -> some View {
+        Button {
+            watchChoiceRaw = choice.rawValue
+            if choice == .garmin {
+                GarminConnectivity.shared.chooseDevices()
+            }
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: choice.systemImage)
+                    .font(.system(size: 42))
+                Text(choice.title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.accentColor)
     }
 
     private var setupPanel: some View {

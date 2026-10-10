@@ -78,6 +78,18 @@ final class GarminConnectivity: NSObject, ObservableObject {
         return String(h[0..<8]) + "-" + String(h[8..<12]) + "-" + String(h[12..<16]) + "-" + String(h[16..<20]) + "-" + String(h[20..<32])
     }
 
+    /// Whether this phone remembers Garmin watches from a picker run.
+    static var hasRememberedDevices: Bool {
+        !(UserDefaults.standard.array(forKey: "garmin.devices") ?? []).isEmpty
+    }
+
+    /// `activate()`, but only once the member has chosen Garmin: initialising
+    /// the SDK opens Bluetooth, and iOS asks for permission then. An Apple
+    /// Watch wearer never sees that prompt.
+    func activateIfChosen() {
+        if WatchChoice.current == .garmin { activate() }
+    }
+
     /// Binds to GCM. Safe to call more than once. Nothing visible happens
     /// when GCM is not installed: the flags stay false and the transfer sheet
     /// says there is no Garmin.
@@ -98,6 +110,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
 
     /// Asks GCM to show its device picker; the answer arrives in `handle(url:)`.
     func chooseDevices() {
+        activate()
         ConnectIQ.sharedInstance().showDeviceSelection()
     }
 

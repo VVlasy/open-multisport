@@ -15,16 +15,40 @@ struct TransferBlock {
 
     @MainActor
     static func current(model: CardModel, connectivity: PhoneConnectivity) -> TransferBlock? {
-        // A Garmin with the watch app is a watch too: the Apple Watch blocks
-        // below only apply when there is no watch of any kind to hand to.
-        let hasGarmin = GarminConnectivity.shared.hasWatchWithApp
-        if !connectivity.isWatchAppInstalled && !hasGarmin {
+        // The member's choice of watch decides which absence counts.
+        let choice = WatchChoice.current
+        if choice == .garmin {
+            let garmin = GarminConnectivity.shared
+            if !garmin.hasWatchWithApp {
+                return garmin.devices.isEmpty
+                    ? TransferBlock(
+                        title: L("No Garmin chosen yet"),
+                        detail: L("Pick your watch in Garmin Connect first. It needs the Open Multisport app installed, from the Connect IQ store."),
+                        symbol: "applewatch.slash",
+                        tint: .secondary)
+                    : TransferBlock(
+                        title: L("Watch app not on your Garmin"),
+                        detail: L("Install Open Multisport on the watch from the Connect IQ store, then open it once near this iPhone."),
+                        symbol: "applewatch.slash",
+                        tint: .orange)
+            }
+        }
+        // A Garmin with the watch app is a watch too, unless the member chose
+        // the Apple Watch: the blocks below only apply with no watch to hand to.
+        let hasGarmin = choice != .apple && GarminConnectivity.shared.hasWatchWithApp
+        if choice != .garmin && !connectivity.isWatchAppInstalled && !hasGarmin {
             // "Paired but no app" and "no watch at all" had one sentence between
             // them, which told half the audience to install an app on a watch
             // they do not own. `isWatchPaired` was published and rendered
             // nowhere.
             guard connectivity.hasActivatedSession, connectivity.isWatchPaired else {
-                return TransferBlock(
+                return choice == .apple
+                    ? TransferBlock(
+                        title: L("No Apple Watch found"),
+                        detail: L("No Apple Watch is paired with this iPhone. Pair one and install Open Multisport on it to check in from your wrist."),
+                        symbol: "applewatch.slash",
+                        tint: .secondary)
+                    : TransferBlock(
                     title: L("No watch found"),
                     detail: L("No Apple Watch is paired with this iPhone, and no Garmin has been chosen in Garmin Connect. Pair an Apple Watch and install Open Multisport on it, or pick a Garmin that has the app, to check in from your wrist."),
                     symbol: "applewatch.slash",

@@ -138,7 +138,7 @@ struct CustodyProgressSheet: View {
     /// and not only from Settings.
     @ViewBuilder
     private var garminPicker: some View {
-        if handoff == .toWatch, garmin.isReady, garmin.isConnectMobileInstalled, !garmin.hasWatchWithApp {
+        if handoff == .toWatch, WatchChoice.current != .apple, garmin.isReady, garmin.isConnectMobileInstalled, !garmin.hasWatchWithApp {
             Button {
                 garmin.chooseDevices()
             } label: {
@@ -265,14 +265,18 @@ enum TransferTarget {
         }
     }
 
-    /// The hand-offs on offer: the Apple Watch when it has the app, and every
-    /// Garmin that does.
+    /// The hand-offs on offer, within the member's choice of watch: the Apple
+    /// Watch when it has the app, and every Garmin that does. With no choice
+    /// made yet, both kinds, and the sheet asks.
     @MainActor
     static func available(connectivity: PhoneConnectivity) -> [TransferTarget] {
+        let choice = WatchChoice.current
         var targets: [TransferTarget] = []
-        if connectivity.isWatchAppInstalled { targets.append(.apple) }
-        for device in GarminConnectivity.shared.devices where device.appInstalled {
-            targets.append(.garmin(device))
+        if choice != .garmin, connectivity.isWatchAppInstalled { targets.append(.apple) }
+        if choice != .apple {
+            for device in GarminConnectivity.shared.devices where device.appInstalled {
+                targets.append(.garmin(device))
+            }
         }
         return targets
     }
