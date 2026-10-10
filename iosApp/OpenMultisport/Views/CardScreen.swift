@@ -17,6 +17,7 @@ struct CardScreen: View {
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     /// Observed here so the selection card leaves the moment a choice is made.
     @AppStorage(WatchChoice.key) private var watchChoiceRaw = ""
+    @ObservedObject private var garmin = GarminConnectivity.shared
 
 
     var body: some View {
@@ -141,6 +142,12 @@ struct CardScreen: View {
                 .pullRevealedUpdated(model.lastUpdated)
             }
             .toolbar(.hidden, for: .navigationBar)
+            // Back from Garmin Connect's picker with a watch: carry on into
+            // the hand-off rather than leave the member where they left.
+            .onReceive(garmin.$pickerReturnedAt) { returned in
+                guard returned != nil, model.cardLocation == .phone, garmin.consumePickerReturn() else { return }
+                showTransferSheet = true
+            }
             .sheet(isPresented: $showElsewhereSheet) {
                 CardElsewhereSheet(onSetUp: {
                         // A beat after the dismissal: two sheets presented from
@@ -164,7 +171,6 @@ struct CardScreen: View {
                 CustodyProgressSheet(
                     handoff: .toWatch,
                     blocked: TransferBlock.current(model: model, connectivity: connectivity),
-                    targets: TransferTarget.available(connectivity: connectivity),
                     onConfirm: {},
                     onTransfer: performTransfer
                 )

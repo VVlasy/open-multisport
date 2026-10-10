@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openmultisport.android.WatchChoice
 
 enum class Handoff { TO_WATCH, TO_PHONE }
 
@@ -62,7 +65,7 @@ fun CustodyProgressSheet(
     isPending: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-) = CustodyProgressSheet(handoff, blocked, isPending, emptyList(), { onConfirm() }, onDismiss = onDismiss)
+) = CustodyProgressSheet(handoff, blocked, isPending, null, { onConfirm() }, onDismiss = onDismiss)
 
 /**
  * @param targets the watches a hand-off can go to. With more than one kind in
@@ -75,13 +78,36 @@ fun CustodyProgressSheet(
     handoff: Handoff,
     blocked: TransferBlock?,
     isPending: Boolean,
-    targets: List<CardViewModel.TransferTarget>,
+    /** For a hand-off to a watch: the links the glyphs answer from. */
+    viewModel: CardViewModel? = null,
     onConfirm: (CardViewModel.TransferTarget?) -> Unit,
     onCancel: ((CardViewModel.TransferTarget?) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var confirmed by remember { mutableStateOf(false) }
-    var chosen by remember { mutableStateOf(targets.singleOrNull()) }
+    // The watch taken, once a glyph has been tapped and it can take the card.
+    var chosen by remember { mutableStateOf<CardViewModel.TransferTarget?>(null) }
+    // Why the kind just tapped cannot take the card, shown in place of the glyphs.
+    var kindBlock by remember { mutableStateOf<TransferBlock?>(null) }
+    // Garmin was tapped with no watch of its own to offer: Garmin Connect is
+    // being asked, and the sheet carries on by itself when it answers.
+    var awaitingGarmin by remember { mutableStateOf(false) }
+    var pickingGarmin by remember { mutableStateOf(false) }
+    val garminDevices by (viewModel?.garmin?.devices ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList())).collectAsStateWithLifecycle()
+    val garminProbing by (viewModel?.garmin?.probing ?: kotlinx.coroutines.flow.MutableStateFlow(0)).collectAsStateWithLifecycle()
+    val wearBlockNow = viewModel?.let { wearBlock(it) }
+    val garminBlockNow = viewModel?.let { garminBlock(it) }
+    val installedGarmins = garminDevices.filter { it.appInstalled }
+    // Garmin Connect answered, or a watch's app status did: carry on to the
+    // confirmation, or say why not.
+    LaunchedEffect(awaitingGarmin, garminDevices, garminProbing) {
+        if (!awaitingGarmin || chosen != null) return@LaunchedEffect
+        when {
+            installedGarmins.size == 1 -> { awaitingGarmin = false; chosen = CardViewModel.TransferTarget.Garmin(installedGarmins[0]) }
+            installedGarmins.size > 1 -> { awaitingGarmin = false; pickingGarmin = true }
+            garminDevices.isNotEmpty() && garminProbing == 0 -> { awaitingGarmin = false; kindBlock = garminBlockNow }
+        }
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Closed with the hand-off still unconfirmed: it is withdrawn. A sheet
     // that goes away leaving a hand-off queued hands the card to a watch
@@ -104,35 +130,60 @@ fun CustodyProgressSheet(
                     Text(blocked.detail, style = MaterialTheme.typography.bodyMedium, color = Tone.secondary, textAlign = TextAlign.Center)
                     Button(onClick = onDismiss) { Text(stringResource(R.string.common_ok)) }
                 }
-                handoff == Handoff.TO_WATCH && chosen == null && targets.size > 1 -> {
+                handoff == Handoff.TO_WATCH && kindBlock != null -> {
+                    // The kind just tapped cannot take the card: say why, and the
+                    // way back to the glyphs - or, for a Garmin, the way to one.
+                    val block = kindBlock!!
+                    Icon(block.icon, contentDescription = null, tint = block.tint, modifier = Modifier.size(40.dp))
+                    Text(block.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    Text(block.detail, style = MaterialTheme.typography.bodyMedium, color = Tone.secondary, textAlign = TextAlign.Center)
+                    if (block.isGarmin && viewModel != null) {
+                        TextButton(onClick = { kindBlock = null; awaitingGarmin = true; viewModel.chooseWatch(WatchChoice.Kind.GARMIN) }) {
+                            Text(stringResource(R.string.garmin_refresh))
+                        }
+                    }
+                    Button(onClick = { kindBlock = null }) { Text(stringResource(R.string.common_back)) }
+                }
+                handoff == Handoff.TO_WATCH && chosen == null -> {
                     Icon(Icons.Default.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
                     Text(stringResource(R.string.custody_choose_watch_title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     Text(stringResource(R.string.custody_choose_watch_detail), style = MaterialTheme.typography.bodyMedium, color = Tone.secondary, textAlign = TextAlign.Center)
-                    // The same two glyphs as the Card screen's first card, side
-                    // by side and split by a line: the glyphs are the buttons.
                     HorizontalDivider()
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        targets.forEachIndexed { index, target ->
-                            if (index > 0) VerticalDivider(Modifier.fillMaxHeight())
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f).clickable { chosen = target }.padding(vertical = 10.dp),
+                    if (pickingGarmin) {
+                        // Several Garmins with the app: by name.
+                        for (device in installedGarmins) {
+                            Button(onClick = { chosen = CardViewModel.TransferTarget.Garmin(device) }, modifier = Modifier.fillMaxWidth()) { Text(device.name) }
+                        }
+                        TextButton(onClick = { pickingGarmin = false }) { Text(stringResource(R.string.common_back)) }
+                    } else {
+                        // The same two glyphs as the Card screen's first card, side
+                        // by side and split by a line: the glyphs are the buttons.
+                        // Each answers for its kind when tapped.
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            KindGlyph(
+                                Icons.Default.Sensors,
+                                if (installedGarmins.size == 1) installedGarmins[0].name else stringResource(R.string.watch_kind_garmin),
+                                Modifier.weight(1f),
                             ) {
-                                Icon(
-                                    if (target is CardViewModel.TransferTarget.Garmin) Icons.Default.Sensors else Icons.Default.Watch,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(42.dp),
-                                )
+                                when {
+                                    installedGarmins.size == 1 -> chosen = CardViewModel.TransferTarget.Garmin(installedGarmins[0])
+                                    installedGarmins.size > 1 -> pickingGarmin = true
+                                    garminDevices.isEmpty() || garminProbing > 0 -> { awaitingGarmin = true; viewModel?.chooseWatch(WatchChoice.Kind.GARMIN) }
+                                    else -> kindBlock = garminBlockNow
+                                }
+                            }
+                            VerticalDivider(Modifier.fillMaxHeight())
+                            KindGlyph(Icons.Default.Watch, stringResource(R.string.watch_kind_wear), Modifier.weight(1f)) {
+                                if (wearBlockNow != null) kindBlock = wearBlockNow else chosen = CardViewModel.TransferTarget.Wear
+                            }
+                        }
+                        if (awaitingGarmin) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp))
                                 Text(
-                                    when (target) {
-                                        CardViewModel.TransferTarget.Wear -> stringResource(R.string.custody_target_wear)
-                                        is CardViewModel.TransferTarget.Garmin -> target.device.name
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    textAlign = TextAlign.Center,
+                                    stringResource(if (garminDevices.isEmpty()) R.string.garmin_waiting else R.string.garmin_checking),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Tone.secondary,
                                 )
                             }
                         }
@@ -244,5 +295,18 @@ fun CardElsewhereSheet(onSetUp: () -> Unit, onSignOut: () -> Unit) {
             // registered one. Only setting the card up here moves it.
             TextButton(onClick = onSignOut) { Text(stringResource(R.string.sign_out), color = Tone.red) }
         }
+    }
+}
+
+/** One of the two glyphs of the watch choice: the kind's icon over its name. */
+@Composable
+private fun KindGlyph(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.clickable(onClick = onClick).padding(vertical = 10.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
+        Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
     }
 }

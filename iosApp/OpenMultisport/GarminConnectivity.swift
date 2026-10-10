@@ -39,6 +39,12 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// its app open, so this can take a while.
     @Published private(set) var isReclaimPending = false
     @Published private(set) var lastContactAt: Date?
+    /// Watches whose app status is being asked for right now: the sheet
+    /// waits on this rather than calling a watch app-less too soon.
+    @Published private(set) var probing = 0
+    /// When Garmin Connect last handed back a picked watch; the Card tab
+    /// carries on into the hand-off from it. Read once with `consumePickerReturn`.
+    @Published private(set) var pickerReturnedAt: Date?
 
     struct GarminDevice: Identifiable, Equatable {
         let id: UUID
@@ -139,15 +145,25 @@ final class GarminConnectivity: NSObject, ObservableObject {
             probeApp(on: device)
         }
         persistDevices()
+        if !picked.isEmpty { pickerReturnedAt = Date() }
+        return true
+    }
+
+    /// True once per picker return: whoever asks first carries on.
+    func consumePickerReturn() -> Bool {
+        guard pickerReturnedAt != nil else { return false }
+        pickerReturnedAt = nil
         return true
     }
 
     private func probeApp(on device: IQDevice) {
+        probing += 1
         ConnectIQ.sharedInstance().getAppStatus(app(on: device)) { [weak self] status in
             guard let self else { return }
             let installed = status?.isInstalled ?? false
             DispatchQueue.main.async {
                 self.update(device.uuid) { $0.appInstalled = installed }
+                self.probing = max(0, self.probing - 1)
             }
             if installed {
                 ConnectIQ.sharedInstance().register(forAppMessages: self.app(on: device), delegate: self)

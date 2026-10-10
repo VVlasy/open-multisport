@@ -78,6 +78,10 @@ class GarminLink private constructor(context: Context) {
     private val _devices = MutableStateFlow<List<GarminDevice>>(emptyList())
     val devices: StateFlow<List<GarminDevice>> = _devices.asStateFlow()
 
+    /** Watches whose app status is being asked for right now: the sheet waits on this rather than calling a watch app-less too soon. */
+    private val _probing = MutableStateFlow(0)
+    val probing: StateFlow<Int> = _probing.asStateFlow()
+
     /** A Garmin with the watch app, connected right now. */
     val hasWatchWithApp: Boolean get() = _devices.value.any { it.appInstalled }
 
@@ -174,18 +178,22 @@ class GarminLink private constructor(context: Context) {
 
     private fun probeApp(device: IQDevice) {
         val sdk = connectIq ?: return
-        runCatching {
+        _probing.value = _probing.value + 1
+        val done = runCatching {
             sdk.getApplicationInfo(GarminSync.APP_ID, device, object : ConnectIQ.IQApplicationInfoListener {
                 override fun onApplicationInfoReceived(appInfo: IQApp?) {
                     update(device.deviceIdentifier) { it.copy(appInstalled = true) }
                     listen(device)
+                    _probing.value = maxOf(0, _probing.value - 1)
                 }
 
                 override fun onApplicationNotInstalled(applicationId: String?) {
                     update(device.deviceIdentifier) { it.copy(appInstalled = false) }
+                    _probing.value = maxOf(0, _probing.value - 1)
                 }
             })
         }
+        if (done.isFailure) _probing.value = maxOf(0, _probing.value - 1)
     }
 
     private fun update(identifier: Long, change: (GarminDevice) -> GarminDevice) {

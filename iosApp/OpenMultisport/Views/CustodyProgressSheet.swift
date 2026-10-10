@@ -18,11 +18,6 @@ struct CustodyProgressSheet: View {
     /// without a watch, rather than answered.
     var blocked: TransferBlock?
 
-    /// The watches a hand-off can go to. With more than one kind in reach -
-    /// an Apple Watch and a Garmin, say - the sheet asks which first; with
-    /// exactly one it goes straight to the confirmation.
-    var targets: [TransferTarget] = []
-
     /// Runs when the user confirms. The confirmation lives *inside* the sheet:
     /// an alert followed by a separate sheet meant two presentations stacked on
     /// one tap, when the whole thing is a single conversation - what will
@@ -37,9 +32,18 @@ struct CustodyProgressSheet: View {
     @ObservedObject private var garmin = GarminConnectivity.shared
     @Environment(\.dismiss) private var dismiss
     @State private var confirmed = false
+    /// The watch taken, once a glyph has been tapped and it can take the card.
     @State private var chosen: TransferTarget?
+    /// Why the kind just tapped cannot take the card, shown in place of the glyphs.
+    @State private var kindBlock: TransferBlock?
+    /// Garmin was tapped with no watch of its own to offer: Garmin Connect's
+    /// picker is up, or a watch's app status is being asked for, and the
+    /// sheet carries on by itself when an answer arrives.
+    @State private var awaitingGarmin = false
+    /// Several Garmins have the app: which one.
+    @State private var pickingGarmin = false
 
-    private var target: TransferTarget? { chosen ?? (targets.count == 1 ? targets.first : nil) }
+    private var target: TransferTarget? { chosen }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -52,40 +56,64 @@ struct CustodyProgressSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                garminPicker
                 Button("OK") { dismiss() }
                     .buttonStyle(.borderedProminent)
-            } else if handoff == .toWatch, target == nil, targets.count > 1 {
+            } else if handoff == .toWatch, let kindBlock {
+                // The kind just tapped cannot take the card: say why, and the
+                // way back to the glyphs - or, for a Garmin, the way to one.
+                Image(systemName: kindBlock.symbol)
+                    .font(.system(size: 40))
+                    .foregroundStyle(kindBlock.tint)
+                Text(kindBlock.title).font(.headline)
+                Text(kindBlock.detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                if kindBlock.isGarmin {
+                    Button {
+                        self.kindBlock = nil
+                        awaitingGarmin = true
+                        garmin.chooseDevices()
+                    } label: {
+                        Label("Choose a Garmin in Garmin Connect", systemImage: "applewatch.radiowaves.left.and.right")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                Button("Back") { self.kindBlock = nil }
+                    .buttonStyle(.borderedProminent)
+            } else if handoff == .toWatch, chosen == nil {
                 Image(systemName: "applewatch.and.arrow.forward")
                     .font(.system(size: 40))
                     .foregroundStyle(Color.accentColor)
                 Text("Which watch?").font(.headline)
-                Text("More than one watch can take the card. Only one holds it at a time.")
+                Text("Only one watch holds the card at a time.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                // The same two glyphs as the Card tab's first card, side by
-                // side and split by a line: the glyphs are the buttons.
                 Divider()
-                HStack(spacing: 0) {
-                    ForEach(Array(targets.enumerated()), id: \.offset) { index, candidate in
-                        if index > 0 { Divider().frame(height: 76) }
-                        Button {
-                            chosen = candidate
-                        } label: {
-                            VStack(spacing: 8) {
-                                Image(systemName: candidate.kind.systemImage)
-                                    .font(.system(size: 42))
-                                Text(candidate.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .multilineTextAlignment(.center)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
+                if pickingGarmin {
+                    // Several Garmins with the app: by name.
+                    ForEach(garmin.devices.filter(\.appInstalled)) { device in
+                        Button(device.name) { chosen = .garmin(device) }
+                            .buttonStyle(.bordered)
+                    }
+                    Button("Back") { pickingGarmin = false }
+                } else {
+                    // The same two glyphs as the Card tab's first card, side by
+                    // side and split by a line: the glyphs are the buttons. Each
+                    // answers for its kind when tapped.
+                    HStack(spacing: 0) {
+                        kindButton(.garmin, title: garminTitle) { chooseGarmin() }
+                        Divider().frame(height: 76)
+                        kindButton(.apple, title: WatchChoice.apple.title) { chooseApple() }
+                    }
+                    if awaitingGarmin {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text(garmin.devices.isEmpty ? L("Waiting for Garmin Connect…") : L("Checking your Garmin…"))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.accentColor)
                     }
                 }
                 Button("Cancel") { dismiss() }
@@ -119,7 +147,6 @@ struct CustodyProgressSheet: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                garminPicker
                 Button("Cancel") { dismiss() }
             } else if isPending {
                 ProgressView()
@@ -150,6 +177,13 @@ struct CustodyProgressSheet: View {
         }
         .padding(24)
         .presentationDetents([.medium])
+        .onAppear {
+            // Opened on the way back from Garmin Connect's picker: the
+            // watch's app status is still being asked for.
+            if handoff == .toWatch, garmin.probing > 0, !garmin.hasWatchWithApp { awaitingGarmin = true }
+        }
+        .onReceive(garmin.$devices) { _ in advanceIfGarminAnswered() }
+        .onReceive(garmin.$probing) { _ in advanceIfGarminAnswered() }
         // Closed with the hand-off still unconfirmed: it is withdrawn. A
         // sheet that goes away leaving a hand-off queued hands the card to a
         // watch nobody is looking at.
@@ -163,23 +197,71 @@ struct CustodyProgressSheet: View {
         }
     }
 
-    /// The way to a Garmin that is not on offer yet. iOS has no device list:
-    /// a Garmin is known only once Garmin Connect Mobile's picker has named
-    /// it, so the picker is reachable from here, where the watch is missed,
-    /// and not only from Settings.
-    @ViewBuilder
-    private var garminPicker: some View {
-        if handoff == .toWatch, garmin.isConnectMobileInstalled || !garmin.isReady, !garmin.hasWatchWithApp {
-            Button {
-                garmin.chooseDevices()
-            } label: {
-                Label("Choose a Garmin in Garmin Connect", systemImage: "applewatch.radiowaves.left.and.right")
+    /// One of the two glyphs: the kind's symbol over its name.
+    private func kindButton(_ kind: WatchChoice, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: kind.systemImage)
+                    .font(.system(size: 42))
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
             }
-            .buttonStyle(.bordered)
-            Text("Garmin Connect opens with the watches it is paired with. Pick yours with the Open Multisport app installed and come back here.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.accentColor)
+    }
+
+    /// "Garmin", or the one Garmin with the app by its name.
+    private var garminTitle: String {
+        let installed = garmin.devices.filter(\.appInstalled)
+        return installed.count == 1 ? installed[0].name : WatchChoice.garmin.title
+    }
+
+    private func chooseApple() {
+        if let block = TransferBlock.apple(connectivity: connectivity) {
+            kindBlock = block
+        } else {
+            chosen = .apple
+        }
+    }
+
+    /// A Garmin with the app takes the card; several ask which; none known
+    /// opens Garmin Connect's picker and waits; a watch still being asked
+    /// about waits; a watch without the app is said so.
+    private func chooseGarmin() {
+        let installed = garmin.devices.filter(\.appInstalled)
+        if installed.count == 1 {
+            chosen = .garmin(installed[0])
+        } else if installed.count > 1 {
+            pickingGarmin = true
+        } else if garmin.devices.isEmpty || !garmin.isReady {
+            awaitingGarmin = true
+            garmin.chooseDevices()
+        } else if garmin.probing > 0 {
+            awaitingGarmin = true
+        } else {
+            kindBlock = TransferBlock.garmin(garmin)
+        }
+    }
+
+    /// Garmin Connect answered, or a watch's app status did: carry on to the
+    /// confirmation, or say why not.
+    private func advanceIfGarminAnswered() {
+        guard awaitingGarmin, chosen == nil else { return }
+        let installed = garmin.devices.filter(\.appInstalled)
+        if installed.count == 1 {
+            awaitingGarmin = false
+            chosen = .garmin(installed[0])
+        } else if installed.count > 1 {
+            awaitingGarmin = false
+            pickingGarmin = true
+        } else if !garmin.devices.isEmpty, garmin.probing == 0 {
+            awaitingGarmin = false
+            kindBlock = TransferBlock.garmin(garmin)
         }
     }
 
@@ -294,19 +376,6 @@ enum TransferTarget {
         case .apple: return L("Apple Watch")
         case .garmin(let device): return device.name
         }
-    }
-
-    /// The hand-offs on offer: the Apple Watch when it has the app, and every
-    /// Garmin that does. More than one and the sheet asks; the one taken
-    /// becomes the member's choice of watch.
-    @MainActor
-    static func available(connectivity: PhoneConnectivity) -> [TransferTarget] {
-        var targets: [TransferTarget] = []
-        if connectivity.isWatchAppInstalled { targets.append(.apple) }
-        for device in GarminConnectivity.shared.devices where device.appInstalled {
-            targets.append(.garmin(device))
-        }
-        return targets
     }
 
     var kind: WatchChoice {

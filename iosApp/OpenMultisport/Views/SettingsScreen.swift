@@ -211,7 +211,6 @@ struct SettingsScreen: View {
                 CustodyProgressSheet(
                     handoff: .toWatch,
                     blocked: transferBlock,
-                    targets: TransferTarget.available(connectivity: connectivity),
                     onConfirm: {},
                     onTransfer: performTransfer
                 )
@@ -324,7 +323,7 @@ struct SettingsScreen: View {
 
         switch model.cardLocation {
         case .phone:
-            if let block = transferBlock {
+            if let block = watchBlock {
                 return WatchStatus(
                     symbol: .system(block.symbol),
                     tint: block.tint,
@@ -609,6 +608,11 @@ struct SettingsScreen: View {
     /// `TransferBlock`, which the Card screen and the progress sheet share.
     private var transferBlock: TransferBlock? {
         TransferBlock.current(model: model, connectivity: connectivity)
+    }
+
+    /// For the status line: the card's own block, else the chosen kind's.
+    private var watchBlock: TransferBlock? {
+        transferBlock ?? TransferBlock.forKind(sectionKind, connectivity: connectivity, garmin: garmin)
     }
 
     // MARK: - Device registration

@@ -319,7 +319,7 @@ fun CardScreen(viewModel: CardViewModel) {
             handoff = Handoff.TO_WATCH,
             blocked = transferBlock(viewModel),
             isPending = isTransferPending || garminPending,
-            targets = viewModel.transferTargets(),
+            viewModel = viewModel,
             onConfirm = { target -> viewModel.transferToWatch(target ?: CardViewModel.TransferTarget.Wear) },
             onCancel = { target -> viewModel.cancelTransfer(target) },
             onDismiss = { showTransferSheet = false },

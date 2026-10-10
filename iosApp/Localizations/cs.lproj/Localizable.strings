@@ -349,6 +349,10 @@
 "Choose Garmin watches in Garmin Connect" = "Vybrat hodinky Garmin v Garmin Connect";
 "Choose a Garmin in Garmin Connect" = "Vybrat Garmin v Garmin Connect";
 "Select watch" = "Vyberte hodinky";
+"Only one watch holds the card at a time." = "Kartu drží vždy jen jedny hodinky.";
+"Waiting for Garmin Connect…" = "Čeká se na Garmin Connect…";
+"Checking your Garmin…" = "Kontrola hodinek Garmin…";
+"Back" = "Zpět";
 "Which watch carries your card? You can change this in Settings." = "Které hodinky ponesou vaši kartu? Lze změnit v Nastavení.";
 "Garmin" = "Garmin";
 "Watch" = "Hodinky";

@@ -245,7 +245,7 @@
     <string name="registration_this_install_fingerprint">Tato instalace (otisk)</string>
     <string name="registration_another_install">Jiná instalace</string>
     <string name="custody_choose_watch_title">Které hodinky?</string>
-    <string name="custody_choose_watch_detail">Kartu může převzít více hodinek. Drží ji vždy jen jedny.</string>
+    <string name="custody_choose_watch_detail">Kartu drží vždy jen jedny hodinky.</string>
     <string name="custody_target_wear">hodinky</string>
     <string name="watch_status_on_garmin_title">Karta je na vašich Garmin</string>
     <string name="watch_status_on_garmin_detail">Hodinky Garmin drží kartu i její ID zařízení a odbaví vás samy. Nemají internet, takže jim tento telefon kartu potvrdí, kdykoli se potkají; po 48 hodinách bez toho si hodinky o potvrzení řeknou. Tento telefon si nechává jen otisk ID.</string>
@@ -259,6 +259,9 @@
     <string name="watch_status_handing_garmin_title">Předávání karty hodinkám Garmin</string>
     <string name="transfer_block_garmin_no_app_title">Aplikace na hodinkách Garmin chybí</string>
     <string name="transfer_block_garmin_no_app_detail">Nainstalujte Open Multisport na hodinky z obchodu Connect IQ a jednou ji otevřete poblíž tohoto telefonu.</string>
+    <string name="garmin_waiting">Čeká se na Garmin Connect…</string>
+    <string name="garmin_checking">Kontrola hodinek Garmin…</string>
+    <string name="common_back">Zpět</string>
     <string name="awaiting_return_title">Čeká se na hodinky</string>
     <string name="awaiting_return_detail">Karta se vrací na tento telefon. Hodinky vrátí ID zařízení karty, až se příště probudí; do té doby tu kód není.</string>
     <string name="registration_nowhere">Nikde</string>

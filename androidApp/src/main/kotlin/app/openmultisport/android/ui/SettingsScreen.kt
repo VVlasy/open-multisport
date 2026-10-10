@@ -293,7 +293,8 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                 } else {
                     watchChoice
                 }
-                val watchStatus = watchStatus(facts, block, isTransferPending, isReclaimPending || garminReclaimPending, hasActivated, isPaired, isInstalled, lastContact, garminPendingAny, garminLastContact, sectionKind)
+                val watchBlock = block ?: kindBlock(viewModel, sectionKind)
+                val watchStatus = watchStatus(facts, watchBlock, isTransferPending, isReclaimPending || garminReclaimPending, hasActivated, isPaired, isInstalled, lastContact, garminPendingAny, garminLastContact, sectionKind)
                 val watchSectionTitle = when (sectionKind) {
                     WatchChoice.Kind.GARMIN -> stringResource(R.string.watch_kind_garmin)
                     WatchChoice.Kind.WEAR -> stringResource(R.string.watch_kind_wear)
@@ -620,7 +621,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
             Handoff.TO_WATCH,
             blocked = transferBlock(viewModel),
             isPending = isTransferPending || garminPending,
-            targets = viewModel.transferTargets(),
+            viewModel = viewModel,
             onConfirm = { target -> viewModel.transferToWatch(target ?: CardViewModel.TransferTarget.Wear) },
             onCancel = { target -> viewModel.cancelTransfer(target) },
         ) { showTransferProgress = false }

@@ -267,7 +267,7 @@
     <string name="registration_this_install_fingerprint">This install (fingerprint)</string>
     <string name="registration_another_install">Another install</string>
     <string name="custody_choose_watch_title">Which watch?</string>
-    <string name="custody_choose_watch_detail">More than one watch can take the card. Only one holds it at a time.</string>
+    <string name="custody_choose_watch_detail">Only one watch holds the card at a time.</string>
     <string name="custody_target_wear">Wear OS watch</string>
     <string name="custody_target_garmin">Garmin · %1$s</string>
     <string name="custody_confirm_garmin_note">Going to %1$s through Garmin Connect. Open the Open Multisport app on the watch to receive it; the watch keeps working for 48 hours without this phone, then needs this phone nearby to confirm the card.</string>
@@ -289,6 +289,9 @@
     <string name="transfer_block_garmin_no_app_title">Watch app not on your Garmin</string>
     <string name="transfer_block_garmin_no_app_detail">Install Open Multisport on the watch from the Connect IQ store, then open it once near this phone.</string>
     <string name="transfer_block_no_watch_any_detail">No Wear OS watch is paired with this phone, and no Garmin has been paired in Garmin Connect. Pair a Wear OS watch and install Open Multisport on it, or a Garmin that has the app, to check in from your wrist.</string>
+    <string name="garmin_waiting">Waiting for Garmin Connect…</string>
+    <string name="garmin_checking">Checking your Garmin…</string>
+    <string name="common_back">Back</string>
     <string name="garmin_details_note">A Garmin reaches this phone through Garmin Connect, over Bluetooth. Watches paired there are listed here.</string>
     <string name="awaiting_return_title">Waiting for your watch</string>
     <string name="awaiting_return_detail">The card is coming back to this phone. The watch hands the card\'s device id back when it next connects; until then there is no code here.</string>
