@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The Garmin link, made afresh: the SDK's list goes stale in the background.
+        GarminLink.get(application).refreshDevices()
         viewModel.resume()
         viewModel.load()
         lifecycleScope.launch { WearLink.get(this@MainActivity).refreshWatchFacts() }

@@ -123,6 +123,21 @@ final class GarminConnectivity: NSObject, ObservableObject {
         if WatchChoice.current == .garmin || defaults.bool(forKey: activatedOnceKey) { activate() }
     }
 
+    /// The link to every remembered Garmin made afresh: registered again for
+    /// events and asked again about the app. The SDK's link goes stale while
+    /// the app sits in the background, and a hand-off then fails as "out of
+    /// reach" until the app is killed and started again - this is the start
+    /// again, without the kill. Called on every return to the foreground.
+    func refreshLink() {
+        guard didActivate, !sdkDevices.isEmpty else { return }
+        print("[garmin-sync] link refreshed for \(sdkDevices.count) device(s)")
+        for device in sdkDevices.values {
+            ConnectIQ.sharedInstance().unregister(forDeviceEvents: device, delegate: self)
+            ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
+            probeApp(on: device)
+        }
+    }
+
     /// Whether the Garmin holding the card is connected right now; false
     /// when none holds it.
     var isHolderReachable: Bool {
