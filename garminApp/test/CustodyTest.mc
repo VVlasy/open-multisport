@@ -203,6 +203,26 @@ module CustodyTest {
     }
 
     (:test)
+    function theArtAndTheDetailsLiveLikeThePhoto(logger as Logger) as Boolean {
+        fresh();
+        Test.assert(Custody.art() == null);
+        Test.assert(Custody.cardStatus() == null);
+        Test.assertEqual(Custody.visitsLeft(), -1);
+        Custody.storeArt([1, 2, 3, 4, 5, 6]b, 3, 2);
+        Custody.storeCardDetails("ACTIVE", 4, 6);
+        Test.assertEqual(Custody.artWidth(), 3);
+        Test.assertEqual(Custody.artHeight(), 2);
+        Test.assert("ACTIVE".equals(Custody.cardStatus()));
+        Test.assertEqual(Custody.visitsUsed(), 4);
+        Test.assertEqual(Custody.visitsLeft(), 6);
+        Custody.applyCustody({ "custody" => "SIGNED_OUT", "custodyAt" => (T0 + 3000l).toString() });
+        Test.assert(Custody.art() == null);
+        Test.assert(Custody.cardStatus() == null);
+        Test.assertEqual(Custody.visitsUsed(), -1);
+        return true;
+    }
+
+    (:test)
     function theDeviceIdIsMintedOnceAndKept(logger as Logger) as Boolean {
         fresh();
         var first = Custody.deviceId();

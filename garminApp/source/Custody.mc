@@ -39,6 +39,12 @@ module Custody {
     const K_PHOTO = "photo";              // ByteArray: RGB332 pixels, see Avatar.mc
     const K_PHOTO_W = "photoW";
     const K_PHOTO_H = "photoH";
+    const K_ART = "art";                  // ByteArray: the card's art, RGB332
+    const K_ART_W = "artW";
+    const K_ART_H = "artH";
+    const K_CARD_STATUS = "cardStatus";   // "ACTIVE" | "SUSPENDED" | "EXPIRED" | "UNKNOWN"
+    const K_VISITS_USED = "visitsUsed";
+    const K_VISITS_LEFT = "visitsLeft";
 
     // ── Reading ───────────────────────────────────────────────────────
 
@@ -90,6 +96,49 @@ module Custody {
         Storage.deleteValue(K_PHOTO);
         Storage.deleteValue(K_PHOTO_W);
         Storage.deleteValue(K_PHOTO_H);
+    }
+
+    // The card's art, as the phone sent it, or null.
+    function art() as ByteArray? {
+        var value = Storage.getValue(K_ART);
+        return value instanceof ByteArray ? value as ByteArray : null;
+    }
+
+    function artWidth() as Number { return readNumber(K_ART_W); }
+    function artHeight() as Number { return readNumber(K_ART_H); }
+
+    function storeArt(bytes as ByteArray, width as Number, height as Number) as Void {
+        Storage.setValue(K_ART, bytes);
+        Storage.setValue(K_ART_W, width);
+        Storage.setValue(K_ART_H, height);
+    }
+
+    function clearArt() as Void {
+        Storage.deleteValue(K_ART);
+        Storage.deleteValue(K_ART_W);
+        Storage.deleteValue(K_ART_H);
+    }
+
+    // The card's status by name, as the phone last said; null until it has.
+    function cardStatus() as String? {
+        var value = Storage.getValue(K_CARD_STATUS);
+        return value instanceof String ? value as String : null;
+    }
+
+    // Visits used this period, and left; -1 for either the phone did not say.
+    function visitsUsed() as Number { return readNumberOr(K_VISITS_USED, -1); }
+    function visitsLeft() as Number { return readNumberOr(K_VISITS_LEFT, -1); }
+
+    function storeCardDetails(status as String, used as Number, left as Number) as Void {
+        Storage.setValue(K_CARD_STATUS, status);
+        Storage.setValue(K_VISITS_USED, used);
+        Storage.setValue(K_VISITS_LEFT, left);
+    }
+
+    function clearCardDetails() as Void {
+        Storage.deleteValue(K_CARD_STATUS);
+        Storage.deleteValue(K_VISITS_USED);
+        Storage.deleteValue(K_VISITS_LEFT);
     }
 
     function hasDrifted() as Boolean {
@@ -197,6 +246,8 @@ module Custody {
             Storage.deleteValue(K_REVOKE_ACK);
             Storage.deleteValue(K_DRIFT);
             clearPhoto();
+            clearArt();
+            clearCardDetails();
         } else {
             // PHONE: the reclaim. The id goes back - into the outbox first, so
             // a death between here and the acknowledgement loses nothing -
@@ -274,8 +325,12 @@ module Custody {
     }
 
     function readNumber(key as String) as Number {
+        return readNumberOr(key, 0);
+    }
+
+    function readNumberOr(key as String, fallback as Number) as Number {
         var value = Storage.getValue(key);
-        return value instanceof Number ? value as Number : 0;
+        return value instanceof Number ? value as Number : fallback;
     }
 
     function readBool(key as String) as Boolean {

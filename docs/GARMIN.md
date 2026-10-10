@@ -34,16 +34,19 @@ Two consequences:
 
 ## The screen
 
-Two pages. The code page is white, the symbol as large as the circle
-takes (the inscribed square), redrawn from the clock every three seconds;
-with no code to show it says why in a sentence. The card page is a watch
-page - dark, taller than the screen, scrolling - with the member's photo
-large at the top, the holder, the number, the plan, whether the card is
-active and where the code is, and until when the phone's last confirmation
-is good. Tap, the select key or a sideways swipe turn between them; on the
-card page the finger drags the content, a flick carries it on, and the up
-and down keys move a page at a time, all eased by `WatchUi.animate`. The
-menu key asks the phone for the card afresh.
+One tall page that scrolls, laid out as the Wear OS app's. At rest: the
+clock in the strip above, the code as large as the circle takes (the
+inscribed square) on a white panel, redrawn from the clock every three
+seconds - or, with no code to show, the sentence saying why - and a line
+below saying where the card is. Below that, a scroll or a tap away, the
+profile as Wear draws it: the member's photo beside the holder's name and
+the number, the card's art beside its status and plan, the visits left
+this period, until when the phone's last confirmation is good, and the
+way back. A tap on the upper two thirds of the screen brings the code
+back, on the lower third the profile; the select key goes to whichever
+is not showing; the finger drags, a flick carries on, the up and down
+keys move a page, all eased by `WatchUi.animate`; the menu key asks the
+phone for the card afresh.
 
 Nothing heavy runs inside a screen update. A real watch kills a callback
 that runs long (the simulator does not), so the QR encode and the photo's
@@ -65,14 +68,15 @@ Phone → watch:
 |---|---|---|
 | transfer | `custody: WATCH`, `custodyAt`, `credential {cardServiceId, installationId, countryCode, countryWindId}`, `card {number, plan, holder, active}`, `verifiedAt`, `fingerprint`, `lang` | the hand-off; the only message that carries the id |
 | sync | `custody: PHONE`, `custodyAt`, `card`, `hasInstallationId` | the reclaim, and after the id came home |
-| (photo) | `photo`, `photoW`, `photoH` on a transfer or a sync, or alone with `protocol` | the member's photo for the card page: raw RGB332 pixels, one byte each, 96x96, from the same source the phone's own watch gets; alone when the watch's statement says `hasPhoto: false` |
+| (media) | `photo`, `photoW`, `photoH` and `art`, `artW`, `artH` on a transfer or a sync, or alone with `protocol` | the member's photo (96x96) and the card's art (90x58) for the profile: raw RGB332 pixels, one byte each, from the same sources the phone's own watch gets; alone when the watch's statement says `hasPhoto` or `hasArt` is false |
+| (details) | `cardStatus`, `visitsUsed`, `visitsRemaining` on a transfer, a sync or an attestation | the profile's small print, fresh with every refresh |
 | revoke | `custody: REVOKED`, `custodyAt`, `reason`, `fingerprint` | 48-hour revoke, card moved elsewhere, not set up |
 | sign-out | `custody: SIGNED_OUT`, `custodyAt` | the account is gone |
 | attest | `attest: WATCH`, `custodyAt` (the *stored* stamp), `fingerprint`, `verifiedAt` | after every refresh while the card is out |
 
 Watch → phone, one shape for everything (`request: checkin | ack | snapshot`):
 `device`, `custody`, `custodyAt` (the newest stamp applied), `hasPhoto`,
-`returnedInstallationId` while the reclaim answer is owed.
+`hasArt`, `returnedInstallationId` while the reclaim answer is owed.
 
 The photo is raw pixels because a Connect IQ app has no image decoder and
 the SDKs carry byte arrays; the watch paints it into an off-screen bitmap a

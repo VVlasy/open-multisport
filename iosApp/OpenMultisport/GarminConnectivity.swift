@@ -145,7 +145,8 @@ final class GarminConnectivity: NSObject, ObservableObject {
         guard var message = GarminSync.shared.encodeTransfer(snapshot: snapshot, custodyAtMillis: stamp, language: Localization.effective.code) else {
             return false
         }
-        message.merge(photoFields(for: snapshot)) { _, new in new }
+        message.merge(cardDetails(for: snapshot)) { _, new in new }
+        message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
         defaults.set(stamp, forKey: pendingStampKey)
         defaults.set(device.id.uuidString, forKey: pendingDeviceKey)
         isTransferPending = true
@@ -160,23 +161,48 @@ final class GarminConnectivity: NSObject, ObservableObject {
         let client = CoreEnvironment.client
         let snapshot = client.cachedSnapshot()
         var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: stamp, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
-        if let snapshot { message.merge(photoFields(for: snapshot)) { _, new in new } }
+        if let snapshot {
+            message.merge(cardDetails(for: snapshot)) { _, new in new }
+            message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
+        }
         send(message)
     }
 
     private func sendSync(_ snapshot: CardSnapshot) {
         let client = CoreEnvironment.client
         var message = GarminSync.shared.encodeSync(snapshot: snapshot, custodyAtMillis: client.custodyChangedAtMillis, language: Localization.effective.code, phoneHoldsInstallationId: client.installationId != nil)
-        message.merge(photoFields(for: snapshot)) { _, new in new }
+        message.merge(cardDetails(for: snapshot)) { _, new in new }
+        message.merge(mediaFields(for: snapshot, photo: true, art: true)) { _, new in new }
         send(message)
     }
 
-    private func sendPhoto(for snapshot: CardSnapshot, to deviceId: UUID) {
-        let fields = photoFields(for: snapshot)
+    private func sendMedia(for snapshot: CardSnapshot, to deviceId: UUID, photo: Bool, art: Bool) {
+        let fields = mediaFields(for: snapshot, photo: photo, art: art)
         guard !fields.isEmpty else { return }
         var message: [String: Any] = ["protocol": Int(GarminSync.shared.PROTOCOL_VERSION)]
         message.merge(fields) { _, new in new }
         send(message, to: deviceId)
+    }
+
+    /// The profile's small print, with every message: the card's status by
+    /// name, and the visits used and left this period.
+    private func cardDetails(for snapshot: CardSnapshot) -> [String: Any] {
+        var out: [String: Any] = ["cardStatus": snapshot.card.status.name]
+        if let usage = snapshot.usage {
+            out["visitsUsed"] = Int(usage.visitsUsed)
+            if let remaining = usage.visitsRemaining { out["visitsRemaining"] = Int(truncating: remaining) }
+        }
+        return out
+    }
+
+    /// The photo and the card's art, whichever are asked for and at hand.
+    private func mediaFields(for snapshot: CardSnapshot, photo: Bool, art: Bool) -> [String: Any] {
+        var out: [String: Any] = [:]
+        if photo { out.merge(photoFields(for: snapshot)) { _, new in new } }
+        if art, let urlString = snapshot.card.imageUrl, let url = URL(string: urlString), let image = RemoteImageCache.load(for: url) {
+            out.merge(GarminPhoto.artFields(for: image)) { _, new in new }
+        }
+        return out
     }
 
     /// The member's photo for the watch's card page, sourced the way the
@@ -212,7 +238,10 @@ final class GarminConnectivity: NSObject, ObservableObject {
     func sendAttest() {
         let client = CoreEnvironment.client
         guard let attestation = client.attestation() else { return }
-        send(GarminSync.shared.encodeAttest(fingerprint: attestation.fingerprint, verifiedAtMillis: attestation.verifiedAtMillis, custodyAtMillis: client.custodyChangedAtMillis))
+        var message = GarminSync.shared.encodeAttest(fingerprint: attestation.fingerprint, verifiedAtMillis: attestation.verifiedAtMillis, custodyAtMillis: client.custodyChangedAtMillis)
+        // The profile's small print rides with every refresh.
+        if let snapshot = client.cachedSnapshot() { message.merge(cardDetails(for: snapshot)) { _, new in new } }
+        send(message)
     }
 
     /// What every fresh snapshot goes through when a Garmin is in the
@@ -246,12 +275,14 @@ final class GarminConnectivity: NSObject, ObservableObject {
 
     // MARK: - Receiving
 
-    private func handle(_ statement: GarminSyncWatchStatement, from device: IQDevice, wantsPhoto: Bool) {
+    private func handle(_ statement: GarminSyncWatchStatement, from device: IQDevice, wantsPhoto: Bool, wantsArt: Bool) {
         noteContact()
         let client = CoreEnvironment.client
         // The watch has no face for its card page; give it the one the card
         // screen has, once, on its own.
-        if wantsPhoto, let snapshot = client.cachedSnapshot() { sendPhoto(for: snapshot, to: device.uuid) }
+        if wantsPhoto || wantsArt, let snapshot = client.cachedSnapshot() {
+            sendMedia(for: snapshot, to: device.uuid, photo: wantsPhoto, art: wantsArt)
+        }
         let pending = defaults.object(forKey: pendingStampKey) as? Int64 ?? 0
         if pending > 0, statement.custody == CardLocation.watch.name, statement.custodyAtMillis >= pending {
             if client.cardLocation == .phone {
@@ -322,7 +353,8 @@ extension GarminConnectivity: IQAppMessageDelegate {
               let statement = GarminSync.shared.decodeStatement(payload: payload) else { return }
         guard let device = app.device else { return }
         let wantsPhoto = (payload["hasPhoto"] as? Bool) == false
-        DispatchQueue.main.async { self.handle(statement, from: device, wantsPhoto: wantsPhoto) }
+        let wantsArt = (payload["hasArt"] as? Bool) == false
+        DispatchQueue.main.async { self.handle(statement, from: device, wantsPhoto: wantsPhoto, wantsArt: wantsArt) }
     }
 }
 

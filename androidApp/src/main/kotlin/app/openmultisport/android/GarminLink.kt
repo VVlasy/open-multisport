@@ -183,7 +183,7 @@ class GarminLink private constructor(context: Context) {
                 for (item in message ?: emptyList<Any>()) {
                     val payload = item as? Map<*, *> ?: continue
                     val statement = GarminSync.decodeStatement(payload) ?: continue
-                    handle(from, statement, wantsPhoto = payload["hasPhoto"] == false)
+                    handle(from, statement, wantsPhoto = payload["hasPhoto"] == false, wantsArt = payload["hasArt"] == false)
                 }
             }
         }
@@ -191,11 +191,11 @@ class GarminLink private constructor(context: Context) {
 
     // ── Receiving ─────────────────────────────────────────────────────
 
-    private fun handle(from: IQDevice, statement: GarminSync.WatchStatement, wantsPhoto: Boolean) {
+    private fun handle(from: IQDevice, statement: GarminSync.WatchStatement, wantsPhoto: Boolean, wantsArt: Boolean) {
         noteContact()
-        // The watch has no face for its card page; give it the one the card
+        // The watch has no face or art for its profile; give it what the card
         // screen has, once, on its own.
-        if (wantsPhoto) client.cachedSnapshot()?.let { sendPhoto(it, from.deviceIdentifier) }
+        if (wantsPhoto || wantsArt) client.cachedSnapshot()?.let { sendMedia(it, from.deviceIdentifier, wantsPhoto, wantsArt) }
         val pendingTransfer = prefs.getLong(KEY_PENDING_TRANSFER_STAMP, 0L)
         if (pendingTransfer > 0 && statement.custody == CardLocation.WATCH.name && statement.custodyAtMillis >= pendingTransfer) {
             // The watch has it. Only now does the phone let go.
@@ -260,7 +260,7 @@ class GarminLink private constructor(context: Context) {
             .putString(KEY_PENDING_TRANSFER_DEVICE, device.identifier.toString())
             .apply()
         _isTransferPending.value = true
-        send(message + photoFields(snapshot), device.identifier)
+        send(message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true), device.identifier)
         return true
     }
 
@@ -269,17 +269,32 @@ class GarminLink private constructor(context: Context) {
         _isTransferPending.value = false
         val snapshot = client.cachedSnapshot()
         val message = GarminSync.encodeSync(snapshot, stamp, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null)
-        send(if (snapshot != null) message + photoFields(snapshot) else message)
+        send(if (snapshot != null) message + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true) else message)
     }
 
     private fun sendSync(snapshot: CardSnapshot) {
-        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + photoFields(snapshot))
+        send(GarminSync.encodeSync(snapshot, client.custodyChangedAtMillis, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null) + cardDetails(snapshot) + mediaFields(snapshot, photo = true, art = true))
     }
 
-    private fun sendPhoto(snapshot: CardSnapshot, deviceIdentifier: Long) {
-        val fields = photoFields(snapshot)
+    private fun sendMedia(snapshot: CardSnapshot, deviceIdentifier: Long, photo: Boolean, art: Boolean) {
+        val fields = mediaFields(snapshot, photo, art)
         if (fields.isEmpty()) return
         send(mapOf<String, Any>(GarminSync.PROTOCOL_KEY to GarminSync.PROTOCOL_VERSION) + fields, deviceIdentifier)
+    }
+
+    /** The profile's small print, with every message: the card's status by name, and the visits used and left this period. */
+    private fun cardDetails(snapshot: CardSnapshot): Map<String, Any> = buildMap {
+        put("cardStatus", snapshot.card.status.name)
+        snapshot.usage?.let { usage ->
+            put("visitsUsed", usage.visitsUsed)
+            usage.visitsRemaining?.let { put("visitsRemaining", it) }
+        }
+    }
+
+    /** The photo and the card's art, whichever are asked for and at hand. */
+    private fun mediaFields(snapshot: CardSnapshot, photo: Boolean, art: Boolean): Map<String, Any> = buildMap {
+        if (photo) putAll(photoFields(snapshot))
+        if (art) snapshot.card.imageUrl?.let { RemoteImageCache.load(app, it) }?.let { putAll(GarminPhoto.artFields(it)) }
     }
 
     /**
@@ -310,7 +325,10 @@ class GarminLink private constructor(context: Context) {
     /** The lease renewal, to the watch holding the card. */
     fun sendAttest() {
         val attestation = client.attestation() ?: return
-        send(GarminSync.encodeAttest(attestation.fingerprint, attestation.verifiedAtMillis, client.custodyChangedAtMillis))
+        val message = GarminSync.encodeAttest(attestation.fingerprint, attestation.verifiedAtMillis, client.custodyChangedAtMillis)
+        // The profile's small print rides with every refresh.
+        val snapshot = client.cachedSnapshot()
+        send(if (snapshot != null) message + cardDetails(snapshot) else message)
     }
 
     /** To the holder, or to one named device; to every connected Garmin with the app when neither is known. */

@@ -3,8 +3,9 @@ package app.openmultisport.android
 import android.graphics.Bitmap
 
 /**
- * The member's photo as the Garmin takes it: a square of raw RGB332 pixels,
- * one byte each, [SIDE] a side, centred and filled from the source.
+ * The member's photo and the card's art as the Garmin takes them: raw RGB332
+ * pixels, one byte each, centred and filled from the source. The photo is a
+ * square of [SIDE]; the art the 42:27 the Wear profile draws it at.
  *
  * Connect IQ gives a watch app no image decoder, and the SDK's messages carry
  * byte arrays, so the pixels go across as they will be painted. 96x96 is
@@ -15,15 +16,20 @@ import android.graphics.Bitmap
 object GarminPhoto {
 
     const val SIDE: Int = 96
+    const val ART_WIDTH: Int = 90
+    const val ART_HEIGHT: Int = 58
 
     fun fields(image: Bitmap): Map<String, Any> =
-        mapOf("photo" to encode(image), "photoW" to SIDE, "photoH" to SIDE)
+        mapOf("photo" to encode(image, SIDE, SIDE), "photoW" to SIDE, "photoH" to SIDE)
 
-    fun encode(image: Bitmap, side: Int = SIDE): ByteArray {
-        val square = centredSquare(image, side)
-        val pixels = IntArray(side * side)
-        square.getPixels(pixels, 0, side, 0, 0, side, side)
-        val out = ByteArray(side * side)
+    fun artFields(image: Bitmap): Map<String, Any> =
+        mapOf("art" to encode(image, ART_WIDTH, ART_HEIGHT), "artW" to ART_WIDTH, "artH" to ART_HEIGHT)
+
+    fun encode(image: Bitmap, width: Int, height: Int): ByteArray {
+        val square = centredFill(image, width, height)
+        val pixels = IntArray(width * height)
+        square.getPixels(pixels, 0, width, 0, 0, width, height)
+        val out = ByteArray(width * height)
         for (i in pixels.indices) {
             val p = pixels[i]
             val r = (p shr 16) and 0xFF
@@ -34,9 +40,18 @@ object GarminPhoto {
         return out
     }
 
-    private fun centredSquare(image: Bitmap, side: Int): Bitmap {
-        val s = minOf(image.width, image.height)
-        val cropped = Bitmap.createBitmap(image, (image.width - s) / 2, (image.height - s) / 2, s, s)
-        return Bitmap.createScaledBitmap(cropped, side, side, true)
+    // Scaled to fill [width] x [height], the overflow cropped from the middle.
+    private fun centredFill(image: Bitmap, width: Int, height: Int): Bitmap {
+        val cropW: Int
+        val cropH: Int
+        if (image.width * height > image.height * width) {
+            cropH = image.height
+            cropW = (image.height.toLong() * width / height).toInt().coerceIn(1, image.width)
+        } else {
+            cropW = image.width
+            cropH = (image.width.toLong() * height / width).toInt().coerceIn(1, image.height)
+        }
+        val cropped = Bitmap.createBitmap(image, (image.width - cropW) / 2, (image.height - cropH) / 2, cropW, cropH)
+        return Bitmap.createScaledBitmap(cropped, width, height, true)
     }
 }

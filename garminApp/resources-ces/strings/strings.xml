@@ -25,5 +25,12 @@
     <string id="CodeWithheld">Kód pozastaven · viz stránka s kódem</string>
     <string id="ConfirmedUntil">Potvrzeno do $1$</string>
     <string id="TapForCode">Klepnutím zobrazíte kód</string>
+    <string id="OnThisWatch">Karta na těchto hodinkách</string>
+    <string id="StatusActive">Aktivní</string>
+    <string id="StatusSuspended">Pozastavena</string>
+    <string id="StatusExpired">Platnost vypršela</string>
+    <string id="StatusUnknown">Stav neznámý</string>
+    <string id="LeftThisPeriod">Zbývá $1$ v tomto období</string>
+    <string id="VisitsUsed">$1$ návštěv</string>
     <string id="CodeTooLong">Kód nelze vykreslit</string>
 </strings>

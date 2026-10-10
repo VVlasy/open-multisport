@@ -23,8 +23,9 @@ import Toybox.WatchUi;
 //   { protocol: 3, attest: "WATCH", custodyAt, fingerprint, verifiedAt } lease renewal
 // Watch → phone:
 //   { request: "checkin" | "ack" | "snapshot", device, custody, custodyAt,
-//     hasPhoto, returnedInstallationId? }
-// Phone → watch, on hasPhoto false: { protocol, photo, photoW, photoH }
+//     hasPhoto, hasArt, returnedInstallationId? }
+// Phone → watch, on hasPhoto or hasArt false: { protocol, photo?, photoW?, photoH?, art?, artW?, artH? }
+// Any phone → watch message may add cardStatus, visitsUsed, visitsRemaining.
 class PhoneLink {
 
     private var _onChange as Method() as Void;
@@ -57,6 +58,24 @@ class PhoneLink {
             && (photoW as Number) > 0 && (photoH as Number) > 0
             && (photoW as Number) * (photoH as Number) <= (photo as ByteArray).size()) {
             Custody.storePhoto(photo as ByteArray, photoW as Number, photoH as Number);
+        }
+        var art = payload.get("art");
+        var artW = payload.get("artW");
+        var artH = payload.get("artH");
+        if (art instanceof ByteArray && artW instanceof Number && artH instanceof Number
+            && (artW as Number) > 0 && (artH as Number) > 0
+            && (artW as Number) * (artH as Number) <= (art as ByteArray).size()) {
+            Custody.storeArt(art as ByteArray, artW as Number, artH as Number);
+        }
+        // The card's status and the visits, with every transfer, sync and
+        // attestation: the profile's small print, fresh with each refresh.
+        var status = payload.get("cardStatus");
+        if (status instanceof String) {
+            var used = payload.get("visitsUsed");
+            var left = payload.get("visitsRemaining");
+            Custody.storeCardDetails(status as String,
+                used instanceof Number ? used as Number : -1,
+                left instanceof Number ? left as Number : -1);
         }
 
         var attest = payload.get("attest");
@@ -113,7 +132,8 @@ class PhoneLink {
             "custodyChanged" => custodyChanged,
             // Whether the card page has a face to show; the phone sends one
             // when this is false and it has one.
-            "hasPhoto" => Custody.photo() != null
+            "hasPhoto" => Custody.photo() != null,
+            "hasArt" => Custody.art() != null
         } as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
         var returning = Custody.returnOutbox();
         if (returning != null) {

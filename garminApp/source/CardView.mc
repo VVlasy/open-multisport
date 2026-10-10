@@ -5,48 +5,50 @@ import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// The card screen, two pages. The code page: the code as large as the
-// display takes, a fresh one every three seconds (the official app's
-// cadence), or one sentence saying why there is no code and what fixes it.
-// The card page, a tap or a sideways swipe away: the photo, whose card it
-// is, its number and plan, whether it is active and until when it is
-// confirmed - what the Apple and Wear OS apps show beside their codes. It
-// is taller than the screen and scrolls: under the finger on a touch
-// screen, a page at a time on the keys, both eased by WatchUi.animate.
+// The card screen: one tall page that scrolls, laid out as the Wear OS app
+// lays its own out. At rest, the screen the reader sees - the clock in the
+// strip above, the code as large as the circle takes on a white panel, a
+// line below saying where the card is. Below that, a scroll or a tap away,
+// the profile: the member's photo beside the holder's name and the card
+// number, the card's art with its status and plan, the visits left this
+// period, and until when the phone's last confirmation is good. A tap on
+// the upper two thirds of the screen brings the code back, on the lower
+// third the profile: a crown-scroll on a wrist is fiddly with someone
+// waiting at a desk, as the Wear app puts it; a tap is not.
 //
-// The code is not drawn in the update that asks for it. A real watch kills a
-// callback that runs too long, and a whole QR encode is several times that
-// budget, so the encode is a QrCode.Job stepped from a timer every 50 ms
-// while the last finished symbol stays on screen; a new symbol lands within
-// a second of being asked for. See QrCode.mc.
+// Nothing heavy runs inside a screen update. A real watch kills a callback
+// that runs too long, and a whole QR encode or a photo's painting is
+// several times that budget, so both are jobs stepped from a 50 ms timer
+// while the last finished result stays on screen. See QrCode.mc, Avatar.mc.
 class CardView extends WatchUi.View {
 
     const REDRAW_MILLIS = 3000;
     const STEP_MILLIS = 50;
-    // Quiet zone around the symbol, in modules, as the spec asks.
+    // Quiet zone around the symbol, in modules, as the spec asks: the white
+    // panel's margin.
     const QUIET_MODULES = 2;
 
     private var _timer as Timer.Timer?;
     private var _stepTimer as Timer.Timer?;
-    // The symbol on screen and the second it encodes.
+    // The symbol on screen and the second it encodes; the encode under way.
     private var _symbol as QrCode.Symbol?;
     private var _symbolSecond as Number = -1;
-    // The encode under way, if any, and the second it is for.
     private var _job as QrCode.Job?;
     private var _jobSecond as Number = -1;
     private var _jobStartedAt as Number = 0;
     private var _tooLong as Boolean = false;
-    // 0 is the code, 1 the card's face.
-    private var _page as Number = 0;
-    // How far the card page's content has moved up, in pixels. Public, as
-    // WatchUi.animate drives it by name; Numeric, as the animator sets
-    // fractions on the way.
+
+    // The photo and the card's art, painted - and the one being painted.
+    private var _avatar as Avatar.Builder?;
+    private var _art as Avatar.Builder?;
+    private var _painting as Avatar.Builder?;
+    private var _paintingArt as Boolean = false;
+
+    // How far the content has moved up, in pixels. Public, as WatchUi.animate
+    // drives it by name; Numeric, as the animator sets fractions on the way.
     var scrollOffset as Numeric = 0;
     private var _contentHeight as Number = 0;
     private var _screenHeight as Number = 0;
-    // The member's photo, painted (Avatar.Builder) - or being painted.
-    private var _avatar as Avatar.Builder?;
-    private var _avatarBuilder as Avatar.Builder?;
 
     function initialize() {
         View.initialize();
@@ -61,27 +63,39 @@ class CardView extends WatchUi.View {
     function onHide() as Void {
         if (_timer != null) { _timer.stop(); }
         _timer = null;
-        dropJob();
+        dropAll();
     }
 
     function tick() as Void {
         WatchUi.requestUpdate();
     }
 
-    // Code to card and back. The encode in hand is dropped on the way to
-    // the card page - the code page asks for a fresh one on return.
-    function togglePage() as Void {
-        _page = 1 - _page;
-        WatchUi.cancelAllAnimations();
-        scrollOffset = 0;
-        if (_page == 1) { dropJob(); }
+    // Storage changed under us - the phone said something. Drop everything
+    // derived from it, so the next draw re-reads and re-paints.
+    function reload() as Void {
+        _symbol = null;
+        _symbolSecond = -1;
+        _tooLong = false;
+        _avatar = null;
+        _art = null;
+        dropAll();
         WatchUi.requestUpdate();
     }
 
-    function isCardPage() as Boolean { return _page == 1; }
+    // ── Scrolling ─────────────────────────────────────────────────────
 
-    // A key press's worth of scrolling.
+    function screenHeight() as Number { return _screenHeight; }
+
+    // A key press's worth.
     function pageHeight() as Number { return _screenHeight * 6 / 10; }
+
+    // Whether the code's screen, rather than the profile's, is the nearer.
+    function isAtCode() as Boolean { return scrollOffset.toNumber() < maxScroll() / 2; }
+
+    // To the code (true) or the profile (false), eased.
+    function jump(toCode as Boolean) as Void {
+        flingTo(toCode ? 0 : maxScroll());
+    }
 
     // Under the finger: no easing, and any easing under way is dropped.
     function scrollBy(delta as Number) as Void {
@@ -92,163 +106,115 @@ class CardView extends WatchUi.View {
 
     // Eased to a stop: a key press, a flick, the tail of a drag.
     function fling(delta as Number) as Void {
+        flingTo(clampScroll(scrollOffset.toNumber() + delta));
+    }
+
+    private function flingTo(target as Number) as Void {
         var from = scrollOffset.toNumber();
-        var target = clampScroll(from + delta);
         if (target == from) { return; }
         WatchUi.cancelAllAnimations();
         WatchUi.animate(self, :scrollOffset, WatchUi.ANIM_TYPE_EASE_OUT, from, target, 0.35, null);
     }
 
-    private function clampScroll(value as Number) as Number {
+    private function maxScroll() as Number {
         var max = _contentHeight - _screenHeight;
-        if (max < 0) { max = 0; }
+        return max < 0 ? 0 : max;
+    }
+
+    private function clampScroll(value as Number) as Number {
+        var max = maxScroll();
         if (value < 0) { return 0; }
         return value > max ? max : value;
     }
 
-    // Storage changed under us - the phone said something. Drop the symbol
-    // and any encode so the next draw re-reads everything.
-    function reload() as Void {
-        _symbol = null;
-        _symbolSecond = -1;
-        _tooLong = false;
-        _avatar = null;
-        dropJob();
-        WatchUi.requestUpdate();
-    }
-
-    function onUpdate(dc as Dc) as Void {
-        var now = Time.now().value();
-        var nowMillis = now.toLong() * 1000l;
-
-        if (_page == 1) {
-            drawFace(dc, nowMillis);
-            return;
-        }
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_WHITE);
-        dc.clear();
-
-        if (Custody.canShowCode(nowMillis)) {
-            if (_tooLong) {
-                drawCentred(dc, [str(Rez.Strings.CodeTooLong)], Graphics.COLOR_RED);
-                return;
-            }
-            // A fresh symbol every REDRAW_MILLIS, built in the background;
-            // the one on screen stays until it lands.
-            if (_job == null && (_symbol == null || now - _symbolSecond >= REDRAW_MILLIS / 1000)) {
-                startJob(now);
-            }
-            var symbol = _symbol;
-            if (symbol != null) {
-                drawSymbol(dc, symbol);
-            } else {
-                drawCentred(dc, [str(Rez.Strings.PreparingCode)], Graphics.COLOR_DK_GRAY);
-            }
-            return;
-        }
-        dropJob();
-        drawUnavailable(dc, nowMillis);
-    }
-
-    // ── The encode, in steps ──────────────────────────────────────────
-
-    private function startJob(nowSeconds as Number) as Void {
-        var card = Custody.card();
-        var id = Custody.installationId();
-        if (card == null || id == null) { return; }
-        var payload = VisitCode.generate(
-            (card.get("cardServiceId") as Number),
-            id,
-            card.get("countryCode") as String,
-            card.get("countryWindId") as Number,
-            nowSeconds,
-            false
-        );
-        // Level L: the visit code is long, and at L it packs into version 5
-        // (37 modules a side) rather than the version 6 the Apple screens
-        // draw at M - one module step bigger on a 260px round display, which
-        // is what makes it scannable there. QrCodeTest pins both.
-        _job = new QrCode.Job(payload, QrCode.LEVEL_L);
-        _jobSecond = nowSeconds;
-        _jobStartedAt = System.getTimer();
-        startStepping();
-    }
-
-    private function startAvatar(photo as ByteArray) as Void {
-        _avatarBuilder = new Avatar.Builder(photo, Custody.photoWidth(), Custody.photoHeight());
-        startStepping();
-    }
-
-    private function startStepping() as Void {
-        if (_stepTimer != null) { return; }
-        var timer = new Timer.Timer();
-        _stepTimer = timer;
-        timer.start(method(:stepJob), STEP_MILLIS, true);
-    }
-
-    // One step of the encode per timer tick: each is a bounded piece of
-    // work, which is the whole point.
-    function stepJob() as Void {
-        var builder = _avatarBuilder;
-        if (builder != null) {
-            if (!builder.step()) { return; }
-            _avatar = builder;
-            _avatarBuilder = null;
-            if (_job == null) { dropJob(); }
-            WatchUi.requestUpdate();
-            return;
-        }
-        var job = _job;
-        if (job == null) {
-            dropJob();
-            return;
-        }
-        if (!job.step()) { return; }
-        var symbol = job.symbol;
-        var elapsed = System.getTimer() - _jobStartedAt;
-        dropJob();
-        if (symbol != null) {
-            _symbol = symbol;
-            _symbolSecond = _jobSecond;
-        } else {
-            _tooLong = true;
-        }
-        // Kept in the app's log on the watch (GARMIN/Apps/LOGS/<app>.TXT, if
-        // it exists) and the simulator console: how long a code takes here.
-        System.println("qr: " + job.steps + " steps, " + elapsed + " ms");
-        WatchUi.requestUpdate();
-    }
-
-    private function dropJob() as Void {
-        if (_stepTimer != null) { _stepTimer.stop(); }
-        _stepTimer = null;
-        _job = null;
-        _avatarBuilder = null;
-    }
-
     // ── Drawing ───────────────────────────────────────────────────────
 
-    private function drawSymbol(dc as Dc, symbol as QrCode.Symbol) as Void {
+    function onUpdate(dc as Dc) as Void {
+        var height = dc.getHeight();
+        _screenHeight = height;
+        var nowMillis = Time.now().value().toLong() * 1000l;
+
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+
+        var card = Custody.card();
+        if (card == null || Custody.isSignedOut()) {
+            _contentHeight = height;
+            drawCentred(dc, [str(Rez.Strings.NoCard), str(Rez.Strings.NoCardDetail)], Graphics.COLOR_LT_GRAY, height / 2 - 40);
+            return;
+        }
+
+        // The code's screen, then the profile's: two screens' worth.
+        _contentHeight = 2 * height;
+        var top = -scrollOffset.toNumber();
+        if (top + height > 0) { drawCodeScreen(dc, top, nowMillis, card); }
+        if (top < 0) { drawProfile(dc, top + height, nowMillis, card); }
+    }
+
+    // The clock, the code on its panel - or the sentence saying why there is
+    // none - and where the card is. [top] is where this screen's content
+    // starts; at rest it is 0.
+    private function drawCodeScreen(dc as Dc, top as Number, nowMillis as Long, card as Dictionary) as Void {
         var width = dc.getWidth();
         var height = dc.getHeight();
-        // The largest square that fits inside the display with the quiet zone.
-        // On a round face that is the inscribed square - the diameter over
-        // the square root of two - not the width: a square the width of the
-        // circle loses its corners, and three of them are finders.
+        var cx = width / 2;
+
+        // The panel: the largest square the display takes, quiet zone and
+        // all. On a round face that is the inscribed square - the diameter
+        // over the square root of two - not the width: a square the width of
+        // the circle loses its corners, and three of them are finders.
         var side = width < height ? width : height;
         var shape = System.getDeviceSettings().screenShape;
         if (shape == System.SCREEN_SHAPE_ROUND || shape == System.SCREEN_SHAPE_SEMI_ROUND) {
             side = (side * 7071) / 10000;
         }
+        var gap = (height - side) / 2;
+        var panelTop = top + gap;
+
+        // The clock, in the strip above, as the Wear app keeps the system's.
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, top + gap / 2, Graphics.FONT_XTINY, clockNow(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        if (!Custody.canShowCode(nowMillis)) {
+            dropQr();
+            drawUnavailable(dc, panelTop + side / 2 - 40, card);
+            return;
+        }
+        if (_tooLong) {
+            drawCentred(dc, [str(Rez.Strings.CodeTooLong)], Graphics.COLOR_RED, panelTop + side / 2 - 12);
+        } else {
+            // A fresh symbol every REDRAW_MILLIS, built in the background;
+            // the one on screen stays until it lands.
+            var nowSeconds = (nowMillis / 1000l).toNumber();
+            if (_job == null && (_symbol == null || nowSeconds - _symbolSecond >= REDRAW_MILLIS / 1000)) {
+                startJob(nowSeconds);
+            }
+            var symbol = _symbol;
+            if (symbol != null) {
+                drawSymbol(dc, symbol, cx - side / 2, panelTop, side);
+            } else {
+                drawCentred(dc, [str(Rez.Strings.PreparingCode)], Graphics.COLOR_LT_GRAY, panelTop + side / 2 - 12);
+            }
+        }
+        // Below the panel, in the strip the Wear app bends its line along.
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, top + height - gap / 2, Graphics.FONT_XTINY, str(Rez.Strings.OnThisWatch), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    // The symbol on a white panel of [side], the quiet zone its margin: one
+    // rectangle per run of dark modules, worked out when the symbol was.
+    private function drawSymbol(dc as Dc, symbol as QrCode.Symbol, x as Number, y as Number, side as Number) as Void {
         var modules = symbol.size + 2 * QUIET_MODULES;
         var scale = side / modules;
         if (scale < 1) { scale = 1; }
         var drawn = scale * symbol.size;
-        var originX = (width - drawn) / 2;
-        var originY = (height - drawn) / 2;
-
-        // One rectangle per run of dark modules, worked out when the symbol
-        // was: a 37x37 symbol is some 700 calls rather than 1369 tests.
+        var panel = scale * modules;
+        var panelX = x + (side - panel) / 2;
+        var panelY = y + (side - panel) / 2;
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_WHITE);
+        dc.fillRectangle(panelX, panelY, panel, panel);
+        var originX = panelX + (panel - drawn) / 2;
+        var originY = panelY + (panel - drawn) / 2;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_WHITE);
         var runs = symbol.runs;
         for (var k = 0; k < runs.size(); k += 3) {
@@ -256,126 +222,118 @@ class CardView extends WatchUi.View {
         }
     }
 
-    // The card's face, scrolled by scrollOffset: the photo, the holder, the
-    // number, the plan, a line on whether the card is active and where the
-    // code is, how long it is confirmed for, and the way back. Dark, as a
-    // watch page is; the code page is white for the reader's sake. The
-    // content's height is measured as it is drawn, which is what the scroll
-    // is clamped to.
-    private function drawFace(dc as Dc, nowMillis as Long) as Void {
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-        dc.clear();
+    // The profile, the Wear app's: the photo at left; the holder, the number,
+    // the art beside the status and the plan at right; then the visits, the
+    // lease and the way back, centred. [top] is where its screen starts.
+    private function drawProfile(dc as Dc, top as Number, nowMillis as Long, card as Dictionary) as Void {
         var width = dc.getWidth();
         var height = dc.getHeight();
-        _screenHeight = height;
         var cx = width / 2;
-        var card = Custody.card();
+        var left = width * 14 / 100;
+        var right = width * 86 / 100;
+        var avatarSide = height * 26 / 100;
+        var y = top + height * 17 / 100;
 
-        if (card == null || Custody.isSignedOut()) {
-            _contentHeight = height;
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, height / 2, Graphics.FONT_SMALL, str(Rez.Strings.NoCard), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-            return;
-        }
+        ensurePainted();
 
-        var top = -scrollOffset.toNumber();
-        var y = top + height * 9 / 100;
-
-        // The photo if the phone sent one - painted once per launch, a few
-        // rows per tick - else the mark.
-        var photo = Custody.photo();
-        var avatar = _avatar;
-        if (photo != null && avatar == null && _avatarBuilder == null && Avatar.supported()) {
-            startAvatar(photo);
-        }
-        var face = avatar != null ? avatar.bitmap : null;
-        var side = height * 42 / 100;
+        var face = _avatar != null ? (_avatar as Avatar.Builder).bitmap : null;
         if (face != null) {
-            dc.drawScaledBitmap(cx - side / 2, y, side, side, face);
+            dc.drawScaledBitmap(left, y, avatarSide, avatarSide, face);
         } else {
+            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(left + avatarSide / 2, y + avatarSide / 2, avatarSide / 2);
             var mark = WatchUi.loadResource(Rez.Drawables.LauncherIcon) as WatchUi.BitmapResource;
-            dc.drawBitmap(cx - mark.getWidth() / 2, y + (side - mark.getHeight()) / 2, mark);
+            dc.drawBitmap(left + (avatarSide - mark.getWidth()) / 2, y + (avatarSide - mark.getHeight()) / 2, mark);
         }
-        y += side + height * 4 / 100;
 
+        var tx = left + avatarSide + width * 4 / 100;
+        var tw = right - tx;
+        var ty = y;
         var holder = card.get("holder");
         var number = card.get("number");
         var plan = card.get("plan");
-        var active = card.get("active");
 
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         if (holder instanceof String && (holder as String).length() > 0) {
-            drawFitted(dc, cx, y, Graphics.FONT_MEDIUM, holder as String, width - 40);
-            y += dc.getFontHeight(Graphics.FONT_MEDIUM) + 2;
-        }
-        if (number instanceof String) {
-            drawFitted(dc, cx, y, Graphics.FONT_LARGE, number as String, width - 30);
-            y += dc.getFontHeight(Graphics.FONT_LARGE) + 2;
+            drawFitted(dc, tx, ty, Graphics.FONT_SMALL, holder as String, tw, Graphics.TEXT_JUSTIFY_LEFT);
+            ty += dc.getFontHeight(Graphics.FONT_SMALL) + 2;
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        if (plan instanceof String && (plan as String).length() > 0) {
-            drawFitted(dc, cx, y, Graphics.FONT_SMALL, plan as String, width - 40);
-            y += dc.getFontHeight(Graphics.FONT_SMALL) + 6;
+        if (number instanceof String) {
+            drawFitted(dc, tx, ty, Graphics.FONT_XTINY, number as String, tw, Graphics.TEXT_JUSTIFY_LEFT);
+            ty += dc.getFontHeight(Graphics.FONT_XTINY) + 4;
         }
 
-        // Active or not, then where the code is: here, on the phone, or
-        // withheld - the same reasons the code page spells out.
-        var status;
-        var colour;
-        if (active instanceof Boolean && !(active as Boolean)) {
-            status = str(Rez.Strings.Inactive);
-            colour = Graphics.COLOR_RED;
-        } else if (Custody.canShowCode(nowMillis)) {
-            status = str(Rez.Strings.CodeHere);
-            colour = Graphics.COLOR_GREEN;
-        } else if (!Custody.isTransferred() && !Custody.isRevoked()) {
-            status = str(Rez.Strings.CardOnPhone);
-            colour = Graphics.COLOR_LT_GRAY;
+        // The art - or a card-shaped blank - beside the status and the plan.
+        var artW = width * 20 / 100;
+        var artH = artW * 27 / 42;
+        var art = _art != null ? (_art as Avatar.Builder).bitmap : null;
+        if (art != null) {
+            dc.drawScaledBitmap(tx, ty, artW, artH, art);
         } else {
-            status = str(Rez.Strings.CodeWithheld);
-            colour = Graphics.COLOR_ORANGE;
+            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(tx, ty, artW, artH, 3);
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(tx + artW / 4, ty + artH / 3, artW / 2, artH / 8);
         }
-        dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
-        drawFitted(dc, cx, y, Graphics.FONT_TINY, status, width - 40);
-        y += dc.getFontHeight(Graphics.FONT_TINY) + 4;
+        var sx = tx + artW + width * 2 / 100;
+        var sw = right - sx;
+        var statusLine = cardStatusLine(card);
+        dc.setColor(statusLine[1] as Number, Graphics.COLOR_TRANSPARENT);
+        drawFitted(dc, sx, ty, Graphics.FONT_XTINY, statusLine[0] as String, sw, Graphics.TEXT_JUSTIFY_LEFT);
+        var lineHeight = dc.getFontHeight(Graphics.FONT_XTINY);
+        if (plan instanceof String && (plan as String).length() > 0) {
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            drawFitted(dc, sx, ty + lineHeight, Graphics.FONT_XTINY, plan as String, sw, Graphics.TEXT_JUSTIFY_LEFT);
+        }
+        ty += (artH > 2 * lineHeight ? artH : 2 * lineHeight) + 6;
 
-        // How long the phone's last confirmation is good for.
+        // Centred under the row: the visits, the lease, the way back.
+        var y2 = ty > y + avatarSide ? ty : y + avatarSide;
+        y2 += height * 3 / 100;
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        var leftCount = Custody.visitsLeft();
+        var used = Custody.visitsUsed();
+        if (leftCount >= 0) {
+            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, Lang.format(str(Rez.Strings.LeftThisPeriod), [leftCount]), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
+            y2 += lineHeight + 2;
+        } else if (used >= 0) {
+            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, Lang.format(str(Rez.Strings.VisitsUsed), [used]), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
+            y2 += lineHeight + 2;
+        }
         var until = Custody.leaseExpiresAt();
         if (Custody.isTransferred() && until != null && !Custody.hasDrifted()) {
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            var line = Lang.format(str(Rez.Strings.ConfirmedUntil), [clockText(until)]);
-            drawFitted(dc, cx, y, Graphics.FONT_XTINY, line, width - 40);
-            y += dc.getFontHeight(Graphics.FONT_XTINY) + 4;
+            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, Lang.format(str(Rez.Strings.ConfirmedUntil), [clockText(until)]), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
+            y2 += lineHeight + 2;
         }
-
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        drawFitted(dc, cx, y, Graphics.FONT_XTINY, str(Rez.Strings.TapForCode), width - 40);
-        y += dc.getFontHeight(Graphics.FONT_XTINY);
-
-        _contentHeight = (y - top) + height * 12 / 100;
+        drawFitted(dc, cx, y2, Graphics.FONT_XTINY, str(Rez.Strings.TapForCode), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    // "Tue 14:32", in the watch's clock, for a moment in epoch millis.
-    private function clockText(millis as Long) as String {
-        var info = Time.Gregorian.info(new Time.Moment((millis / 1000l).toNumber()), Time.FORMAT_MEDIUM);
-        return Lang.format("$1$ $2$:$3$", [info.day_of_week, info.hour, info.min.format("%02d")]);
+    // [text, colour] for the card's status: by name as the phone last said
+    // it, else by the card's active flag.
+    private function cardStatusLine(card as Dictionary) as Array {
+        var status = Custody.cardStatus();
+        if (status != null) {
+            if (status.equals("ACTIVE")) { return [str(Rez.Strings.StatusActive), Graphics.COLOR_GREEN]; }
+            if (status.equals("SUSPENDED")) { return [str(Rez.Strings.StatusSuspended), Graphics.COLOR_ORANGE]; }
+            if (status.equals("EXPIRED")) { return [str(Rez.Strings.StatusExpired), Graphics.COLOR_RED]; }
+        }
+        var active = card.get("active");
+        if (active instanceof Boolean) {
+            return (active as Boolean)
+                ? [str(Rez.Strings.StatusActive), Graphics.COLOR_GREEN]
+                : [str(Rez.Strings.Inactive), Graphics.COLOR_RED];
+        }
+        return [str(Rez.Strings.StatusUnknown), Graphics.COLOR_LT_GRAY];
     }
 
-    // Centred at (cx, top), shrunk to the width by truncation if it has to be.
-    private function drawFitted(dc as Dc, cx as Number, top as Number, font as Graphics.FontDefinition, text as String, maxWidth as Number) as Void {
-        var fitted = Graphics.fitTextToArea(text, font, maxWidth, dc.getFontHeight(font) + 2, true);
-        dc.drawText(cx, top, font, fitted != null ? (fitted as String) : text, Graphics.TEXT_JUSTIFY_CENTER);
-    }
-
-    private function drawUnavailable(dc as Dc, nowMillis as Long) as Void {
+    // Why there is no code, in the panel's slot: the same sentences as before
+    // the card page existed, with the card's number under them.
+    private function drawUnavailable(dc as Dc, y as Number, card as Dictionary) as Void {
         var lines = [] as Array<String>;
-        var colour = Graphics.COLOR_DK_GRAY;
-        var card = Custody.card();
-
-        if (Custody.isSignedOut() || card == null) {
-            lines.add(str(Rez.Strings.NoCard));
-            lines.add(str(Rez.Strings.NoCardDetail));
-        } else if (Custody.isRevoked()) {
+        var colour = Graphics.COLOR_LT_GRAY;
+        if (Custody.isRevoked()) {
             colour = Graphics.COLOR_RED;
             var reason = Custody.revokeReason();
             if (reason != null && reason.equals("CARD_ELSEWHERE")) {
@@ -400,29 +358,158 @@ class CardView extends WatchUi.View {
             lines.add(str(Rez.Strings.ConfirmCard));
             lines.add(str(Rez.Strings.ConfirmCardDetail));
         }
-
-        var number = card != null ? card.get("number") : null;
+        var number = card.get("number");
         if (number instanceof String) { lines.add(number as String); }
-        drawCentred(dc, lines, colour);
+        drawCentred(dc, lines, colour, y);
     }
 
-    private function drawCentred(dc as Dc, lines as Array<String>, colour as Number) as Void {
+    private function drawCentred(dc as Dc, lines as Array<String>, colour as Number, top as Number) as Void {
         var width = dc.getWidth();
         var height = dc.getHeight();
         var fonts = [Graphics.FONT_SMALL, Graphics.FONT_XTINY, Graphics.FONT_XTINY] as Array<Graphics.FontDefinition>;
-        var y = height / 2 - 40;
+        var y = top;
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
         for (var i = 0; i < lines.size(); i++) {
             var font = fonts[i < fonts.size() ? i : fonts.size() - 1];
-            if (i == 1) { dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT); }
-            var fitted = Graphics.fitTextToArea(lines[i], font, width - 40, height, true);
+            if (i == 1) { dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT); }
+            var fitted = Graphics.fitTextToArea(lines[i], font, width - 60, height, true);
             var wrapped = fitted != null ? (fitted as String) : lines[i];
             dc.drawText(width / 2, y, font, wrapped, Graphics.TEXT_JUSTIFY_CENTER);
             y += dc.getTextDimensions(wrapped, font)[1] + 6;
         }
     }
 
+    // One line at (x, top), truncated to [maxWidth] if it has to be.
+    private function drawFitted(dc as Dc, x as Number, top as Number, font as Graphics.FontDefinition, text as String, maxWidth as Number, justify as Number) as Void {
+        var fitted = Graphics.fitTextToArea(text, font, maxWidth, dc.getFontHeight(font) + 2, true);
+        dc.drawText(x, top, font, fitted != null ? (fitted as String) : text, justify);
+    }
+
+    // "14:32", or "2:32 pm", as the watch is set.
+    private function clockNow() as String {
+        var clock = System.getClockTime();
+        var hour = clock.hour;
+        var suffix = "";
+        if (!System.getDeviceSettings().is24Hour) {
+            suffix = hour >= 12 ? " pm" : " am";
+            hour = hour % 12;
+            if (hour == 0) { hour = 12; }
+        }
+        return Lang.format("$1$:$2$$3$", [hour, clock.min.format("%02d"), suffix]);
+    }
+
+    // "Tue 14:32", in the watch's clock, for a moment in epoch millis.
+    private function clockText(millis as Long) as String {
+        var info = Time.Gregorian.info(new Time.Moment((millis / 1000l).toNumber()), Time.FORMAT_MEDIUM);
+        return Lang.format("$1$ $2$:$3$", [info.day_of_week, info.hour, info.min.format("%02d")]);
+    }
+
     private function str(id as ResourceId) as String {
         return WatchUi.loadResource(id) as String;
+    }
+
+    // ── The jobs, in steps ────────────────────────────────────────────
+
+    private function startJob(nowSeconds as Number) as Void {
+        var card = Custody.card();
+        var id = Custody.installationId();
+        if (card == null || id == null) { return; }
+        var payload = VisitCode.generate(
+            (card.get("cardServiceId") as Number),
+            id,
+            card.get("countryCode") as String,
+            card.get("countryWindId") as Number,
+            nowSeconds,
+            false
+        );
+        // Level L: the visit code is long, and at L it packs into version 5
+        // (37 modules a side) rather than the version 6 the Apple screens
+        // draw at M - one module step bigger on a 260px round display, which
+        // is what makes it scannable there. QrCodeTest pins both.
+        _job = new QrCode.Job(payload, QrCode.LEVEL_L);
+        _jobSecond = nowSeconds;
+        _jobStartedAt = System.getTimer();
+        startStepping();
+    }
+
+    // The photo first, then the art, one painter at a time, each started the
+    // first time the profile is drawn with its bytes in Storage.
+    private function ensurePainted() as Void {
+        if (_painting != null || !Avatar.supported()) { return; }
+        if (_avatar == null) {
+            var photo = Custody.photo();
+            if (photo != null) {
+                _painting = new Avatar.Builder(photo, Custody.photoWidth(), Custody.photoHeight(), true);
+                _paintingArt = false;
+                startStepping();
+                return;
+            }
+        }
+        if (_art == null) {
+            var art = Custody.art();
+            if (art != null) {
+                _painting = new Avatar.Builder(art, Custody.artWidth(), Custody.artHeight(), false);
+                _paintingArt = true;
+                startStepping();
+            }
+        }
+    }
+
+    private function startStepping() as Void {
+        if (_stepTimer != null) { return; }
+        var timer = new Timer.Timer();
+        _stepTimer = timer;
+        timer.start(method(:stepJob), STEP_MILLIS, true);
+    }
+
+    private function stopStepping() as Void {
+        if (_stepTimer != null) { _stepTimer.stop(); }
+        _stepTimer = null;
+    }
+
+    // One step of whatever is in hand per timer tick - a painter before the
+    // encode - each a bounded piece of work, which is the whole point.
+    function stepJob() as Void {
+        var painting = _painting;
+        if (painting != null) {
+            if (!painting.step()) { return; }
+            if (_paintingArt) { _art = painting; } else { _avatar = painting; }
+            _painting = null;
+            if (_job == null) { stopStepping(); }
+            WatchUi.requestUpdate();
+            return;
+        }
+        var job = _job;
+        if (job == null) {
+            stopStepping();
+            return;
+        }
+        if (!job.step()) { return; }
+        var symbol = job.symbol;
+        var elapsed = System.getTimer() - _jobStartedAt;
+        _job = null;
+        stopStepping();
+        if (symbol != null) {
+            _symbol = symbol;
+            _symbolSecond = _jobSecond;
+        } else {
+            _tooLong = true;
+        }
+        // Kept in the app's log on the watch (GARMIN/Apps/LOGS/<app>.TXT, if
+        // it exists) and the simulator console: how long a code takes here.
+        System.println("qr: " + job.steps + " steps, " + elapsed + " ms");
+        WatchUi.requestUpdate();
+    }
+
+    // The encode only; a painter in hand carries on.
+    private function dropQr() as Void {
+        _job = null;
+        if (_painting == null) { stopStepping(); }
+    }
+
+    private function dropAll() as Void {
+        stopStepping();
+        _job = null;
+        _painting = null;
     }
 }

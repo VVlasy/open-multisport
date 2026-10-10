@@ -1,12 +1,12 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// Input.
+// Input, the Wear app's where a Garmin has the parts for it.
 //
-// Tap, the select key and a sideways swipe turn between the code and the
-// card. On the card page the finger scrolls the content as it drags, a
-// flick carries on past it, and the up and down keys move a page at a
-// time, eased; on the code page up and down just turn to the card. The
+// A tap on the upper two thirds of the screen brings the code back, on the
+// lower third the profile, as on Wear; the select key goes to whichever is
+// not showing. The finger scrolls the content as it drags, a flick carries
+// it on, and the up and down keys move a page at a time, all eased. The
 // menu key (or a long press of up) asks the phone for the card afresh and
 // re-states what this watch believes - after a lease has run out with the
 // phone back in range, that is what brings the code back. Back on a revoke
@@ -25,12 +25,13 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
-        _view.togglePage();
+        _view.jump(!_view.isAtCode());
         return true;
     }
 
     function onTap(event as WatchUi.ClickEvent) as Boolean {
-        _view.togglePage();
+        var y = event.getCoordinates()[1];
+        _view.jump(y < _view.screenHeight() * 2 / 3);
         return true;
     }
 
@@ -50,31 +51,25 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             // Enter, menu and back reach onSelect, onMenu and onBack.
             return false;
         }
-        if (!_view.isCardPage()) {
-            _view.togglePage();
-        } else {
-            _view.fling(key == WatchUi.KEY_DOWN ? _view.pageHeight() : -_view.pageHeight());
-        }
+        _view.fling(key == WatchUi.KEY_DOWN ? _view.pageHeight() : -_view.pageHeight());
         return true;
     }
 
     function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
         var direction = event.getDirection();
-        if (direction == WatchUi.SWIPE_LEFT || direction == WatchUi.SWIPE_RIGHT) {
-            _view.togglePage();
+        if (direction == WatchUi.SWIPE_UP) {
+            // A flick: momentum beyond the drag it arrived with.
+            _view.fling(_view.pageHeight() / 2);
             return true;
         }
-        if (!_view.isCardPage()) {
-            _view.togglePage();
+        if (direction == WatchUi.SWIPE_DOWN) {
+            _view.fling(-_view.pageHeight() / 2);
             return true;
         }
-        // A flick on the card page: momentum beyond the drag it arrived with.
-        _view.fling(direction == WatchUi.SWIPE_UP ? _view.pageHeight() / 2 : -_view.pageHeight() / 2);
-        return true;
+        return false;
     }
 
     function onDrag(event as WatchUi.DragEvent) as Boolean {
-        if (!_view.isCardPage()) { return false; }
         var y = event.getCoordinates()[1];
         var type = event.getType();
         if (type == WatchUi.DRAG_TYPE_START) {

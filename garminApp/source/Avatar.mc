@@ -1,7 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 
-// The member's photo on the wrist.
+// The member's photo on the wrist, and the card's art.
 //
 // Connect IQ gives a watch app no image decoder, and the phone SDKs carry
 // byte arrays, so the phone sends the photo as raw pixels: one byte each,
@@ -35,11 +35,15 @@ module Avatar {
         private var _width as Number;
         private var _height as Number;
         private var _row as Number = 0;
+        private var _circular as Boolean;
 
-        function initialize(bytes as ByteArray, width as Number, height as Number) {
+        // [circular] keeps the corners the background, for a face; the
+        // card's art is painted whole.
+        function initialize(bytes as ByteArray, width as Number, height as Number, circular as Boolean) {
             _bytes = bytes;
             _width = width;
             _height = height;
+            _circular = circular;
             var reference = Graphics.createBufferedBitmap({ :width => width, :height => height });
             var surface = reference.get();
             if (surface != null) {
@@ -69,7 +73,7 @@ module Avatar {
                 var row = y * _width;
                 for (var x = 0; x < _width; x++) {
                     var dx = x - cx;
-                    if (dx * dx + dy * dy > r2) { continue; }
+                    if (_circular && dx * dx + dy * dy > r2) { continue; }
                     var i = row + x;
                     if (i >= bytes.size()) { break; }
                     dc.setColor(colorOf(bytes[i]), Graphics.COLOR_TRANSPARENT);

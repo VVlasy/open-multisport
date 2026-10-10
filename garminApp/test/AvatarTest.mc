@@ -18,6 +18,17 @@ module AvatarTest {
     }
 
     (:test)
+    function theArtIsPaintedWhole(logger as Logger) as Boolean {
+        if (!Avatar.supported()) { return true; }
+        var builder = new Avatar.Builder(new [30 * 20]b, 30, 20, false);
+        while (!builder.step()) {}
+        var surface = (builder.bitmap as Graphics.BufferedBitmapReference).get() as Graphics.BufferedBitmap;
+        Test.assertEqual(surface.getWidth(), 30);
+        Test.assertEqual(surface.getHeight(), 20);
+        return true;
+    }
+
+    (:test)
     function theBuilderPaintsInSteps(logger as Logger) as Boolean {
         if (!Avatar.supported()) {
             logger.warning("no buffered bitmaps on this device");
@@ -26,7 +37,7 @@ module AvatarTest {
         var side = 20;
         var bytes = new [side * side]b;
         for (var i = 0; i < bytes.size(); i++) { bytes[i] = 0xE0; }
-        var builder = new Avatar.Builder(bytes, side, side);
+        var builder = new Avatar.Builder(bytes, side, side, true);
         var steps = 0;
         while (!builder.step()) { steps++; Test.assert(steps < 10); }
         Test.assertMessage(steps == 2, "20 rows at 8 a step is three calls, the last returning true: " + steps);
