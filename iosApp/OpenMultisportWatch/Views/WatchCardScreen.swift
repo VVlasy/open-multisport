@@ -260,7 +260,11 @@ struct WatchCardScreen: View {
         // the person knows, and never over a withheld code.
         .overlay(alignment: .bottom) {
             if model.code != nil, model.canShowCode {
+                // On the screen's own bottom edge, not the scroll view's: the
+                // view stops short of the rounded corners, and a fade that
+                // ended there hung above the edge with the chevron on it.
                 scrollHint
+                    .ignoresSafeArea(edges: .bottom)
             }
         }
         // The navigation bar reserves a strip whether or not it draws anything
@@ -276,12 +280,12 @@ struct WatchCardScreen: View {
             // The profile's top row may already be peeking in under the
             // chevron; a short fade to the background keeps it legible there,
             // as the system dims what slides under the clock.
-            LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 26)
+            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 34)
             Image(systemName: "chevron.compact.down")
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(.tertiary)
-                .padding(.bottom, 4)
+                .padding(.bottom, 5)
         }
         .frame(maxWidth: .infinity)
         .opacity(hintOpacity)
