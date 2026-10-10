@@ -5,7 +5,7 @@
 #   ./build.sh                       # debug build for fenix7
 #   ./build.sh -d fr965 -r           # release build for another product
 #   ./build.sh --simulate            # run in the simulator
-#   ./build.sh --sideload            # copy to a USB-mounted watch
+#   ./build.sh --sideload            # copy to a watch over USB (drive or MTP)
 #   ./build.sh --package             # the store upload (.iq)
 #   ./build.sh --strict              # the compiler's strict type check (-l 3)
 #   ./build.sh --test                # the unit tests under test/, in the simulator
@@ -70,13 +70,45 @@ out="bin/OpenMultisport-$device.prg"
 "$sdk/bin/monkeyc" -d "$device" -o "$out" -f monkey.jungle -y "$key" -w $release $typecheck
 echo "Built: $out"
 
+# Older watches mount as a drive with a GARMIN folder. Current ones (fenix 7,
+# epix 2, the Forerunners in the manifest) are MTP devices, which macOS does
+# not mount at all; libmtp (brew install libmtp) talks to them from the
+# shell. mtp-sendfile names the file after the local one and takes the
+# parent as a folder id - its path lookup does not resolve on a Garmin - so
+# the .prg is staged under the name the watch will list and sent to the id
+# of GARMIN/Apps, replacing a copy already there rather than adding one.
+sideload_mtp() {
+  command -v mtp-sendfile >/dev/null || {
+    echo "No Garmin drive mounted and no libmtp. The watch is an MTP device: brew install libmtp, then run this again." >&2; exit 1; }
+  local tree apps_id
+  tree="$(mtp-folders 2>/dev/null | grep -v "extended association" || true)"
+  apps_id="$(printf '%s\n' "$tree" | awk '$2 == "Apps" { print $1; exit }')"
+  [ -n "$apps_id" ] || {
+    echo "No Garmin watch over MTP. Plug it in, wake it, and make sure Android File Transfer or OpenMTP is not holding it." >&2; exit 1; }
+  local staging; staging="$(mktemp -d)"
+  cp "$out" "$staging/OpenMultisport.prg"
+  local old
+  old="$(mtp-files 2>/dev/null | grep -v "extended association" | awk -v p="$apps_id" '
+    /^File ID:/ { id = $3 } /^ *Filename:/ { name = $2 }
+    /^ *Parent ID:/ { if ($3 == p && name == "OpenMultisport.prg") print id }')"
+  for id in $old; do mtp-delfile -n "$id" >/dev/null 2>&1 || true; done
+  local result
+  result="$(mtp-sendfile "$staging/OpenMultisport.prg" "$apps_id" 2>&1 | grep -v "extended association")"
+  rm -rf "$staging"
+  printf '%s\n' "$result" | grep -q "New file ID" || { printf '%s\n' "$result" | tail -3 >&2; echo "The send failed." >&2; exit 1; }
+  echo "Sideloaded over MTP into GARMIN/Apps. Unplug the watch; the app appears in its apps list."
+}
+
 if [ -n "$sideload" ]; then
   target=""
   for candidate in /Volumes/GARMIN /run/media/*/GARMIN /media/*/GARMIN; do
     [ -d "$candidate/GARMIN/Apps" ] && target="$candidate/GARMIN/Apps" && break
   done
-  [ -n "$target" ] || { echo "No Garmin watch mounted (looked for GARMIN/Apps). On macOS, Garmin watches mount only through Android File Transfer or OpenMTP." >&2; exit 1; }
-  cp "$out" "$target/OpenMultisport.prg"; echo "Sideloaded to $target"
+  if [ -n "$target" ]; then
+    cp "$out" "$target/OpenMultisport.prg"; echo "Sideloaded to $target"
+  else
+    sideload_mtp
+  fi
 fi
 [ -n "$simulate" ] && { start_simulator; "$sdk/bin/monkeydo" "$out" "$device"; }
 exit 0

@@ -69,7 +69,7 @@ install.
 .\build.ps1                       # debug build for fenix7 -> bin\
 .\build.ps1 -Device fr965 -Release
 .\build.ps1 -Simulate             # the simulator, with the phone side faked by the SDK
-.\build.ps1 -Sideload             # watch plugged in over USB and mounted as a drive
+.\build.ps1 -Sideload             # watch plugged in over USB (see below)
 .\build.ps1 -Package              # the store upload (.iq), all products
 .\build.ps1 -Strict               # the compiler's strict type check
 .\build.ps1 -Test                 # the unit tests under test\, in the simulator
@@ -84,10 +84,18 @@ gradually, and a Monkey C cast is a promise the compiler takes at its word:
 wrist at the first attestation, because the method returns an Array of
 Numbers and `Hash.update` wants a ByteArray. `-l 3` is what caught it.
 
-A watch over USB mounts as a drive with a `GARMIN` folder; the `.prg` goes to
-`GARMIN\Apps\`. Unplug, and the app appears under the watch's apps or
-activities list. Sideloaded builds run only on watches whose device files
-you installed, and show a "developer" tag in Garmin Connect.
+The `.prg` goes to `GARMIN/Apps/` on the watch; unplug, and the app appears
+under the watch's apps or activities list. How the folder is reached
+depends on the watch. Older ones mount as a drive with a `GARMIN` folder,
+which both scripts handle. Current ones - fenix 7, epix 2, the Forerunners
+in the manifest - are MTP devices: macOS does not mount those, so
+`build.sh --sideload` sends the file with libmtp (`brew install libmtp`),
+finding `GARMIN/Apps` by its folder id and replacing a copy already there;
+on Windows the watch appears under This PC as a portable device, and the
+`.prg` is dropped into `GARMIN\Apps` in Explorer (`build.ps1 -Sideload`
+handles only the drive-letter case). Sideloaded builds run only on watches
+whose device files you installed, and show a "developer" tag in Garmin
+Connect.
 
 To talk to the phone a sideloaded watch app needs the companion app's
 Garmin link enabled (Settings → Watch → Garmin, in the phone app) and Garmin
