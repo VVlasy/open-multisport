@@ -96,6 +96,13 @@ targets:
         # in step with AppDelegate.refreshTaskIdentifier.
         UIBackgroundModes:
           - fetch
+          # The Connect IQ SDK talks to a Garmin over Bluetooth LE itself.
+          # With this mode, and the SDK's state-restoration identifier, the
+          # link survives the app going to the background: the refresh task's
+          # attestation reaches the watch, and a watch that speaks up can
+          # relaunch the app. Without it the watch is reachable only while
+          # the app is in front.
+          - bluetooth-central
         BGTaskSchedulerPermittedIdentifiers:
           - app.openmultisport.ios.refresh
         # Garmin: the Connect IQ SDK opens Garmin Connect Mobile through this

@@ -99,6 +99,17 @@ extend a lease past what the phone actually confirmed. Expired, the screen
 says "Confirm the card": open the phone app nearby, press the button, and the
 next attestation brings the code back.
 
+When the lease moves, then: whenever the phone app refreshes the card
+with the watch in reach - at launch, on a pull to refresh, and from the
+background refresh task the system runs now and then - and whenever the
+watch asks (the menu key) with the phone app running. The watch never
+renews it by itself: it has no internet to ask with. On iOS the
+`bluetooth-central` background mode, with the SDK's state-restoration
+identifier, is what lets the attestation reach the watch while the app is
+in the background; on Android the SDK goes through Garmin Connect
+Mobile, which is always up. The profile shows the lease as "Confirmed
+until", 48 hours from the refresh the last attestation came from.
+
 ## Reclaim
 
 A reclaim (`custody: PHONE`) moves the held id into an outbox in Storage,

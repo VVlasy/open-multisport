@@ -84,7 +84,11 @@ final class GarminConnectivity: NSObject, ObservableObject {
     func activate() {
         guard !didActivate else { return }
         didActivate = true
-        ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.urlScheme, uiOverrideDelegate: nil)
+        // The restoration identifier lets iOS relaunch the app in the
+        // background on activity from a registered watch (with the
+        // bluetooth-central background mode); the devices are re-registered
+        // at launch below, which is all the SDK asks of an app for it.
+        ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.urlScheme, uiOverrideDelegate: nil, stateRestorationIdentifier: "app.openmultisport.ios.connectiq")
         isConnectMobileInstalled = UIApplication.shared.canOpenURL(URL(string: "gcm-ciq://")!)
         isTransferPending = defaults.object(forKey: pendingStampKey) != nil
         if let stored = defaults.object(forKey: lastContactKey) as? Date { lastContactAt = stored }

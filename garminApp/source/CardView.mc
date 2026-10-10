@@ -196,9 +196,73 @@ class CardView extends WatchUi.View {
                 drawCentred(dc, [str(Rez.Strings.PreparingCode)], Graphics.COLOR_LT_GRAY, panelTop + side / 2 - 12);
             }
         }
-        // Below the panel, in the strip the Wear app bends its line along.
+        drawStatusLine(dc, top, gap, panelTop + side);
+    }
+
+    // The line under the code, the Wear app's: on a round face, at rest,
+    // bent along the bottom edge the way the system bends the time along
+    // the top; as the column scrolls by BEND_RANGE the circle's radius grows
+    // until it is a line and the apex slides up to the slot the line keeps
+    // in the column, so it arrives straight, riding with the profile. A
+    // chevron sits between the code and the line while the column is at
+    // rest, saying there is more. Square faces, and watches without vector
+    // fonts, get the straight line in its slot.
+    private function drawStatusLine(dc as Dc, top as Number, gap as Number, panelBottom as Number) as Void {
+        var width = dc.getWidth();
+        var height = dc.getHeight();
+        var cx = width / 2;
+        var text = str(Rez.Strings.OnThisWatch);
+        var scroll = -top;
+        var bendRange = height / 4;
+        var straightness = scroll >= bendRange ? 1000 : scroll * 1000 / bendRange;   // per mille
+        var slot = top + height - gap / 2;              // the line's place in the column
+        var apexRest = height - gap / 2;                // where it sits on the edge, at rest
+        var apex = apexRest - scroll * straightness / 1000;
+        if (apex < -gap) { return; }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, top + height - gap / 2, Graphics.FONT_XTINY, str(Rez.Strings.OnThisWatch), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        var bent = straightness < 950 && bentFont(dc);
+        if (bent) {
+            // The radius grows without bound as the column scrolls; its
+            // centre sits above the apex by that much.
+            var radius = (width / 2) * 1000 / (1000 - straightness * 9 / 10);
+            dc.drawRadialText(cx, apex - radius, _bentFont as Graphics.VectorFont, text,
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, 270, radius,
+                Graphics.RADIAL_TEXT_DIRECTION_COUNTER_CLOCKWISE);
+        } else {
+            dc.drawText(cx, straightness >= 950 ? slot : apex, Graphics.FONT_XTINY, text,
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
+        // The chevron, for as long as the column is at rest.
+        if (scroll < bendRange / 6) {
+            var lineTop = apex - dc.getFontHeight(Graphics.FONT_XTINY) / 2;
+            var y = panelBottom + (lineTop - panelBottom) / 2;
+            var w = width * 2 / 100 + 4;
+            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(2);
+            dc.drawLine(cx - w, y - w / 2, cx, y + w / 2);
+            dc.drawLine(cx, y + w / 2, cx + w, y - w / 2);
+            dc.setPenWidth(1);
+        }
+    }
+
+    // A vector font the size of the small system font, for text along an
+    // arc; null where the watch has none, or the face is square.
+    private var _bentFont as Graphics.VectorFont?;
+    private var _bentFontTried as Boolean = false;
+
+    private function bentFont(dc as Dc) as Boolean {
+        if (_bentFontTried) { return _bentFont != null; }
+        _bentFontTried = true;
+        var shape = System.getDeviceSettings().screenShape;
+        if (shape != System.SCREEN_SHAPE_ROUND) { return false; }
+        if (!(Graphics has :getVectorFont) || !(dc has :drawRadialText)) { return false; }
+        _bentFont = Graphics.getVectorFont({
+            :face => ["RobotoCondensedRegular", "RobotoRegular", "RobotoCondensedBold", "RobotoBold"],
+            :size => dc.getFontHeight(Graphics.FONT_XTINY) * 9 / 10
+        });
+        return _bentFont != null;
     }
 
     // The symbol on a white panel of [side], the quiet zone its margin: one
@@ -229,10 +293,10 @@ class CardView extends WatchUi.View {
         var width = dc.getWidth();
         var height = dc.getHeight();
         var cx = width / 2;
-        var left = width * 14 / 100;
-        var right = width * 86 / 100;
-        var avatarSide = height * 26 / 100;
-        var y = top + height * 17 / 100;
+        var left = width * 8 / 100;
+        var right = width * 94 / 100;
+        var avatarSide = width * 34 / 100;
+        var y = top + height * 18 / 100;
 
         ensurePainted();
 
@@ -246,7 +310,7 @@ class CardView extends WatchUi.View {
             dc.drawBitmap(left + (avatarSide - mark.getWidth()) / 2, y + (avatarSide - mark.getHeight()) / 2, mark);
         }
 
-        var tx = left + avatarSide + width * 4 / 100;
+        var tx = left + avatarSide + width * 3 / 100;
         var tw = right - tx;
         var ty = y;
         var holder = card.get("holder");
@@ -255,8 +319,15 @@ class CardView extends WatchUi.View {
 
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         if (holder instanceof String && (holder as String).length() > 0) {
-            drawFitted(dc, tx, ty, Graphics.FONT_SMALL, holder as String, tw, Graphics.TEXT_JUSTIFY_LEFT);
-            ty += dc.getFontHeight(Graphics.FONT_SMALL) + 2;
+            // Up to two lines, as on Wear, and a smaller face before an
+            // ellipsis: a name cut short is the one thing this row must not do.
+            var name = holder as String;
+            var nameFont = Graphics.FONT_TINY;
+            if (dc.getTextWidthInPixels(name, nameFont) > 2 * tw - 8) { nameFont = Graphics.FONT_XTINY; }
+            var wrapped = Graphics.fitTextToArea(name, nameFont, tw, 2 * dc.getFontHeight(nameFont) + 4, true);
+            var lines = wrapped != null ? (wrapped as String) : name;
+            dc.drawText(tx, ty, nameFont, lines, Graphics.TEXT_JUSTIFY_LEFT);
+            ty += dc.getTextDimensions(lines, nameFont)[1] + 3;
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         if (number instanceof String) {
@@ -265,7 +336,7 @@ class CardView extends WatchUi.View {
         }
 
         // The art - or a card-shaped blank - beside the status and the plan.
-        var artW = width * 20 / 100;
+        var artW = tw * 42 / 100;
         var artH = artW * 27 / 42;
         var art = _art != null ? (_art as Avatar.Builder).bitmap : null;
         if (art != null) {
@@ -290,7 +361,7 @@ class CardView extends WatchUi.View {
 
         // Centred under the row: the visits, the lease, the way back.
         var y2 = ty > y + avatarSide ? ty : y + avatarSide;
-        y2 += height * 3 / 100;
+        y2 += height * 4 / 100;
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         var leftCount = Custody.visitsLeft();
         var used = Custody.visitsUsed();
