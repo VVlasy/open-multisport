@@ -158,19 +158,20 @@ class CardView extends WatchUi.View {
     private function drawCentred(dc as Dc, lines as Array<String>, colour as Number) as Void {
         var width = dc.getWidth();
         var height = dc.getHeight();
-        var fonts = [Graphics.FONT_SMALL, Graphics.FONT_XTINY, Graphics.FONT_XTINY] as Array<Number>;
+        var fonts = [Graphics.FONT_SMALL, Graphics.FONT_XTINY, Graphics.FONT_XTINY] as Array<Graphics.FontDefinition>;
         var y = height / 2 - 40;
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
         for (var i = 0; i < lines.size(); i++) {
             var font = fonts[i < fonts.size() ? i : fonts.size() - 1];
             if (i == 1) { dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT); }
-            var wrapped = Graphics.fitTextToArea(lines[i], font, width - 40, height, true);
+            var fitted = Graphics.fitTextToArea(lines[i], font, width - 40, height, true);
+            var wrapped = fitted != null ? (fitted as String) : lines[i];
             dc.drawText(width / 2, y, font, wrapped, Graphics.TEXT_JUSTIFY_CENTER);
             y += dc.getTextDimensions(wrapped, font)[1] + 6;
         }
     }
 
-    private function str(id as Symbol) as String {
+    private function str(id as ResourceId) as String {
         return WatchUi.loadResource(id) as String;
     }
 }

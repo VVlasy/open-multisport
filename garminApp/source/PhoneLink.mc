@@ -65,8 +65,9 @@ class PhoneLink {
         }
         // Custody on the phone with the card sent whole again: the phone has
         // the id, and the copy kept for the reclaim answer can go.
+        var hasId = payload.get("hasInstallationId");
         if (Custody.custody().equals("PHONE") && payload.get("card") instanceof Dictionary
-            && payload.get("hasInstallationId") == true) {
+            && hasId instanceof Boolean && (hasId as Boolean)) {
             Custody.clearReturnOutbox();
         }
         _onChange.invoke();
@@ -97,7 +98,7 @@ class PhoneLink {
             "custody" => Custody.custody(),
             "custodyAt" => Custody.custodyAt().toString(),
             "custodyChanged" => custodyChanged
-        } as Dictionary;
+        } as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
         var returning = Custody.returnOutbox();
         if (returning != null) {
             // The one time after a transfer that the id crosses the link.

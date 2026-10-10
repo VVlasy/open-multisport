@@ -16,8 +16,11 @@ review is lighter than Apple's but it is a review.
       or whose display is a size you have seen the code scan from. A product
       you have never run the app on is a product that will get a one-star
       review when the QR does not fit.
-- [ ] The launcher icon is the real mark, not the placeholder
-      `resources/drawables/launcher_icon.png` (40x40 PNG; the SDK scales it).
+- [x] The launcher icon is the real mark: `resources/drawables/launcher_icon.png`
+      is the Android app's 240x240 `logo_mark.png`, and the SDK scales it down
+      to each product's launcher size (54 to 70 px) at build time. The build
+      warns about the size difference once per product; that is the scaling,
+      not a problem.
 
 ## 1. Developer account
 

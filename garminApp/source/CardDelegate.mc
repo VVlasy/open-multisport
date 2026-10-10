@@ -17,9 +17,10 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
-        if (_link != null) {
-            _link.requestSnapshot();
-            _link.checkIn();
+        var link = _link;
+        if (link != null) {
+            link.requestSnapshot();
+            link.checkIn();
         }
         _view.reload();
         return true;

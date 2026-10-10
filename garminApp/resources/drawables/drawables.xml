@@ -1,5 +1,7 @@
 <drawables>
-    <!-- 40x40 is the launcher size most round faces use; the SDK scales it
-         for the rest. Replace with the real mark before a store submission. -->
+    <!-- The app's mark, the same 240x240 PNG the Android app draws, on a
+         transparent ground. Every product wants a different launcher size
+         (54 to 70 px across the manifest); the SDK scales this down at build
+         time, so one source bigger than any of them is right. -->
     <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
 </drawables>

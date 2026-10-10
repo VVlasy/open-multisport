@@ -34,6 +34,18 @@ repository's CI. Three steps, once per machine:
    for your watch. It puts SDKs under `%APPDATA%\Garmin\ConnectIQ\Sdks`
    (Windows) or `~/Library/Application Support/Garmin/ConnectIQ/Sdks` (macOS)
    and the build scripts find the current one from `current-sdk.cfg`.
+
+   The compiler needs a definition per product (`Devices/<product>/
+   compiler.json` and friends) for every id in `manifest.xml`; the
+   simulator needs the firmware images and fonts next to them. The SDK
+   Manager installs both. Without its GUI - a build box, or a shell -
+   `connect-iq-sdk-manager` (<https://github.com/lindell/connect-iq-sdk-manager-cli>,
+   `brew install lindell/connect-iq-sdk-manager-cli/connect-iq-sdk-manager`)
+   does the same from a terminal: `login`, then `sdk set '^9.2'` and
+   `device download --manifest manifest.xml` (add `-F` for the simulator
+   fonts). The SDK itself is a public download, listed at
+   <https://developer.garmin.com/downloads/connect-iq/sdks/sdks.json>;
+   the device files are what the Garmin sign-in is for.
 2. **A developer key.** Every build is signed with it, and the store ties an
    app to the key it was first uploaded with - keep it, and keep it out of
    the repo (`.gitignore` already excludes `developer_key*`):
@@ -59,7 +71,17 @@ install.
 .\build.ps1 -Simulate             # the simulator, with the phone side faked by the SDK
 .\build.ps1 -Sideload             # watch plugged in over USB and mounted as a drive
 .\build.ps1 -Package              # the store upload (.iq), all products
+.\build.ps1 -Strict               # the compiler's strict type check
 ```
+
+`build.sh` takes the same flags spelled `-d`, `-r`, `--simulate`,
+`--sideload`, `--package`, `--strict`.
+
+Run the strict build before committing. The default build type-checks
+gradually, and a Monkey C cast is a promise the compiler takes at its word:
+`toUtf8Array() as ByteArray` compiled cleanly and would have thrown on the
+wrist at the first attestation, because the method returns an Array of
+Numbers and `Hash.update` wants a ByteArray. `-l 3` is what caught it.
 
 A watch over USB mounts as a drive with a `GARMIN` folder; the `.prg` goes to
 `GARMIN\Apps\`. Unplug, and the app appears under the watch's apps or

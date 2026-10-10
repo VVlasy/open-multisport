@@ -190,7 +190,7 @@ module QrCode {
         }
 
         private function alphanumericValues(chars as Array<Char>) as Array<Number>? {
-            var values = new [chars.size()];
+            var values = new [chars.size()] as Array<Number>;
             for (var i = 0; i < chars.size(); i++) {
                 var index = ALPHANUMERICS.find(chars[i].toString());
                 if (index == null) { return null; }
@@ -266,7 +266,7 @@ module QrCode {
         var shortLength = raw / blocks;
 
         var divisor = reedSolomonDivisor(eccLength);
-        var padded = new [blocks];
+        var padded = new [blocks] as Array<ByteArray>;
         var cursor = 0;
         for (var index = 0; index < blocks; index++) {
             var dataLength = shortLength - eccLength + (index < shortBlocks ? 0 : 1);
@@ -588,7 +588,7 @@ module QrCode {
         if (version <= 1) { return []; }
         var count = version / 7 + 2;
         var step = version == 32 ? 26 : (version * 4 + count * 2 + 1) / (count * 2 - 2) * 2;
-        var result = new [count];
+        var result = new [count] as Array<Number>;
         var position = version * 4 + 10;
         for (var i = count - 1; i >= 1; i--) {
             result[i] = position;

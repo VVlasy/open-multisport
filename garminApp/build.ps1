@@ -24,13 +24,19 @@
 
 .PARAMETER Package
   Build the store upload (.iq) for every product in the manifest.
+
+.PARAMETER Strict
+  Compile with the compiler's strict type check (-l 3). The default build
+  checks gradually and lets a wrong cast through to the wrist; strict
+  catches it at the desk.
 #>
 param(
     [string] $Device = "fenix7",
     [switch] $Release,
     [switch] $Sideload,
     [switch] $Simulate,
-    [switch] $Package
+    [switch] $Package,
+    [switch] $Strict
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,6 +87,7 @@ if ($Package) {
 $out = Join-Path $bin "OpenMultisport-$Device.prg"
 $flags = @("-d", $Device, "-o", $out, "-f", $jungle, "-y", $key, "-w")
 if ($Release) { $flags += "-r" }
+if ($Strict) { $flags += @("-l", "3") }
 & $monkeyc @flags
 if ($LASTEXITCODE -ne 0) { throw "monkeyc failed" }
 Write-Host "Built: $out"

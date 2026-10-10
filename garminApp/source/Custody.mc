@@ -69,7 +69,7 @@ module Custody {
     }
 
     function hasDrifted() as Boolean {
-        return Storage.getValue(K_DRIFT) == true;
+        return readBool(K_DRIFT);
     }
 
     function returnOutbox() as String? {
@@ -83,7 +83,7 @@ module Custody {
     }
 
     function isRevokeAcknowledged() as Boolean {
-        return Storage.getValue(K_REVOKE_ACK) == true;
+        return readBool(K_REVOKE_ACK);
     }
 
     // This watch's own id, minted once per install, so a card handed to one
@@ -143,7 +143,7 @@ module Custody {
                 var id = (credential as Dictionary).get("installationId");
                 if (id instanceof String) { Storage.setValue(K_INSTALLATION_ID, (id as String).toLower()); }
             }
-            if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue); }
+            if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue as Dictionary<Storage.KeyType, Storage.ValueType>); }
             // The hand-off itself is the first verification: the phone
             // confirmed the registration when it built the card it is handing
             // over. The lease runs from that refresh, not from arrival.
@@ -183,7 +183,7 @@ module Custody {
             Storage.deleteValue(K_INSTALLATION_ID);
             Storage.deleteValue(K_VERIFIED_AT);
             var cardValue = message.get("card");
-            if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue); }
+            if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue as Dictionary<Storage.KeyType, Storage.ValueType>); }
         }
         Storage.setValue(K_CUSTODY, next);
         return true;
@@ -230,7 +230,7 @@ module Custody {
     // byte for byte what DeviceFingerprint.of produces in the shared core.
     function fingerprintOf(installationId as String) as String {
         var hash = new Cryptography.Hash({ :algorithm => Cryptography.HASH_SHA256 });
-        hash.update((installationId.toLower() as String).toUtf8Array() as ByteArray);
+        hash.update(utf8Bytes(installationId.toLower()));
         var digest = hash.digest();
         return (StringUtil.convertEncodedString(digest, {
             :fromRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY,
@@ -248,7 +248,22 @@ module Custody {
         return Time.now().value().toLong() * 1000l;
     }
 
-    private function readLong(key as String) as Long {
+    function readBool(key as String) as Boolean {
+        var value = Storage.getValue(key);
+        return value instanceof Boolean && (value as Boolean);
+    }
+
+    // String.toUtf8Array() is an Array of Numbers and Hash.update takes a
+    // ByteArray; a cast between the two is compile-time only, so the bytes
+    // are copied. The id is a GUID, so this is 36 bytes.
+    function utf8Bytes(text as String) as ByteArray {
+        var numbers = text.toUtf8Array();
+        var bytes = new [numbers.size()]b;
+        for (var i = 0; i < numbers.size(); i++) { bytes[i] = numbers[i]; }
+        return bytes;
+    }
+
+    function readLong(key as String) as Long {
         var value = Storage.getValue(key);
         if (value instanceof String) {
             var parsed = (value as String).toLong();
@@ -259,7 +274,7 @@ module Custody {
 
     // A random hex id. Not a GUID - nothing here derives from it - just a
     // name this watch answers to, stable per install.
-    private function mintDeviceId() as String {
+    function mintDeviceId() as String {
         var out = "garmin-";
         var hex = "0123456789abcdef";
         var seed = Time.now().value();

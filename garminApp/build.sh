@@ -7,10 +7,11 @@
 #   ./build.sh --simulate            # run in the simulator
 #   ./build.sh --sideload            # copy to a USB-mounted watch
 #   ./build.sh --package             # the store upload (.iq)
+#   ./build.sh --strict              # the compiler's strict type check (-l 3)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-device="fenix7"; release=""; sideload=""; simulate=""; package=""
+device="fenix7"; release=""; sideload=""; simulate=""; package=""; typecheck=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -d) device="$2"; shift ;;
@@ -18,6 +19,7 @@ while [ $# -gt 0 ]; do
     --sideload) sideload=1 ;;
     --simulate) simulate=1 ;;
     --package) package=1 ;;
+    --strict) typecheck="-l 3" ;;
     *) echo "unknown flag $1" >&2; exit 2 ;;
   esac
   shift
@@ -42,7 +44,7 @@ if [ -n "$package" ]; then
 fi
 
 out="bin/OpenMultisport-$device.prg"
-"$sdk/bin/monkeyc" -d "$device" -o "$out" -f monkey.jungle -y "$key" -w $release
+"$sdk/bin/monkeyc" -d "$device" -o "$out" -f monkey.jungle -y "$key" -w $release $typecheck
 echo "Built: $out"
 
 if [ -n "$sideload" ]; then
