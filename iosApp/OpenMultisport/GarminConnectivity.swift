@@ -47,7 +47,9 @@ final class GarminConnectivity: NSObject, ObservableObject {
     var hasWatchWithApp: Bool { devices.contains { $0.appInstalled } }
 
     private var sdkDevices: [UUID: IQDevice] = [:]
-    private let watchApp: IQApp
+    /// The watch app's Connect IQ id. An `IQApp` in this SDK is an app *on a
+    /// device*, so one is made per device from this, in `app(on:)`.
+    private let appUuid: UUID
     private var didActivate = false
 
     private let defaults = UserDefaults.standard
@@ -58,8 +60,15 @@ final class GarminConnectivity: NSObject, ObservableObject {
     private let devicesKey = "garmin.devices"
 
     private override init() {
-        watchApp = IQApp(uuid: UUID(uuidString: Self.uuidString(from: GarminSync.shared.APP_ID))!, store: nil, name: "Open Multisport")
+        appUuid = UUID(uuidString: Self.uuidString(from: GarminSync.shared.APP_ID))!
         super.init()
+    }
+
+    /// The watch app as installed on one device. The store id is only used
+    /// to deep-link the Connect IQ Store, which this app never does, so the
+    /// app id stands in for it.
+    private func app(on device: IQDevice) -> IQApp {
+        IQApp(uuid: appUuid, store: appUuid, device: device)
     }
 
     /// A 32-hex Connect IQ app id, as a UUID string the SDK takes.
@@ -107,14 +116,14 @@ final class GarminConnectivity: NSObject, ObservableObject {
     }
 
     private func probeApp(on device: IQDevice) {
-        ConnectIQ.sharedInstance().getAppStatus(watchApp.withDevice(device)) { [weak self] status in
+        ConnectIQ.sharedInstance().getAppStatus(app(on: device)) { [weak self] status in
             guard let self else { return }
             let installed = status?.isInstalled ?? false
             DispatchQueue.main.async {
                 self.update(device.uuid) { $0.appInstalled = installed }
             }
             if installed {
-                ConnectIQ.sharedInstance().register(forAppMessages: self.watchApp.withDevice(device), delegate: self)
+                ConnectIQ.sharedInstance().register(forAppMessages: self.app(on: device), delegate: self)
             }
         }
     }
@@ -199,7 +208,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
     private func send(_ message: [String: Any], to deviceId: UUID? = nil) {
         let target = deviceId ?? defaults.string(forKey: holderKey).flatMap(UUID.init(uuidString:))
         for (id, device) in sdkDevices where target == nil || id == target {
-            ConnectIQ.sharedInstance().sendMessage(message, to: watchApp.withDevice(device), progress: nil) { status in
+            ConnectIQ.sharedInstance().sendMessage(message, to: app(on: device), progress: nil) { status in
                 if status != .success {
                     print("[garmin-sync] send to \(device.friendlyName ?? "Garmin"): \(status.rawValue)")
                 }
@@ -256,8 +265,9 @@ final class GarminConnectivity: NSObject, ObservableObject {
     private func restoreDevices() {
         guard let rows = defaults.array(forKey: devicesKey) as? [[String: String]] else { return }
         for row in rows {
-            guard let idText = row["id"], let id = UUID(uuidString: idText) else { continue }
-            let device = IQDevice(id: id, modelName: row["name"] ?? "Garmin", friendlyName: row["name"] ?? "Garmin")
+            guard let idText = row["id"], let id = UUID(uuidString: idText),
+                  let device = IQDevice(id: id, modelName: row["name"] ?? "Garmin", friendlyName: row["name"] ?? "Garmin")
+            else { continue }
             sdkDevices[id] = device
             devices.append(GarminDevice(id: id, name: row["name"] ?? "Garmin", connected: false, appInstalled: false))
             ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
@@ -279,7 +289,8 @@ extension GarminConnectivity: IQAppMessageDelegate {
     func receivedMessage(_ message: Any, from app: IQApp) {
         guard let payload = message as? [AnyHashable: Any],
               let statement = GarminSync.shared.decodeStatement(payload: payload) else { return }
-        DispatchQueue.main.async { self.handle(statement, from: app.device) }
+        guard let device = app.device else { return }
+        DispatchQueue.main.async { self.handle(statement, from: device) }
     }
 }
 

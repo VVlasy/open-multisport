@@ -68,6 +68,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// published so the UI re-renders the moment the watch answers.
     @Published private(set) var isReturnPending = false
 
+    /// Set by the UI so the screen redraws the code the moment the id is
+    /// back. Absent in a background launch, where the next launch reads the
+    /// restored card from the cache anyway.
+    var onInstallationReturned: (() -> Void)?
+
     @Published private(set) var lastSyncedAt: Date?
 
     // There is deliberately no "is the watch nearby" here any more. The phone
@@ -751,11 +756,6 @@ extension PhoneConnectivity: WCSessionDelegate {
             }
         }
     }
-
-    /// Set by the UI so the screen redraws the code the moment the id is
-    /// back. Absent in a background launch, where the next launch reads the
-    /// restored card from the cache anyway.
-    var onInstallationReturned: (() -> Void)?
 
     /// A queued transfer reaching the watch is contact evidence in its own
     /// right, and the only kind that needs nobody to open anything. watchOS

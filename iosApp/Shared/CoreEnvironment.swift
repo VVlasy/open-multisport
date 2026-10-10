@@ -135,7 +135,9 @@ enum CoreEnvironment {
         // Not gated on the provider: the demo backend takes the same id as its
         // own registered install, so generate mode behaves there exactly as it
         // does against MultiSport - which is the point of having a demo.
-        let mode: DeviceIdentityMode = loginDeviceMode == "generate" ? .generate : .copy
+        // Kotlin/Native exports the COPY entry as `theCopy`: `copy` would
+        // collide with NSObject's class method of that name.
+        let mode: DeviceIdentityMode = loginDeviceMode == "generate" ? .generate : .theCopy
         let store = KeychainSecureStore()
         // The demo's "server side" lives in the same Keychain, attached here so
         // a demo registration survives a relaunch the way a real one does. The
