@@ -40,7 +40,7 @@ repository's CI. Three steps, once per machine:
    simulator needs the firmware images and fonts next to them. The SDK
    Manager installs both. Without its GUI - a build box, or a shell -
    `connect-iq-sdk-manager` (<https://github.com/lindell/connect-iq-sdk-manager-cli>,
-   `brew install lindell/connect-iq-sdk-manager-cli/connect-iq-sdk-manager`)
+   `brew install lindell/connect-iq-sdk-manager-cli/connect-iq-sdk-manager-cli`)
    does the same from a terminal: `login`, then `sdk set '^9.2'` and
    `device download --manifest manifest.xml` (add `-F` for the simulator
    fonts). The SDK itself is a public download, listed at
