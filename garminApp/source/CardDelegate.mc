@@ -91,7 +91,12 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             _tappedAt = now;
             return true;
         }
-        if (now - _tappedAt < 400 || now - _dragStoppedAt < 300 || _dragStartY >= 0) { return false; }
+        // Only a drag that really travelled stands in the way: a quick tap
+        // can begin as a drag that never moves, and that must not silence
+        // the release that is the tap.
+        if (now - _tappedAt < 400) { return false; }
+        if (now - _dragStoppedAt < 300 && _dragTravel > TAP_TRAVEL) { return false; }
+        _dragStartY = -1;
         _touchY = -1;
         return tapped(xy[0], xy[1]);
     }
@@ -105,7 +110,8 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             _tappedAt = System.getTimer();
             return true;
         }
-        if (System.getTimer() - _tappedAt < 400 || _dragStartY >= 0) { return false; }
+        if (System.getTimer() - _tappedAt < 400) { return false; }
+        _dragStartY = -1;
         return tapped(xy[0], xy[1]);
     }
 
@@ -202,7 +208,7 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             _dragY = y;
         } else {
             _dragStoppedAt = System.getTimer();
-            if (_dragStartY >= 0 && _dragTravel <= TAP_TRAVEL && System.getTimer() - _dragStartedAt <= TAP_MILLIS) {
+            if (_dragStartY >= 0 && _dragTravel <= TAP_TRAVEL && System.getTimer() - _dragStartedAt <= TAP_MILLIS && System.getTimer() - _tappedAt >= 400) {
                 // Barely moved, over quickly: a tap, where it began. The
                 // few pixels it scrolled are put back.
                 var startX = _dragStartX;
