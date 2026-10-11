@@ -94,6 +94,28 @@ class CardView extends WatchUi.View {
     private var _card as Dictionary?;
     private var _cardDirty as Boolean = true;
     private var _mediaDirty as Boolean = true;
+    // Everything else a frame needs that Storage, the clock or the lease
+    // decide - whether a code may be drawn, the clock, the status, the
+    // visits, the photo's standing, the sentences for a withheld code, the
+    // name's wrap - refreshed once a second and on every message from the
+    // phone, not once a frame: a scroll draws dozens of frames a second and
+    // none of it changes between them.
+    private var _factsAt as Long = -1l;
+    private var _signedOut as Boolean = false;
+    private var _canShow as Boolean = false;
+    private var _mirroring as Boolean = false;
+    private var _clock as String = "";
+    private var _statusText as String = "";
+    private var _statusColour as Number = Graphics.COLOR_LT_GRAY;
+    private var _visitsLine as String?;
+    private var _photoLine as String?;
+    private var _photoColour as Number = Graphics.COLOR_LT_GRAY;
+    private var _unavailable as Array<String>?;
+    private var _unavailableColour as Number = Graphics.COLOR_LT_GRAY;
+    private var _nameLines as String?;
+    private var _nameFont as Graphics.FontDefinition = Graphics.FONT_TINY;
+    private var _nameHeight as Number = 0;
+    private var _nameWidth as Number = -1;
     private var _strings as Dictionary<ResourceId, String> = {} as Dictionary<ResourceId, String>;
     private var _round as Boolean? = null;
 
@@ -183,6 +205,7 @@ class CardView extends WatchUi.View {
         _tooLong = false;
         _cardDirty = true;
         _mediaDirty = true;
+        _nameLines = null;
         _fitCache = {} as Dictionary<String, String>;
         dropAll();
         WatchUi.requestUpdate();
@@ -261,12 +284,9 @@ class CardView extends WatchUi.View {
         // The page under it keeps its place and comes back as it was.
         if (_showingPhoto && drawPhotoFull(dc)) { return; }
 
-        if (_cardDirty) {
-            _card = Custody.card();
-            _cardDirty = false;
-        }
+        refreshFacts(nowMillis);
         var card = _card;
-        if (card == null || Custody.isSignedOut()) {
+        if (card == null || _signedOut) {
             _contentHeight = height;
             drawCentred(dc, [str(Rez.Strings.NoCard), str(Rez.Strings.NoCardDetail)], Graphics.COLOR_LT_GRAY, height / 2 - 40);
             return;
@@ -284,6 +304,44 @@ class CardView extends WatchUi.View {
         var top = -scrollOffset.toNumber();
         if (top + height > 0) { drawCodeScreen(dc, top, nowMillis, card); }
         if (top + profileTop < height) { drawProfile(dc, top + profileTop, nowMillis, card); }
+    }
+
+    // The once-a-second reads: see the fields above.
+    private function refreshFacts(nowMillis as Long) as Void {
+        if (!_cardDirty && _factsAt >= 0l && nowMillis - _factsAt < 1000l) { return; }
+        _factsAt = nowMillis;
+        if (_cardDirty) {
+            _card = Custody.card();
+            _cardDirty = false;
+        }
+        _clock = clockNow();
+        _signedOut = Custody.isSignedOut();
+        var card = _card;
+        if (card == null) { return; }
+        _canShow = Custody.canShowCode(nowMillis);
+        _mirroring = Custody.isMirroring();
+        var statusLine = cardStatusLine(card);
+        _statusText = statusLine[0] as String;
+        _statusColour = statusLine[1] as Number;
+        var leftCount = Custody.visitsLeft();
+        var used = Custody.visitsUsed();
+        if (leftCount >= 0) {
+            _visitsLine = Lang.format(str(Rez.Strings.LeftThisPeriod), [leftCount]);
+        } else if (used >= 0) {
+            _visitsLine = Lang.format(str(Rez.Strings.VisitsUsed), [used]);
+        } else {
+            _visitsLine = null;
+        }
+        if (Custody.isPhotoRejected()) {
+            _photoLine = str(Rez.Strings.PhotoRejectedLine);
+            _photoColour = Graphics.COLOR_RED;
+        } else if (Custody.isPhotoPending()) {
+            _photoLine = str(Rez.Strings.PhotoPendingLine);
+            _photoColour = Graphics.COLOR_ORANGE;
+        } else {
+            _photoLine = null;
+        }
+        _unavailable = _canShow ? null : unavailableLines(card);
     }
 
     // The strip above and below the code's panel: what the inscribed square
@@ -315,9 +373,9 @@ class CardView extends WatchUi.View {
 
         // The clock, in the strip above, as the Wear app keeps the system's.
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, top + gap / 2, Graphics.FONT_XTINY, clockNow(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, top + gap / 2, Graphics.FONT_XTINY, _clock, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        var canShow = Custody.canShowCode(nowMillis);
+        var canShow = _canShow;
         if (canShow != _codeShown) {
             _codeShown = canShow;
             var last = Custody.lastPhoneContact();
@@ -327,13 +385,14 @@ class CardView extends WatchUi.View {
         }
         // A mirror keeps the phone talking: a check-in every minute, which
         // the phone answers with the sync, is what keeps the code drawn.
-        if (Custody.isMirroring() && nowMillis - _lastPing >= Custody.MIRROR_PING_MILLIS) {
+        if (_mirroring && nowMillis - _lastPing >= Custody.MIRROR_PING_MILLIS) {
             _lastPing = nowMillis;
             getApp().pingPhone();
         }
         if (!canShow) {
             dropQr();
-            drawUnavailable(dc, panelTop + side / 2 - 40, card);
+            var lines = _unavailable;
+            if (lines != null) { drawCentred(dc, lines, _unavailableColour, panelTop + side / 2 - 40); }
             return;
         }
         if (_tooLong) {
@@ -540,13 +599,19 @@ class CardView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         if (holder instanceof String && (holder as String).length() > 0) {
             // Up to two lines, as on Wear, and a smaller face before an
-            // ellipsis: a name cut short is the one thing this row must not do.
-            var name = holder as String;
-            var nameFont = Graphics.FONT_TINY;
-            if (dc.getTextWidthInPixels(name, nameFont) > 2 * tw - 8) { nameFont = Graphics.FONT_XTINY; }
-            var lines = fitted(name, nameFont, tw, 2 * dc.getFontHeight(nameFont) + 4);
-            dc.drawText(tx, ty, nameFont, lines, Graphics.TEXT_JUSTIFY_LEFT);
-            ty += dc.getTextDimensions(lines, nameFont)[1] + 3;
+            // ellipsis: a name cut short is the one thing this row must not
+            // do. Wrapped and measured once per width.
+            if (_nameLines == null || _nameWidth != tw) {
+                var name = holder as String;
+                var nameFont = Graphics.FONT_TINY;
+                if (dc.getTextWidthInPixels(name, nameFont) > 2 * tw - 8) { nameFont = Graphics.FONT_XTINY; }
+                _nameLines = fitted(name, nameFont, tw, 2 * dc.getFontHeight(nameFont) + 4);
+                _nameFont = nameFont;
+                _nameHeight = dc.getTextDimensions(_nameLines as String, nameFont)[1];
+                _nameWidth = tw;
+            }
+            dc.drawText(tx, ty, _nameFont, _nameLines as String, Graphics.TEXT_JUSTIFY_LEFT);
+            ty += _nameHeight + 3;
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         if (number instanceof String) {
@@ -568,9 +633,8 @@ class CardView extends WatchUi.View {
         }
         var sx = tx + artW + width * 2 / 100;
         var sw = right - sx;
-        var statusLine = cardStatusLine(card);
-        dc.setColor(statusLine[1] as Number, Graphics.COLOR_TRANSPARENT);
-        drawFitted(dc, sx, ty, Graphics.FONT_XTINY, statusLine[0] as String, sw, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.setColor(_statusColour, Graphics.COLOR_TRANSPARENT);
+        drawFitted(dc, sx, ty, Graphics.FONT_XTINY, _statusText, sw, Graphics.TEXT_JUSTIFY_LEFT);
         var lineHeight = dc.getFontHeight(Graphics.FONT_XTINY);
         if (plan instanceof String && (plan as String).length() > 0) {
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
@@ -582,24 +646,16 @@ class CardView extends WatchUi.View {
         var y2 = ty > y + avatarSide ? ty : y + avatarSide;
         y2 += height * 4 / 100;
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        var leftCount = Custody.visitsLeft();
-        var used = Custody.visitsUsed();
-        if (leftCount >= 0) {
-            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, Lang.format(str(Rez.Strings.LeftThisPeriod), [leftCount]), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
-            y2 += lineHeight + 2;
-        } else if (used >= 0) {
-            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, Lang.format(str(Rez.Strings.VisitsUsed), [used]), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
+        var visits = _visitsLine;
+        if (visits != null) {
+            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, visits, width - 60, Graphics.TEXT_JUSTIFY_CENTER);
             y2 += lineHeight + 2;
         }
         // The photo's standing, when it is in the way of the code.
-        if (Custody.isPhotoRejected()) {
-            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, str(Rez.Strings.PhotoRejectedLine), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
-            y2 += lineHeight + 2;
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        } else if (Custody.isPhotoPending()) {
-            dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
-            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, str(Rez.Strings.PhotoPendingLine), width - 60, Graphics.TEXT_JUSTIFY_CENTER);
+        var photoLine = _photoLine;
+        if (photoLine != null) {
+            dc.setColor(_photoColour, Graphics.COLOR_TRANSPARENT);
+            drawFitted(dc, cx, y2, Graphics.FONT_XTINY, photoLine, width - 60, Graphics.TEXT_JUSTIFY_CENTER);
             y2 += lineHeight + 2;
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         }
@@ -646,7 +702,7 @@ class CardView extends WatchUi.View {
 
     // Why there is no code, in the panel's slot: the same sentences as before
     // the card page existed, with the card's number under them.
-    private function drawUnavailable(dc as Dc, y as Number, card as Dictionary) as Void {
+    private function unavailableLines(card as Dictionary) as Array<String> {
         var lines = [] as Array<String>;
         var colour = Graphics.COLOR_LT_GRAY;
         if (Custody.isPhotoRejected()) {
@@ -691,7 +747,8 @@ class CardView extends WatchUi.View {
         }
         var number = card.get("number");
         if (number instanceof String) { lines.add(number as String); }
-        drawCentred(dc, lines, colour, y);
+        _unavailableColour = colour;
+        return lines;
     }
 
     private function drawCentred(dc as Dc, lines as Array<String>, colour as Number, top as Number) as Void {
