@@ -94,8 +94,14 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
         // Only a drag that really travelled stands in the way: a quick tap
         // can begin as a drag that never moves, and that must not silence
         // the release that is the tap.
-        if (now - _tappedAt < 400) { return false; }
-        if (now - _dragStoppedAt < 300 && _dragTravel > TAP_TRAVEL) { return false; }
+        if (now - _tappedAt < 400) {
+            System.println("release skipped: tapped " + (now - _tappedAt) + " ms ago");
+            return false;
+        }
+        if (now - _dragStoppedAt < 300 && _dragTravel > TAP_TRAVEL) {
+            System.println("release skipped: drag of " + _dragTravel + " px ended " + (now - _dragStoppedAt) + " ms ago");
+            return false;
+        }
         _dragStartY = -1;
         _touchY = -1;
         return tapped(xy[0], xy[1]);

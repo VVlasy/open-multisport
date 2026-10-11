@@ -12,6 +12,9 @@ import Toybox.WatchUi;
 // So the watch keeps everything it needs in Storage, draws the code from its
 // own clock, and only ever needs the phone to renew the lease. See
 // docs/WATCH.md, "The id goes with the card", and docs/GARMIN.md.
+// Bumped by hand with each sideload worth telling apart in the log.
+const BUILD_TAG = "2026-10-11-touch4";
+
 class OpenMultisportApp extends Application.AppBase {
 
     private var _link as PhoneLink?;
@@ -60,6 +63,9 @@ class OpenMultisportApp extends Application.AppBase {
 
     (:typecheck(disableGlanceCheck))
     function getInitialView() as [Views] or [Views, InputDelegates] {
+        // The build, first thing in the log, so a log can be read against
+        // the code it came from.
+        System.println("open multisport build " + BUILD_TAG);
         _link = new PhoneLink(method(:onCustodyChanged));
         // Every launch is a contact worth recording on the phone, and an id
         // still owed to it is owed again.
