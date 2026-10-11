@@ -44,12 +44,30 @@ LANGS = ["en", "cs", "sk", "bg", "hr", "tr"]
 # The line under the name. Not the store subtitle, which has 30 characters
 # and lives in fastlane/metadata; this one has the whole page.
 TAGLINE = {
-    "en": "Check-in code everywhere you wanted it",
-    "cs": "Kód pro vstup všude, kde jste ho chtěli mít",
-    "sk": "Kód na vstup všade, kde ste ho chceli mať",
-    "bg": "Кодът за вход навсякъде, където сте го искали",
-    "hr": "Kod za ulaz svugdje gdje ste ga htjeli",
-    "tr": "Giriş kodun, istediğin her yerde",
+    "en": "Your card on Apple Watch and Garmin",
+    "cs": "Vaše karta na Apple Watch a Garminu",
+    "sk": "Vaša karta na Apple Watch a Garmine",
+    "bg": "Картата ви на Apple Watch и Garmin",
+    "hr": "Vaša kartica na Apple Watchu i Garminu",
+    "tr": "Kartın Apple Watch ve Garmin'de",
+}
+# Google Play shows the Android pair, never the Apple one.
+TAGLINE_PLAY = {
+    "en": "Your card on Wear OS and Garmin",
+    "cs": "Vaše karta na Wear OS a Garminu",
+    "sk": "Vaša karta na Wear OS a Garmine",
+    "bg": "Картата ви на Wear OS и Garmin",
+    "hr": "Vaša kartica na Wear OS-u i Garminu",
+    "tr": "Kartın Wear OS ve Garmin'de",
+}
+# The Connect IQ Store's hero: the Garmin and the phone that hands it the card.
+TAGLINE_GARMIN = {
+    "en": "Your card on your Garmin, from your phone",
+    "cs": "Vaše karta na Garminu, z telefonu",
+    "sk": "Vaša karta na Garmine, z telefónu",
+    "bg": "Картата ви на Garmin, от телефона",
+    "hr": "Vaša kartica na Garminu, s telefona",
+    "tr": "Kartın Garmin'de, telefonundan",
 }
 
 INK = (17, 17, 19)
@@ -147,29 +165,42 @@ def watch(shot, width, round_face=False):
     return body, case_r
 
 
-def garmin(shot, width):
-    """A Garmin: a round case with a thick bezel ringed with ticks, three
-    buttons on the left and two on the right, around a round screen. The
-    screen is the Wear OS capture - the Garmin page is drawn to the same
-    design, so it is the same picture - and nothing here is anyone's device
-    art."""
+BADGE = Path.home() / "Library/Application Support/Garmin/ConnectIQ/Sdks/connectiq-sdk-mac-9.2.0-2026-06-09-92a1605b2/resources/ux-guide/connect_iq_logo.png"
+
+
+def garmin(shot, width, badge=True):
+    """A Garmin: a round case with a thick bezel ringed with ticks and its
+    five buttons on the case edge where a fenix has them - two and four
+    o'clock on the right, eight, nine and ten on the left, each radial -
+    around a round screen, and under the face the Connect IQ badge Garmin
+    licenses for exactly this. The screen is the Wear OS capture: the
+    Garmin page is drawn to the same design, so it is the same picture.
+    Returns the body, the face's radius, and the face's box within the
+    body, for the shadow."""
+    import math
     bezel = round(width * 0.11)
     screen_d = width - 2 * bezel
-    btn_w = round(width * 0.075)
-    body = Image.new("RGBA", (width + 2 * btn_w, width), (0, 0, 0, 0))
+    btn_len = round(width * 0.075)
+    btn_wid = round(width * 0.13)
+    pad = btn_len + 2
+    badge_img = Image.open(BADGE).convert("RGBA") if badge else None
+    badge_w = round(width * 0.60)
+    badge_h = round(badge_img.height * badge_w / badge_img.width) if badge_img else 0
+    gap = round(width * 0.09) if badge_img else 0
+    body = Image.new("RGBA", (width + 2 * pad, width + 2 * pad + gap + badge_h), (0, 0, 0, 0))
+    cx, cy = pad + width / 2, pad + width / 2
+    # the buttons first, radial, their inner ends under the case
+    for deg in (-30, 30, 150, 180, 210):
+        reach = btn_len + round(width * 0.08)
+        btn = Image.new("RGBA", (reach, btn_wid), (0, 0, 0, 0))
+        ImageDraw.Draw(btn).rounded_rectangle((0, 0, reach - 1, btn_wid - 1), radius=btn_wid // 2, fill=EDGE)
+        rotated = btn.rotate(-deg, expand=True, resample=Image.BICUBIC)
+        r = width / 2 - round(width * 0.08) + reach / 2
+        px, py = cx + r * math.cos(math.radians(deg)), cy + r * math.sin(math.radians(deg))
+        body.alpha_composite(rotated, (round(px - rotated.width / 2), round(py - rotated.height / 2)))
     draw = ImageDraw.Draw(body)
-    ox = btn_w
-    btn_h = round(width * 0.12)
-    for fy in (0.24, 0.50, 0.76):
-        y0 = round(width * fy) - btn_h // 2
-        draw.rounded_rectangle((2, y0, ox + 10, y0 + btn_h), radius=btn_w // 2, fill=EDGE)
-    for fy in (0.26, 0.74):
-        y0 = round(width * fy) - btn_h // 2
-        draw.rounded_rectangle((ox + width - 10, y0, ox + width + btn_w - 2, y0 + btn_h), radius=btn_w // 2, fill=EDGE)
-    draw.ellipse((ox, 0, ox + width - 1, width - 1), fill=BEZEL, outline=EDGE, width=2)
+    draw.ellipse((pad, pad, pad + width - 1, pad + width - 1), fill=BEZEL, outline=EDGE, width=2)
     # the bezel's ring of ticks, the fenix family's mark
-    import math
-    cx, cy = ox + width / 2, width / 2
     r_out, r_in = width / 2 - round(width * 0.03), width / 2 - round(width * 0.075)
     for i in range(60):
         a = math.radians(i * 6)
@@ -180,8 +211,11 @@ def garmin(shot, width):
     screen = shot.convert("RGBA").resize((screen_d, screen_d), Image.LANCZOS)
     mask = Image.new("L", (screen_d, screen_d), 0)
     ImageDraw.Draw(mask).ellipse((0, 0, screen_d - 1, screen_d - 1), fill=255)
-    body.paste(screen, (ox + bezel, bezel), mask)
-    return body, width // 2
+    body.paste(screen, (pad + bezel, pad + bezel), mask)
+    if badge_img:
+        badge_img = badge_img.resize((badge_w, badge_h), Image.LANCZOS)
+        body.alpha_composite(badge_img, (round(cx - badge_w / 2), pad + width + gap))
+    return body, width // 2, (pad, pad, pad + width, pad + width)
 
 
 def app_icon(size):
@@ -219,7 +253,7 @@ def title_block(canvas, origin, max_width, icon_size, name_size, tag_size, tagli
     return y
 
 
-def cover(lang, phone_shot, watch_shot, size=(1320, 2868), garmin_shot=None):
+def cover(lang, phone_shot, watch_shot, size=(1320, 2868), garmin_shot=None, tagline=None):
     """Portrait. Name top-left, devices bottom-right, and the diagonal between
     them left white on purpose - it is what makes the page read as a cover
     rather than another screenshot. Laid out for 1320x2868 and scaled by the
@@ -231,7 +265,7 @@ def cover(lang, phone_shot, watch_shot, size=(1320, 2868), garmin_shot=None):
     # The tagline stays one line and may run past the quadrant's edge; the
     # block is still anchored top-left and the lower half is still empty.
     title_block(canvas, (margin, margin + round(40 * k)), W - 2 * margin,
-                round(190 * k), round(132 * k), round(56 * k), TAGLINE.get(lang, ""))
+                round(190 * k), round(132 * k), round(56 * k), (tagline or TAGLINE).get(lang, ""))
 
     # The phone fills the lower-right quadrant top to bottom and runs off the
     # page; the watch sits in front of its lower-left corner.
@@ -251,14 +285,14 @@ def cover(lang, phone_shot, watch_shot, size=(1320, 2868), garmin_shot=None):
     # its screen the Wear capture: the two watches the card can live on.
     if garmin_shot is not None:
         garmin_w = round(400 * k)
-        gbody, gradius = garmin(garmin_shot, garmin_w)
-        gx, gy = wx - gbody.width + round(70 * k), wy - round(120 * k)
-        shadow(canvas, (gx, gy, gx + gbody.width, gy + gbody.height), gradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
+        gbody, gradius, gface = garmin(garmin_shot, garmin_w)
+        gx, gy = wx - gbody.width + round(40 * k), H - margin - gbody.height + round(10 * k)
+        shadow(canvas, (gx + gface[0], gy + gface[1], gx + gface[2], gy + gface[3]), gradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
         canvas.alpha_composite(gbody, (gx, gy))
     return canvas.convert("RGB")
 
 
-def landscape(lang, phone_shot, watch_shot, size, android=False, garmin_shot=None):
+def landscape(lang, phone_shot, watch_shot, size, android=False, garmin_shot=None, tagline=None):
     """The page on its side: name and tagline in the upper-left quadrant, the
     phone standing in the lower-right one and running off the bottom edge so
     its code is what shows, the watch in front of its lower-left corner.
@@ -268,7 +302,7 @@ def landscape(lang, phone_shot, watch_shot, size, android=False, garmin_shot=Non
     k = H / 1320
     canvas = Image.new("RGBA", (W, H), WHITE + (255,))
     margin = round(96 * k)
-    title_block(canvas, (margin, margin), W // 2 - margin, round(200 * k), round(150 * k), round(64 * k), TAGLINE.get(lang, ""))
+    title_block(canvas, (margin, margin), W // 2 - margin, round(200 * k), round(150 * k), round(64 * k), (tagline or TAGLINE).get(lang, ""))
 
     phone_w = round(640 * k)
     body, radius = phone(phone_shot, phone_w, android=android)
@@ -288,9 +322,9 @@ def landscape(lang, phone_shot, watch_shot, size, android=False, garmin_shot=Non
     # watches the card can live on, side by side.
     if garmin_shot is not None:
         garmin_w = round(430 * k)
-        gbody, gradius = garmin(garmin_shot, garmin_w)
-        gx, gy = wx - gbody.width - round(10 * k), H - gbody.height - round(50 * k)
-        shadow(canvas, (gx, gy, gx + gbody.width, gy + gbody.height), gradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
+        gbody, gradius, gface = garmin(garmin_shot, garmin_w)
+        gx, gy = wx - gbody.width - round(10 * k), H - gbody.height - round(30 * k)
+        shadow(canvas, (gx + gface[0], gy + gface[1], gx + gface[2], gy + gface[3]), gradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
         canvas.alpha_composite(gbody, (gx, gy))
     return canvas.convert("RGB")
 
@@ -298,7 +332,7 @@ def landscape(lang, phone_shot, watch_shot, size, android=False, garmin_shot=Non
 def feature(lang, phone_shot, watch_shot):
     """1024x500, the Google Play feature graphic, with the Android phone, the
     Wear OS watch and, from the same capture, the Garmin."""
-    return landscape(lang, phone_shot, watch_shot, (1024, 500), android=True, garmin_shot=watch_shot)
+    return landscape(lang, phone_shot, watch_shot, (1024, 500), android=True, garmin_shot=watch_shot, tagline=TAGLINE_PLAY)
 
 
 def hero(lang, phone_shot, garmin_shot):
@@ -308,7 +342,7 @@ def hero(lang, phone_shot, garmin_shot):
     k = H / 1320
     canvas = Image.new("RGBA", (W, H), WHITE + (255,))
     margin = round(96 * k)
-    title_block(canvas, (margin, margin), W // 2 - margin, round(200 * k), round(150 * k), round(64 * k), TAGLINE.get(lang, ""))
+    title_block(canvas, (margin, margin), W // 2 - margin, round(200 * k), round(150 * k), round(64 * k), TAGLINE_GARMIN.get(lang, ""))
     phone_w = round(520 * k)
     body, radius = phone(phone_shot, phone_w)
     px, py = W - margin // 2 - phone_w, round(140 * k)
@@ -317,10 +351,10 @@ def hero(lang, phone_shot, garmin_shot):
     # The Garmin in front, lower-left of the phone, clear of the tagline:
     # its left edge never comes past the middle of the page.
     garmin_w = round(600 * k)
-    gbody, gradius = garmin(garmin_shot, garmin_w)
+    gbody, gradius, gface = garmin(garmin_shot, garmin_w)
     gx = max(px - gbody.width + round(160 * k), round(W * 0.50))
-    gy = H - gbody.height - round(30 * k)
-    shadow(canvas, (gx, gy, gx + gbody.width, gy + gbody.height), gradius, blur=round(40 * k), offset=(0, round(24 * k)), alpha=80)
+    gy = H - gbody.height - round(20 * k)
+    shadow(canvas, (gx + gface[0], gy + gface[1], gx + gface[2], gy + gface[3]), gradius, blur=round(40 * k), offset=(0, round(24 * k)), alpha=80)
     canvas.alpha_composite(gbody, (gx, gy))
     return canvas.convert("RGB")
 
