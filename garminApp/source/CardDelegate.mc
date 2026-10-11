@@ -50,20 +50,32 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     // The select key - or, on a touch screen, a tap that came without its
     // coordinates: then the release just before it says where it was, and
     // it is handled as the tap it is.
+    // A quick tap on this watch arrives here and nowhere else, as a bare
+    // select with no position - the START key's own event. So the tap
+    // itself is the answer: at the profile it opens the photo, at the code
+    // it goes to the profile, and a tap on the photo puts it away. Where a
+    // position is known - a held touch's release just before - it is used.
     function onSelect() as Boolean {
+        var now = System.getTimer();
         if (_view.isShowingPhoto()) {
-            _view.hidePhoto();
+            if (now - _tappedAt > 600) { _view.hidePhoto(); }
             return true;
         }
         // A drag just handled as a tap must not also count here.
-        if (System.getTimer() - _tappedAt < 400) { return true; }
-        if (_touchY >= 0 && System.getTimer() - _touchAt < TOUCH_MILLIS) {
+        if (now - _tappedAt < 400) { return true; }
+        if (_touchY >= 0 && now - _touchAt < TOUCH_MILLIS) {
             var x = _touchX;
             var y = _touchY;
             _touchY = -1;
             return tapped(x, y);
         }
-        _view.jump(!_view.isAtCode());
+        System.println("select, no position, " + (_view.isAtCode() ? "at code" : "at profile"));
+        if (!_view.isAtCode()) {
+            _tappedAt = now;
+            _view.showPhoto();
+            return true;
+        }
+        _view.jump(false);
         return true;
     }
 
@@ -87,8 +99,11 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
         var now = System.getTimer();
         System.println("release " + xy[0] + "," + xy[1]);
         if (_view.isShowingPhoto()) {
-            _view.hidePhoto();
-            _tappedAt = now;
+            // The release of the hold that opened it is not a tap on it.
+            if (now - _tappedAt > 600) {
+                _view.hidePhoto();
+                _tappedAt = now;
+            }
             return true;
         }
         // Only a drag that really travelled stands in the way: a quick tap
@@ -112,8 +127,10 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
         var xy = event.getCoordinates();
         System.println("hold " + xy[0] + "," + xy[1]);
         if (_view.isShowingPhoto()) {
-            _view.hidePhoto();
-            _tappedAt = System.getTimer();
+            if (System.getTimer() - _tappedAt > 600) {
+                _view.hidePhoto();
+                _tappedAt = System.getTimer();
+            }
             return true;
         }
         if (System.getTimer() - _tappedAt < 400) { return false; }
