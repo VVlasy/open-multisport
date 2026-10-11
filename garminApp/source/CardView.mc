@@ -88,6 +88,12 @@ class CardView extends WatchUi.View {
     private var _artScaledFrom as Avatar.Builder?;
     private var _artScaledW as Number = 0;
     private var _fitCache as Dictionary<String, String> = {} as Dictionary<String, String>;
+    // The card as last read from Storage, and whether the pictures there have
+    // been compared with the painted ones since the phone last spoke: both
+    // were read every frame, the photo's nine kilobytes included.
+    private var _card as Dictionary?;
+    private var _cardDirty as Boolean = true;
+    private var _mediaDirty as Boolean = true;
     private var _strings as Dictionary<ResourceId, String> = {} as Dictionary<ResourceId, String>;
     private var _round as Boolean? = null;
 
@@ -121,10 +127,17 @@ class CardView extends WatchUi.View {
     function hasPhotoAt(x as Number, y as Number) as Boolean {
         var hit = false;
         if (_avatarSide > 0) {
-            var slack = _avatarSide / 2;
-            hit = x <= _avatarX + _avatarSide + slack
-                && y >= _avatarY - slack && y <= _avatarY + _avatarSide + slack;
-            if (!hit && !isAtCode() && x < _screenWidth / 2 && y >= _screenHeight / 2) { hit = true; }
+            // At the profile, the left half of the screen is the photo, by x
+            // alone: this watch reports a held touch at y = 0, so a vertical
+            // test is a test that fails. At the code, the photo's own
+            // rectangle, when it is peeking in.
+            if (!isAtCode()) {
+                hit = x < _screenWidth / 2;
+            } else {
+                var slack = _avatarSide / 2;
+                hit = x <= _avatarX + _avatarSide + slack
+                    && y >= _avatarY - slack && y <= _avatarY + _avatarSide + slack;
+            }
         }
         System.println("tap " + x + "," + y + " photo at " + _avatarX + "," + _avatarY + " side " + _avatarSide + " -> " + hit);
         return hit;
@@ -168,6 +181,8 @@ class CardView extends WatchUi.View {
     function reload() as Void {
         _symbolSecond = -1;
         _tooLong = false;
+        _cardDirty = true;
+        _mediaDirty = true;
         _fitCache = {} as Dictionary<String, String>;
         dropAll();
         WatchUi.requestUpdate();
@@ -246,7 +261,11 @@ class CardView extends WatchUi.View {
         // The page under it keeps its place and comes back as it was.
         if (_showingPhoto && drawPhotoFull(dc)) { return; }
 
-        var card = Custody.card();
+        if (_cardDirty) {
+            _card = Custody.card();
+            _cardDirty = false;
+        }
+        var card = _card;
         if (card == null || Custody.isSignedOut()) {
             _contentHeight = height;
             drawCentred(dc, [str(Rez.Strings.NoCard), str(Rez.Strings.NoCardDetail)], Graphics.COLOR_LT_GRAY, height / 2 - 40);
@@ -760,7 +779,7 @@ class CardView extends WatchUi.View {
     // matches - the first time, after the phone sent a different picture,
     // or after the watch reclaimed the bitmap's memory.
     private function ensurePainted() as Void {
-        if (_painting != null || !Avatar.supported()) { return; }
+        if (_painting != null || !Avatar.supported() || !_mediaDirty) { return; }
         var photo = Custody.photo();
         if (photo != null && !isPainted(_avatar, photo)) {
             _painting = new Avatar.Builder(photo, Custody.photoWidth(), Custody.photoHeight(), true);
@@ -773,7 +792,11 @@ class CardView extends WatchUi.View {
             _painting = new Avatar.Builder(art, Custody.artWidth(), Custody.artHeight(), false);
             _paintingArt = true;
             startStepping();
+            return;
         }
+        // Both painted as Storage has them: nothing to compare again until
+        // the phone speaks.
+        _mediaDirty = false;
     }
 
     private function isPainted(painted as Avatar.Builder?, bytes as ByteArray) as Boolean {
@@ -803,6 +826,8 @@ class CardView extends WatchUi.View {
             if (!painting.step()) { return; }
             if (_paintingArt) { _art = painting; } else { _avatar = painting; }
             _painting = null;
+            // The other picture may be waiting its turn.
+            _mediaDirty = true;
             if (_job == null) { stopStepping(); }
             WatchUi.requestUpdate();
             return;

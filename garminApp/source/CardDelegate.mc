@@ -205,12 +205,14 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             if (_dragStartY >= 0 && _dragTravel <= TAP_TRAVEL && System.getTimer() - _dragStartedAt <= TAP_MILLIS) {
                 // Barely moved, over quickly: a tap, where it began. The
                 // few pixels it scrolled are put back.
-                System.println("drag-tap " + _dragStartX + "," + _dragStartY + " travel " + _dragTravel);
-                _view.scrollBy(-(_dragStartY - y));
+                var startX = _dragStartX;
+                var startY = _dragStartY;
+                System.println("drag-tap " + startX + "," + startY + " travel " + _dragTravel);
+                _view.scrollBy(-(startY - y));
                 _touchY = -1;
                 _dragY = -1;
                 _dragStartY = -1;
-                return tapped(_dragStartX, _dragStartY);
+                return tapped(startX, startY);
             }
             // The finger left moving: let the content run on and ease out.
             if (_lastDelta.abs() > 4) { _view.fling(_lastDelta * 6); }
