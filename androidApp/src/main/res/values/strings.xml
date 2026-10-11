@@ -94,9 +94,10 @@
     <string name="custody_action_watch">Transfer to watch</string>
     <string name="custody_action_phone">Return to phone</string>
     <string name="custody_pending_title_watch">Open the app on your watch</string>
-    <string name="custody_pending_title_phone">Returning your card</string>
+    <string name="custody_pending_title_phone">Open Open Multisport on your watch</string>
     <string name="custody_pending_detail_watch">The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this phone — you can close this and it will finish on its own next time the watch connects.</string>
-    <string name="custody_pending_detail_phone">Open OpenMultisport on your watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch connects.</string>
+    <string name="custody_pending_detail_phone">The return finishes the moment the app is open on the watch and the watch is near this phone. Nothing else is needed.</string>
+    <string name="custody_still_waiting_force">Still waiting. If the watch is lost or can\'t be reached, you can remove the card by force: it is cleared here and blocked on the watch when it next connects, and you will need to sign out and in again and verify your photo again.</string>
     <string name="custody_done_title_watch">Card is on your watch</string>
     <string name="custody_done_title_phone">Card returned</string>
     <string name="custody_done_detail_watch">Your watch has confirmed it holds the card, and can check you in on its own.</string>

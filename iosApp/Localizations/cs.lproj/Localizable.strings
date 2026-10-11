@@ -149,7 +149,6 @@
 "Return card to phone" = "Vrátit kartu do telefonu";
 "Return to iPhone" = "Vrátit do iPhonu";
 "Returning the card to this iPhone" = "Karta se vrací na tento iPhone";
-"Returning your card" = "Karta se vrací";
 "Revoke card from Apple Watch" = "Odvolat kartu z Apple Watch";
 "Revoke from Watch" = "Odvolat z hodinek";
 "Revoke from watch (48h disconnected)" = "Odvolat z hodinek (48 h bez spojení)";
@@ -380,7 +379,6 @@
 "Transfer card to your Garmin" = "Přenést kartu do hodinek Garmin";
 "Transfer card to your watch" = "Přenést kartu do hodinek";
 "Open Open Multisport on your Garmin" = "Otevřete Open Multisport na hodinkách Garmin";
-"Open the Open Multisport app on your watch to finish. The watch stops showing the code as soon as it receives this and hands the card's device id back — it happens on its own the next time the watch wakes." = "Dokončete otevřením aplikace Open Multisport na hodinkách. Jakmile to hodinky přijmou, přestanou zobrazovat kód a vrátí ID zařízení karty — stane se to samo, až se hodinky příště probudí.";
 "No watch found" = "Nenalezeny žádné hodinky";
 "No Apple Watch is paired with this iPhone, and no Garmin has been chosen in Garmin Connect. Pair an Apple Watch and install Open Multisport on it, or pick a Garmin that has the app, to check in from your wrist." = "S tímto iPhonem nejsou spárovány žádné Apple Watch a v Garmin Connect nejsou vybrány žádné hodinky Garmin. Spárujte Apple Watch a nainstalujte na ně Open Multisport, nebo vyberte Garmin s touto aplikací, abyste se mohli odbavit z ruky.";
 "Garmin Connect opens with the watches it is paired with. Pick yours with the Open Multisport app installed and come back here." = "Otevře se Garmin Connect s hodinkami, které má spárované. Vyberte ty s nainstalovanou aplikací Open Multisport a vraťte se sem.";
@@ -394,3 +392,6 @@
 "Still waiting. The Open Multisport app must be open on the watch to receive the card." = "Stále se čeká. Aby hodinky kartu přijaly, musí na nich být otevřená aplikace Open Multisport.";
 "Send again" = "Poslat znovu";
 "Cancel return" = "Zrušit vrácení";
+"Open Open Multisport on your Apple Watch" = "Otevřete Open Multisport na Apple Watch";
+"The return finishes the moment the app is open on the watch and the watch is near this iPhone. Nothing else is needed." = "Vrácení se dokončí, jakmile bude aplikace na hodinkách otevřená a hodinky budou blízko tohoto iPhonu. Nic dalšího není potřeba.";
+"Still waiting. If the watch is lost or can't be reached, you can remove the card by force: it is cleared here and blocked on the watch when it next connects, and you will need to sign out and in again and verify your photo again." = "Stále se čeká. Pokud jsou hodinky ztracené nebo nedostupné, můžete kartu odebrat násilím: tady se smaže a na hodinkách se zablokuje, jakmile se příště připojí, a budete se muset odhlásit, znovu přihlásit a znovu ověřit fotku.";

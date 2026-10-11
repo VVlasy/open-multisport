@@ -206,7 +206,7 @@ struct SettingsScreen: View {
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
             .sheet(isPresented: $showReclaimProgress) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim)
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim, onForceRemove: forceRemoveDuringReturn)
             }
             .sheet(isPresented: $showTransferProgress) {
                 CustodyProgressSheet(
@@ -1122,6 +1122,21 @@ struct SettingsScreen: View {
         if fromGarmin {
             GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
         } else {
+            connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
+    }
+
+    /// A return the watch is not answering, ended by force: the revoke, and
+    /// the Garmin forgotten along with it. The holder's kind is read from
+    /// the links, since custody has already flipped here.
+    private func forceRemoveDuringReturn() {
+        let fromGarmin = GarminConnectivity.shared.isReclaimPending
+        model.revokeFromWatch()
+        if fromGarmin {
+            GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+            GarminConnectivity.shared.forgetHolder()
+        } else {
+            connectivity.cancelReclaim()
             connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
         }
     }

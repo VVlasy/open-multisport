@@ -324,7 +324,7 @@ fun CardScreen(viewModel: CardViewModel) {
         val garminReclaimPending by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
         CustodyProgressSheet(
             handoff = Handoff.TO_PHONE,
-            onCancelReturn = viewModel::cancelReclaim,
+            onCancelReturn = viewModel::cancelReclaim, onForceRemove = viewModel::forceRemoveFromWatch,
             blocked = null,
             isPending = isReclaimPending || garminReclaimPending,
             onConfirm = viewModel::reclaimToPhone,

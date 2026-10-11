@@ -29,6 +29,8 @@ struct CustodyProgressSheet: View {
     var onTransfer: ((TransferTarget) -> Void)? = nil
     /// For a return: called off before the watch answered.
     var onCancelReturn: (() -> Void)? = nil
+    /// For a return that the watch is not answering: the card taken back by force.
+    var onForceRemove: (() -> Void)? = nil
 
     @EnvironmentObject private var connectivity: PhoneConnectivity
     @ObservedObject private var garmin = GarminConnectivity.shared
@@ -188,7 +190,7 @@ struct CustodyProgressSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                    if waitedTooLong, case .garmin? = target {
+                    if waitedTooLong, handoff == .toWatch, case .garmin? = target {
                         // Half a minute without the watch's word: the one
                         // thing that usually mends it is said again, with
                         // the hand-off sent once more.
@@ -200,6 +202,20 @@ struct CustodyProgressSheet: View {
                             waitStartedAt = nil
                             waitedTooLong = false
                             if let onTransfer, let target { onTransfer(target) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    if waitedTooLong, handoff == .toPhone {
+                        // Half a minute without the watch letting go: the way
+                        // out for a watch that is lost or cannot be reached,
+                        // with what it costs said plainly.
+                        Text("Still waiting. If the watch is lost or can't be reached, you can remove the card by force: it is cleared here and blocked on the watch when it next connects, and you will need to sign out and in again and verify your photo again.")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .multilineTextAlignment(.center)
+                        Button("Force remove from watch", role: .destructive) {
+                            onForceRemove?()
+                            dismiss()
                         }
                         .buttonStyle(.bordered)
                     }
@@ -245,7 +261,8 @@ struct CustodyProgressSheet: View {
                 if case .garmin? = target { return isPending && garmin.transferFailure == nil }
                 return false
             }()
-            guard awaitingGarmin || pendingGarmin else {
+            let pendingReturn = handoff == .toPhone && confirmed && isPending
+            guard awaitingGarmin || pendingGarmin || pendingReturn else {
                 waitStartedAt = nil
                 waitedTooLong = false
                 return
@@ -264,7 +281,7 @@ struct CustodyProgressSheet: View {
                     tint: .orange,
                     isGarmin: true
                 )
-            } else if pendingGarmin, now.timeIntervalSince(since) > 30 {
+            } else if pendingGarmin || pendingReturn, now.timeIntervalSince(since) > 30 {
                 waitedTooLong = true
             }
         }
@@ -403,7 +420,10 @@ struct CustodyProgressSheet: View {
         case .toWatch:
             if case .garmin? = target { return L("Open Open Multisport on your Garmin") }
             return L("Open the app on your Apple Watch")
-        case .toPhone: return L("Returning your card")
+        case .toPhone:
+            // The one thing that finishes it, as the title: the app on the
+            // watch, by the watch's name.
+            return garmin.isReclaimPending ? L("Open Open Multisport on your Garmin") : L("Open Open Multisport on your Apple Watch")
         }
     }
 
@@ -415,9 +435,7 @@ struct CustodyProgressSheet: View {
             // what makes it finish.
             return L("The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this iPhone — you can close this and it will finish on its own next time the watch wakes.")
         case .toPhone:
-            // Whichever watch holds it: custody has already flipped here, so
-            // the holder's kind is not something this sheet can still read.
-            return L("Open the Open Multisport app on your watch to finish. The watch stops showing the code as soon as it receives this and hands the card's device id back — it happens on its own the next time the watch wakes.")
+            return L("The return finishes the moment the app is open on the watch and the watch is near this iPhone. Nothing else is needed.")
         }
     }
 

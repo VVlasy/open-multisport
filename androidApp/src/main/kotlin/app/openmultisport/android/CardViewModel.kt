@@ -497,9 +497,15 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The revoke, for a watch that is not here to answer, and the Garmin forgotten as the watch along with it. */
     fun forceRemoveFromWatch() {
-        val fromGarmin = isHolderGarmin
-        revokeFromWatch()
+        // The holder's kind from the links too: during a return custody has
+        // already flipped here, and the client no longer names the watch.
+        val fromGarmin = isHolderGarmin || garmin.isReclaimPending.value
+        if (fromGarmin) garmin.cancelReclaim() else link.cancelReclaim()
+        client.revokeFromWatch()
+        if (fromGarmin) garmin.sendRevoke(WatchSync.REASON_WITHDRAWN, stamp = client.custodyChangedAtMillis)
+        else link.sendRevoke(WatchSync.REASON_WITHDRAWN, stamp = client.custodyChangedAtMillis)
         if (fromGarmin) garmin.forgetHolder()
+        publishFacts()
     }
 
     fun useCardHereAgain() {

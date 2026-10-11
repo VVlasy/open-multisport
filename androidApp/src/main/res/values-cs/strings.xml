@@ -80,9 +80,10 @@
     <string name="custody_action_watch">Přenést do hodinek</string>
     <string name="custody_action_phone">Vrátit do telefonu</string>
     <string name="custody_pending_title_watch">Otevřete aplikaci na hodinkách</string>
-    <string name="custody_pending_title_phone">Karta se vrací</string>
+    <string name="custody_pending_title_phone">Otevřete Open Multisport na hodinkách</string>
     <string name="custody_pending_detail_watch">Karta se předá ve chvíli, kdy ji hodinky přijmou. Dokud to nepotvrdí, zůstává tady na telefonu — tohle můžete zavřít a dokončí se to samo, až se hodinky probudí.</string>
-    <string name="custody_pending_detail_phone">Dokončete otevřením OpenMultisport na hodinkách. Jakmile to hodinky přijmou, přestanou kód zobrazovat — proběhne to samo, až se hodinky příště probudí.</string>
+    <string name="custody_pending_detail_phone">Vrácení se dokončí, jakmile bude aplikace na hodinkách otevřená a hodinky budou blízko tohoto telefonu. Nic dalšího není potřeba.</string>
+    <string name="custody_still_waiting_force">Stále se čeká. Pokud jsou hodinky ztracené nebo nedostupné, můžete kartu odebrat násilím: tady se smaže a na hodinkách se zablokuje, jakmile se příště připojí, a budete se muset odhlásit, znovu přihlásit a znovu ověřit fotku.</string>
     <string name="custody_done_title_watch">Karta je na vašich hodinkách</string>
     <string name="custody_done_title_phone">Karta vrácena</string>
     <string name="custody_done_detail_watch">Hodinky potvrdily, že kartu mají, a odbaví vás samy.</string>

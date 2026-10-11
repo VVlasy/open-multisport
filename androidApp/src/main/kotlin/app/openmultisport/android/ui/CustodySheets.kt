@@ -44,6 +44,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openmultisport.android.WatchChoice
+import kotlinx.coroutines.delay
 
 enum class Handoff { TO_WATCH, TO_PHONE }
 
@@ -64,8 +65,9 @@ fun CustodyProgressSheet(
     isPending: Boolean,
     onConfirm: () -> Unit,
     onCancelReturn: (() -> Unit)? = null,
+    onForceRemove: (() -> Unit)? = null,
     onDismiss: () -> Unit,
-) = CustodyProgressSheet(handoff, blocked, isPending, null, { onConfirm() }, onCancelReturn = onCancelReturn, onDismiss = onDismiss)
+) = CustodyProgressSheet(handoff, blocked, isPending, null, { onConfirm() }, onCancelReturn = onCancelReturn, onForceRemove = onForceRemove, onDismiss = onDismiss)
 
 /**
  * @param targets the watches a hand-off can go to. With more than one kind in
@@ -84,9 +86,21 @@ fun CustodyProgressSheet(
     onCancel: ((CardViewModel.TransferTarget?) -> Unit)? = null,
     /** For a return: called off before the watch answered. */
     onCancelReturn: (() -> Unit)? = null,
+    /** For a return the watch is not answering: the card taken back by force. */
+    onForceRemove: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var confirmed by remember { mutableStateOf(false) }
+    // Half a minute of a return without the watch letting go, and the way out
+    // for a watch that is lost or cannot be reached is offered.
+    var waitedTooLong by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmed, isPending, handoff) {
+        waitedTooLong = false
+        if (handoff == Handoff.TO_PHONE && confirmed && isPending) {
+            delay(30_000)
+            waitedTooLong = true
+        }
+    }
     // The watch taken, once a glyph has been tapped and it can take the card.
     var chosen by remember { mutableStateOf<CardViewModel.TransferTarget?>(null) }
     // Why the kind just tapped cannot take the card, shown in place of the glyphs.
@@ -245,6 +259,12 @@ fun CustodyProgressSheet(
                         color = Tone.secondary,
                         textAlign = TextAlign.Center,
                     )
+                    if (waitedTooLong && handoff == Handoff.TO_PHONE) {
+                        Text(stringResource(R.string.custody_still_waiting_force), style = MaterialTheme.typography.bodySmall, color = Tone.orange, textAlign = TextAlign.Center)
+                        TextButton(onClick = { onForceRemove?.invoke(); onDismiss() }) {
+                            Text(stringResource(R.string.settings_force_remove), color = Tone.red)
+                        }
+                    }
                 }
                 else -> {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Tone.green, modifier = Modifier.size(48.dp))

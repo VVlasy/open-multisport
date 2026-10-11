@@ -149,7 +149,6 @@
 "Return card to phone" = "Kartı telefona geri al";
 "Return to iPhone" = "iPhone'a geri al";
 "Returning the card to this iPhone" = "Kart bu iPhone'a geri dönüyor";
-"Returning your card" = "Kartınız geri dönüyor";
 "Revoke card from Apple Watch" = "Kartı Apple Watch'tan geri al";
 "Revoke from Watch" = "Saatten geri al";
 "Revoke from watch (48h disconnected)" = "Saatten geri al (48 saattir bağlantı yok)";
@@ -376,7 +375,6 @@
 "Transfer card to your Garmin" = "Kartı Garmin'inize aktar";
 "Transfer card to your watch" = "Kartı saatinize aktar";
 "Open Open Multisport on your Garmin" = "Garmin'inizde Open Multisport'u açın";
-"Open the Open Multisport app on your watch to finish. The watch stops showing the code as soon as it receives this and hands the card's device id back — it happens on its own the next time the watch wakes." = "Bitirmek için saatinizde Open Multisport uygulamasını açın. Saat bunu alır almaz kodu göstermeyi bırakır ve kartın cihaz kimliğini geri verir — saat bir sonraki uyanışında kendiliğinden olur.";
 "No watch found" = "Saat bulunamadı";
 "No Apple Watch is paired with this iPhone, and no Garmin has been chosen in Garmin Connect. Pair an Apple Watch and install Open Multisport on it, or pick a Garmin that has the app, to check in from your wrist." = "Bu iPhone ile eşlenmiş Apple Watch yok ve Garmin Connect'te Garmin seçilmemiş. Bileğinizden giriş yapmak için bir Apple Watch eşleyip üzerine Open Multisport yükleyin veya uygulamanın bulunduğu bir Garmin seçin.";
 "Garmin Connect opens with the watches it is paired with. Pick yours with the Open Multisport app installed and come back here." = "Garmin Connect eşlendiği saatlerle açılır. Open Multisport uygulaması yüklü olanınızı seçin ve buraya geri dönün.";
@@ -390,3 +388,6 @@
 "Still waiting. The Open Multisport app must be open on the watch to receive the card." = "Hâlâ bekleniyor. Saatin kartı alması için üzerinde Open Multisport uygulamasının açık olması gerekir.";
 "Send again" = "Yeniden gönder";
 "Cancel return" = "Geri getirmeyi iptal et";
+"Open Open Multisport on your Apple Watch" = "Apple Watch'ta Open Multisport'u açın";
+"The return finishes the moment the app is open on the watch and the watch is near this iPhone. Nothing else is needed." = "Geri getirme, uygulama saatte açık olduğu ve saat bu iPhone'a yakın olduğu anda tamamlanır. Başka bir şey gerekmez.";
+"Still waiting. If the watch is lost or can't be reached, you can remove the card by force: it is cleared here and blocked on the watch when it next connects, and you will need to sign out and in again and verify your photo again." = "Hâlâ bekleniyor. Saat kayıpsa veya erişilemiyorsa kartı zorla kaldırabilirsiniz: burada silinir ve saat bir sonraki bağlanışında orada engellenir; çıkış yapıp yeniden giriş yapmanız ve fotoğrafınızı yeniden doğrulamanız gerekir.";

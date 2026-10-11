@@ -80,9 +80,10 @@
     <string name="custody_action_watch">Прехвърляне в часовника</string>
     <string name="custody_action_phone">Върни на телефона</string>
     <string name="custody_pending_title_watch">Отворете приложението на часовника</string>
-    <string name="custody_pending_title_phone">Картата се връща</string>
+    <string name="custody_pending_title_phone">Отворете Open Multisport на часовника</string>
     <string name="custody_pending_detail_watch">Картата се предава в момента, в който часовникът я получи. Докато той не потвърди, тя остава тук на телефона — можете да затворите това и ще завърши само при следващото събуждане на часовника.</string>
-    <string name="custody_pending_detail_phone">Завършете, като отворите OpenMultisport на часовника. Щом часовникът получи това, спира да показва кода — ще стане от само себе си при следващото му събуждане.</string>
+    <string name="custody_pending_detail_phone">Връщането завършва в момента, в който приложението е отворено на часовника и часовникът е близо до този телефона. Нищо друго не е нужно.</string>
+    <string name="custody_still_waiting_force">Все още се чака. Ако часовникът е изгубен или недостъпен, можете да премахнете картата принудително: тя се изтрива тук и се блокира на часовника при следващото му свързване, а вие ще трябва да излезете, да влезете отново и да потвърдите снимката си отново.</string>
     <string name="custody_done_title_watch">Картата е на вашия часовника</string>
     <string name="custody_done_title_phone">Картата е върната</string>
     <string name="custody_done_detail_watch">Часовникът потвърди, че картата е у него, и може да ви чекира сам.</string>

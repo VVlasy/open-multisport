@@ -168,7 +168,7 @@ struct CardScreen: View {
                 )
             }
             .sheet(isPresented: $showReclaimSheet) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim)
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim, onForceRemove: forceRemoveDuringReturn)
             }
             .sheet(isPresented: $showCardSetup, onDismiss: {
                 // Cancelling setup must put the explanation back. The blurred
@@ -373,6 +373,21 @@ struct CardScreen: View {
     /// phone is the authority and must not be stranded waiting on a watch in a
     /// drawer), and the sheet reports when the watch confirms it let go - and,
     /// since the id travels with the card, when it has handed the id back.
+    /// A return the watch is not answering, ended by force: the revoke, and
+    /// the Garmin forgotten along with it. The holder's kind is read from
+    /// the links, since custody has already flipped here.
+    private func forceRemoveDuringReturn() {
+        let fromGarmin = GarminConnectivity.shared.isReclaimPending
+        model.revokeFromWatch()
+        if fromGarmin {
+            GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+            GarminConnectivity.shared.forgetHolder()
+        } else {
+            connectivity.cancelReclaim()
+            connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
+    }
+
     /// The return called off: whichever link was waiting stops, and custody
     /// goes back to the watch that still holds the id.
     /// No code while a return is under way, whatever the identity mode: in
