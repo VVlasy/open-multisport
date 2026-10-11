@@ -85,15 +85,24 @@ class OpenMultisportClient(
 
     // ------------------------------------------------------- device identity
     /**
-     * The installation id this phone holds, or null: in copy mode there is
-     * none, and in generate mode it is null while a watch holds it.
+     * The installation id this phone holds, or null while a watch holds it.
+     * In generate mode it is this install's own; in copy mode it is the
+     * server's, as last pulled with the card - the id this install
+     * impersonates, and so the one it reports as its own, so that what the
+     * app shows and sends matches what the server registered.
      */
     val installationId: String?
-        get() = if (identityMode == DeviceIdentityMode.GENERATE) readDeviceIdentity().installationId else null
+        get() = when (identityMode) {
+            DeviceIdentityMode.GENERATE -> readDeviceIdentity().installationId
+            DeviceIdentityMode.COPY -> readDeviceBinding().installationId
+        }
 
-    /** SHA-256 of this install's id, wherever the id is. Null in copy mode or before one is minted. */
+    /** SHA-256 of this install's id, wherever the id is. Null before one is minted or copied. */
     val installationFingerprint: String?
-        get() = if (identityMode == DeviceIdentityMode.GENERATE) readDeviceIdentity().fingerprint else null
+        get() = when (identityMode) {
+            DeviceIdentityMode.GENERATE -> readDeviceIdentity().fingerprint
+            DeviceIdentityMode.COPY -> readDeviceBinding().effectiveFingerprint
+        }
 
     /** True while a watch holds this install's id and the phone keeps only the fingerprint. */
     val isInstallationOnWatch: Boolean
