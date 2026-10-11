@@ -1,4 +1,6 @@
-Verzia 1.2.
+Verzia 1.3.
 
-• Widget na Apple Watch: obrázok karty už po ďalšom spustení nezmizne a nenahradí ho zástupný symbol
-• Komplikácie na ciferníku ukazujú maličký obrázok vašej karty a kratší názov „Multisport“
+• Hodinky Garmin: vyberte svoj Garmin v Garmin Connect a odovzdajte mu kartu. Odbavuje vás sám, bez telefónu v dosahu, a každých 48 hodín si kartu s telefónom potvrdí.
+• Ťuknite na hodinkách na fotku a vyplní celú obrazovku, pre obsluhu na recepcii.
+• Odovzdanie na hodinky je rýchlejšie a vrátenie možno zrušiť, kým ho hodinky nepotvrdia.
+• Slovenčina, bulharčina, chorvátčina a turečtina všade.

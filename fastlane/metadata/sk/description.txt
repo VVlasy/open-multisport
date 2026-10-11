@@ -1,8 +1,10 @@
 OpenMultisport dá váš kód na vstup do posilňovne tam, kde ho naozaj potrebujete: na zápästie.
 
-Preneste kartu na Apple Watch a funguje sama — telefón nemusí byť nablízku. Pri turnikete len zdvihnete zápästie a kód už tam je.
+Preneste kartu na Apple Watch alebo Garmin a funguje sama — telefón nemusí byť nablízku. Pri turnikete len zdvihnete zápästie a kód už tam je.
 
 • Na hodinkách, samostatne. Odovzdajte kartu Apple Watch a odbavte sa jedným pohľadom. Telefón môže zostať v taške, aj doma.
+• Aj Garmin. Vyberte svoj Garmin v Garmin Connect a odovzdajte mu kartu; hodinky vás odbavujú samy a každých 48 hodín si kartu potvrdia s iPhonom.
+• Zblízka. Ťuknite na hodinkách na fotku a vyplní celú obrazovku, pre obsluhu na recepcii.
 • Jedna karta, jedno miesto. Karta žije vždy len na jednom zariadení. Presuňte ju na hodinky pred cvičením, po ňom späť do telefónu — aplikácia stráži obe, takže kód nikdy nebeží na dvoch miestach naraz.
 • Karta čitateľná na diaľku. Kód vyplní obrazovku a sám sa obnovuje, aby sa dal rýchlo načítať aj pri rušnej recepcii.
 • Vaša fotka, vaša karta. Uvidíte kartu presne ako recepcia — fotku, číslo, tarif a koľko vstupov v období zostáva.

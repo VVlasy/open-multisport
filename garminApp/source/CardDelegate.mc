@@ -50,18 +50,54 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     // The select key - or, on a touch screen, a tap that came without its
     // coordinates: then the release just before it says where it was, and
     // it is handled as the tap it is.
-    // A quick tap on this watch arrives here and nowhere else, as a bare
-    // select with no position - the START key's own event. So the tap
-    // itself is the answer: at the profile it opens the photo, at the code
-    // it goes to the profile, and a tap on the photo puts it away. Where a
-    // position is known - a held touch's release just before - it is used.
+    // The three tap zones of the layout (CardView.onLayout), as the
+    // behaviours the watch turns them into. The top of the screen is the
+    // code's; below it the left half is the photo at the profile, the
+    // right half the other page; and a tap anywhere on the open photo puts
+    // it away.
+    function onPreviousPage() as Boolean {
+        System.println("zone top");
+        if (zoneTapped()) { return true; }
+        _view.jump(true);
+        return true;
+    }
+
+    function onNextMode() as Boolean {
+        System.println("zone lower-left");
+        if (zoneTapped()) { return true; }
+        if (_view.isAtCode()) { _view.jump(false); } else { _view.showPhoto(); }
+        return true;
+    }
+
+    function onNextPage() as Boolean {
+        System.println("zone lower-right");
+        if (zoneTapped()) { return true; }
+        _view.jump(!_view.isAtCode());
+        return true;
+    }
+
+    // What every zone does first: stamps the touch, so a release or a
+    // select arriving for the same finger is not counted again, and puts
+    // an open photo away.
+    private function zoneTapped() as Boolean {
+        var now = System.getTimer();
+        if (_view.isShowingPhoto()) {
+            if (now - _tappedAt > 600) { _view.hidePhoto(); }
+            _tappedAt = now;
+            return true;
+        }
+        if (now - _tappedAt < 400) { return true; }
+        _tappedAt = now;
+        return false;
+    }
+
+    // The START key - or a tap the watch could not place in a zone.
     function onSelect() as Boolean {
         var now = System.getTimer();
         if (_view.isShowingPhoto()) {
             if (now - _tappedAt > 600) { _view.hidePhoto(); }
             return true;
         }
-        // A drag just handled as a tap must not also count here.
         if (now - _tappedAt < 400) { return true; }
         if (_touchY >= 0 && now - _touchAt < TOUCH_MILLIS) {
             var x = _touchX;
@@ -70,12 +106,7 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             return tapped(x, y);
         }
         System.println("select, no position, " + (_view.isAtCode() ? "at code" : "at profile"));
-        if (!_view.isAtCode()) {
-            _tappedAt = now;
-            _view.showPhoto();
-            return true;
-        }
-        _view.jump(false);
+        _view.jump(!_view.isAtCode());
         return true;
     }
 

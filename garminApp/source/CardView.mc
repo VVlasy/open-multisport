@@ -123,6 +123,36 @@ class CardView extends WatchUi.View {
         View.initialize();
     }
 
+    // The tap zones, as the watch itself sees them: three invisible buttons
+    // in the layout, which the system hit-tests and turns into behaviours
+    // (CardDelegate.onPreviousPage, onNextMode, onNextPage). A quick tap on
+    // the epix reaches a delegate as a bare select with no position, so the
+    // position has to be the layout's, not the event's. The top two fifths
+    // are the code's; below that, the left half is the photo at the
+    // profile, the right half the other page.
+    function onLayout(dc as Dc) as Void {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var split = h * 40 / 100;
+        setLayout([
+            zone(0, 0, w, split, :onPreviousPage),
+            zone(0, split, w / 2, h - split, :onNextMode),
+            zone(w / 2, split, w - w / 2, h - split, :onNextPage)
+        ]);
+    }
+
+    private function zone(x as Number, y as Number, w as Number, h as Number, behavior as Symbol) as WatchUi.Button {
+        return new WatchUi.Button({
+            :locX => x, :locY => y, :width => w, :height => h,
+            :behavior => behavior,
+            :background => Graphics.COLOR_TRANSPARENT,
+            :stateDefault => Graphics.COLOR_TRANSPARENT,
+            :stateHighlighted => Graphics.COLOR_TRANSPARENT,
+            :stateSelected => Graphics.COLOR_TRANSPARENT,
+            :stateDisabled => Graphics.COLOR_TRANSPARENT
+        });
+    }
+
     function onShow() as Void {
         _timer = new Timer.Timer();
         _timer.start(method(:tick), REDRAW_MILLIS, true);
@@ -275,6 +305,9 @@ class CardView extends WatchUi.View {
         _screenWidth = dc.getWidth();
         var nowMillis = Time.now().value().toLong() * 1000l;
 
+        // The layout first - the zones draw nothing, but the system keeps
+        // them live through it - then the page over it.
+        View.onUpdate(dc);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         _avatarSide = 0;

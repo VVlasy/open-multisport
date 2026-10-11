@@ -1,8 +1,10 @@
 OpenMultisport puts your gym check-in code where you actually need it: on your wrist.
 
-Transfer your card to your Wear OS watch and it works on its own — no phone in range required. Raise your wrist at the turnstile, and the code is already there.
+Transfer your card to your Wear OS or Garmin watch and it works on its own — no phone in range required. Raise your wrist at the turnstile, and the code is already there.
 
 • On the watch, on its own. Hand the card to your Wear OS watch and check in with a glance. The phone can stay in your bag, or at home.
+• Garmin too. Pick your Garmin in Garmin Connect and hand the card over; the watch checks you in on its own and confirms the card with your phone every 48 hours.
+• A closer look. Tap the photo on the watch and it fills the screen, for the person at the desk.
 • One tap from the watch face. A Tile shows the code, and a complication puts your card on the face itself.
 • One card, one place. The card lives on one device at a time. Move it to the watch before a workout, bring it back to the phone after — the app keeps both honest, so a code is never live in two places at once.
 • A card that reads at arm's length. The code fills the screen and refreshes on its own, sized to be scanned quickly at a busy desk.

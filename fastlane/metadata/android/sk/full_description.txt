@@ -1,8 +1,10 @@
 OpenMultisport dá váš kód na vstup do posilňovne tam, kde ho naozaj potrebujete: na zápästie.
 
-Preneste kartu na hodinky s Wear OS a funguje sama — telefón nemusí byť nablízku. Pri turnikete len zdvihnete zápästie a kód už tam je.
+Preneste kartu na hodinky s Wear OS alebo Garmin a funguje sama — telefón nemusí byť nablízku. Pri turnikete len zdvihnete zápästie a kód už tam je.
 
 • Na hodinkách, samostatne. Odovzdajte kartu hodinkám s Wear OS a odbavte sa jedným pohľadom. Telefón môže zostať v taške, aj doma.
+• Aj Garmin. Vyberte svoj Garmin v Garmin Connect a odovzdajte mu kartu; hodinky vás odbavujú samy a každých 48 hodín si kartu potvrdia s telefónom.
+• Zblízka. Ťuknite na hodinkách na fotku a vyplní celú obrazovku, pre obsluhu na recepcii.
 • Jedným ťuknutím z ciferníka. Dlaždica ukáže kód a komplikácia dá kartu priamo na ciferník.
 • Jedna karta, jedno miesto. Karta žije vždy len na jednom zariadení. Presuňte ju na hodinky pred cvičením, po ňom späť do telefónu — aplikácia stráži obe, takže kód nikdy nebeží na dvoch miestach naraz.
 • Karta čitateľná na diaľku. Kód vyplní obrazovku a sám sa obnovuje, aby sa dal rýchlo načítať aj pri rušnej recepcii.

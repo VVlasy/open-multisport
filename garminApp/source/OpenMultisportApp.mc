@@ -13,7 +13,7 @@ import Toybox.WatchUi;
 // own clock, and only ever needs the phone to renew the lease. See
 // docs/WATCH.md, "The id goes with the card", and docs/GARMIN.md.
 // Bumped by hand with each sideload worth telling apart in the log.
-const BUILD_TAG = "2026-10-11-touch5";
+const BUILD_TAG = "2026-10-11-touch6";
 
 class OpenMultisportApp extends Application.AppBase {
 

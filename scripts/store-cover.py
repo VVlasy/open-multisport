@@ -14,6 +14,10 @@ the same tier on its side), plus the same two under build/store/cover/6.5/
 at 1284x2778 and 2778x1284 - App Store Connect's 6.5" slot takes only those,
 and refuses the 6.9" pixels with a list of the sizes it wants.
 
+Both covers add a Garmin beside the other watch, its screen the Wear OS
+capture (the Garmin page is drawn to the same design), and the Connect IQ
+Store's hero (1800x1000) and 1024 icon go under build/store/garmin/.
+
 Google Play: reads build/store/android/<lang>/card.png and, when there is
 one, build/store/wear/<lang>/card.png - captures of the Android and Wear OS
 apps, never the Apple ones; a Play listing that shows an iPhone is a policy
@@ -143,6 +147,43 @@ def watch(shot, width, round_face=False):
     return body, case_r
 
 
+def garmin(shot, width):
+    """A Garmin: a round case with a thick bezel ringed with ticks, three
+    buttons on the left and two on the right, around a round screen. The
+    screen is the Wear OS capture - the Garmin page is drawn to the same
+    design, so it is the same picture - and nothing here is anyone's device
+    art."""
+    bezel = round(width * 0.11)
+    screen_d = width - 2 * bezel
+    btn_w = round(width * 0.075)
+    body = Image.new("RGBA", (width + 2 * btn_w, width), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(body)
+    ox = btn_w
+    btn_h = round(width * 0.12)
+    for fy in (0.24, 0.50, 0.76):
+        y0 = round(width * fy) - btn_h // 2
+        draw.rounded_rectangle((2, y0, ox + 10, y0 + btn_h), radius=btn_w // 2, fill=EDGE)
+    for fy in (0.26, 0.74):
+        y0 = round(width * fy) - btn_h // 2
+        draw.rounded_rectangle((ox + width - 10, y0, ox + width + btn_w - 2, y0 + btn_h), radius=btn_w // 2, fill=EDGE)
+    draw.ellipse((ox, 0, ox + width - 1, width - 1), fill=BEZEL, outline=EDGE, width=2)
+    # the bezel's ring of ticks, the fenix family's mark
+    import math
+    cx, cy = ox + width / 2, width / 2
+    r_out, r_in = width / 2 - round(width * 0.03), width / 2 - round(width * 0.075)
+    for i in range(60):
+        a = math.radians(i * 6)
+        long = i % 5 == 0
+        r1 = r_in - (round(width * 0.012) if long else 0)
+        draw.line((cx + r1 * math.cos(a), cy + r1 * math.sin(a), cx + r_out * math.cos(a), cy + r_out * math.sin(a)),
+                  fill=(92, 92, 98) if long else (64, 64, 70), width=max(1, round(width * (0.008 if long else 0.005))))
+    screen = shot.convert("RGBA").resize((screen_d, screen_d), Image.LANCZOS)
+    mask = Image.new("L", (screen_d, screen_d), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, screen_d - 1, screen_d - 1), fill=255)
+    body.paste(screen, (ox + bezel, bezel), mask)
+    return body, width // 2
+
+
 def app_icon(size):
     icon = Image.open(ICON).convert("RGBA").resize((size, size), Image.LANCZOS)
     out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -178,7 +219,7 @@ def title_block(canvas, origin, max_width, icon_size, name_size, tag_size, tagli
     return y
 
 
-def cover(lang, phone_shot, watch_shot, size=(1320, 2868)):
+def cover(lang, phone_shot, watch_shot, size=(1320, 2868), garmin_shot=None):
     """Portrait. Name top-left, devices bottom-right, and the diagonal between
     them left white on purpose - it is what makes the page read as a cover
     rather than another screenshot. Laid out for 1320x2868 and scaled by the
@@ -205,10 +246,19 @@ def cover(lang, phone_shot, watch_shot, size=(1320, 2868)):
     wx, wy = px - watch_w // 2 + round(40 * k), H - margin - wbody.height + round(20 * k)
     shadow(canvas, (wx, wy, wx + watch_w, wy + wbody.height), wradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=90)
     canvas.alpha_composite(wbody, (wx, wy))
+
+    # The Garmin beside the Apple Watch, a little behind and lower-left,
+    # its screen the Wear capture: the two watches the card can live on.
+    if garmin_shot is not None:
+        garmin_w = round(400 * k)
+        gbody, gradius = garmin(garmin_shot, garmin_w)
+        gx, gy = wx - gbody.width + round(70 * k), wy - round(120 * k)
+        shadow(canvas, (gx, gy, gx + gbody.width, gy + gbody.height), gradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
+        canvas.alpha_composite(gbody, (gx, gy))
     return canvas.convert("RGB")
 
 
-def landscape(lang, phone_shot, watch_shot, size, android=False):
+def landscape(lang, phone_shot, watch_shot, size, android=False, garmin_shot=None):
     """The page on its side: name and tagline in the upper-left quadrant, the
     phone standing in the lower-right one and running off the bottom edge so
     its code is what shows, the watch in front of its lower-left corner.
@@ -226,19 +276,53 @@ def landscape(lang, phone_shot, watch_shot, size, android=False):
     shadow(canvas, (px, py, px + phone_w, py + body.height), radius, blur=round(40 * k), offset=(0, round(28 * k)), alpha=60)
     canvas.alpha_composite(body, (px, py))
 
+    wx = px
     if watch_shot is not None:
         watch_w = round(420 * k)
         wbody, wradius = watch(watch_shot, watch_w, round_face=android)
         wx, wy = px - watch_w // 2 - round(60 * k), H - wbody.height + round(70 * k)
         shadow(canvas, (wx, wy, wx + watch_w, wy + wbody.height), wradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
         canvas.alpha_composite(wbody, (wx, wy))
+
+    # The Garmin to the left of the other watch, a little higher: the two
+    # watches the card can live on, side by side.
+    if garmin_shot is not None:
+        garmin_w = round(430 * k)
+        gbody, gradius = garmin(garmin_shot, garmin_w)
+        gx, gy = wx - gbody.width - round(10 * k), H - gbody.height - round(50 * k)
+        shadow(canvas, (gx, gy, gx + gbody.width, gy + gbody.height), gradius, blur=round(30 * k), offset=(0, round(20 * k)), alpha=80)
+        canvas.alpha_composite(gbody, (gx, gy))
     return canvas.convert("RGB")
 
 
 def feature(lang, phone_shot, watch_shot):
-    """1024x500, the Google Play feature graphic, with the Android phone and
-    the Wear OS watch."""
-    return landscape(lang, phone_shot, watch_shot, (1024, 500), android=True)
+    """1024x500, the Google Play feature graphic, with the Android phone, the
+    Wear OS watch and, from the same capture, the Garmin."""
+    return landscape(lang, phone_shot, watch_shot, (1024, 500), android=True, garmin_shot=watch_shot)
+
+
+def hero(lang, phone_shot, garmin_shot):
+    """1800x1000, the Connect IQ Store's hero image: the name and the line,
+    the Garmin large in front, the phone behind it to the right."""
+    W, H = 1800, 1000
+    k = H / 1320
+    canvas = Image.new("RGBA", (W, H), WHITE + (255,))
+    margin = round(96 * k)
+    title_block(canvas, (margin, margin), W // 2 - margin, round(200 * k), round(150 * k), round(64 * k), TAGLINE.get(lang, ""))
+    phone_w = round(520 * k)
+    body, radius = phone(phone_shot, phone_w)
+    px, py = W - margin // 2 - phone_w, round(140 * k)
+    shadow(canvas, (px, py, px + phone_w, py + body.height), radius, blur=round(40 * k), offset=(0, round(28 * k)), alpha=60)
+    canvas.alpha_composite(body, (px, py))
+    # The Garmin in front, lower-left of the phone, clear of the tagline:
+    # its left edge never comes past the middle of the page.
+    garmin_w = round(600 * k)
+    gbody, gradius = garmin(garmin_shot, garmin_w)
+    gx = max(px - gbody.width + round(160 * k), round(W * 0.50))
+    gy = H - gbody.height - round(30 * k)
+    shadow(canvas, (gx, gy, gx + gbody.width, gy + gbody.height), gradius, blur=round(40 * k), offset=(0, round(24 * k)), alpha=80)
+    canvas.alpha_composite(gbody, (gx, gy))
+    return canvas.convert("RGB")
 
 
 def play_icon():
@@ -269,16 +353,30 @@ def main(langs):
     out = STORE / "play" / "icon-512.png"
     play_icon().save(out, optimize=True)
     print(out.relative_to(ROOT))
+    # The Connect IQ Store's icon: 1024 square, no transparency, no rounding.
+    (STORE / "garmin").mkdir(parents=True, exist_ok=True)
+    out = STORE / "garmin" / "icon-1024.png"
+    Image.open(ICON).convert("RGB").resize((1024, 1024), Image.LANCZOS).save(out, optimize=True)
+    print(out.relative_to(ROOT))
     for lang in langs:
+        # The Garmin's screen comes from the Wear capture, which is the same
+        # design; without one the cover shows the Apple Watch alone.
+        wear_path = STORE / "wear" / lang / "card.png"
+        garmin_shot = Image.open(wear_path) if wear_path.exists() else None
         if apple := captures("phone", "watch", lang):
             for tier, (portrait, wide) in TIERS.items():
                 folder = STORE / "cover" / tier
                 folder.mkdir(parents=True, exist_ok=True)
                 out = folder / f"{lang}.png"
-                cover(lang, *apple, portrait).save(out, optimize=True)
+                cover(lang, *apple, portrait, garmin_shot=garmin_shot).save(out, optimize=True)
                 print(out.relative_to(ROOT))
                 out = folder / f"{lang}-landscape.png"
-                landscape(lang, *apple, wide).save(out, optimize=True)
+                landscape(lang, *apple, wide, garmin_shot=garmin_shot).save(out, optimize=True)
+                print(out.relative_to(ROOT))
+            if garmin_shot is not None:
+                (STORE / "garmin").mkdir(parents=True, exist_ok=True)
+                out = STORE / "garmin" / f"hero-{lang}.png"
+                hero(lang, apple[0], garmin_shot).save(out, optimize=True)
                 print(out.relative_to(ROOT))
         else:
             print(f"{lang}: no iPhone/Apple Watch captures under build/store/phone and watch, cover skipped")
