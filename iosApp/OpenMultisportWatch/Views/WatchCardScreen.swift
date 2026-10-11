@@ -20,6 +20,12 @@ struct WatchCardScreen: View {
     /// The photo, filling the screen: opened by a tap on the avatar, closed
     /// by a tap anywhere or by itself after five seconds.
     @State private var showPhoto = false
+    /// The photo's two places - the small circle in the profile and the
+    /// whole screen - share a geometry, so opening it is the circle growing
+    /// into the screen and closing it the screen shrinking back, the way a
+    /// window docks.
+    @Namespace private var photoSpace
+    private static let photoZoom = Animation.spring(response: 0.42, dampingFraction: 0.86)
     /// When the avatar was last tapped. The screen's own tap - the jump to
     /// the code or the profile - fires for the same touch, in no promised
     /// order, so it waits a beat and stands down if the photo was the target.
@@ -62,11 +68,9 @@ struct WatchCardScreen: View {
             // away; so does its own five-second timer.
             if showPhoto, let avatar = model.avatar {
                 fullScreenPhoto(avatar)
-                    .transition(.opacity.combined(with: .scale(scale: 0.7)))
                     .zIndex(1)
             }
         }
-        .animation(.easeOut(duration: 0.25), value: showPhoto)
         .sheet(isPresented: $showUnavailableSheet) { unavailableSheet }
         // A sheet explaining why there is no code must not outlive the reason.
         // The phone coming back while it is open would otherwise leave a
@@ -311,20 +315,28 @@ struct WatchCardScreen: View {
     /// on a tap, or on its own after five seconds; the timer is the view's,
     /// so a tap that removes the view cancels it.
     private func fullScreenPhoto(_ avatar: UIImage) -> some View {
-        GeometryReader { geometry in
-            Image(uiImage: avatar)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
+        ZStack {
+            // The backdrop fades; the picture itself travels from the circle.
+            Color.black
+                .ignoresSafeArea()
+                .transition(.opacity)
+            GeometryReader { geometry in
+                Image(uiImage: avatar)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    // Thirty points of corner: a circle at the profile's
+                    // sixty, and the screen's own rounding at full size.
+                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    .matchedGeometryEffect(id: "photo", in: photoSpace)
+            }
+            .ignoresSafeArea()
         }
-        .background(Color.black)
-        .ignoresSafeArea()
         .contentShape(Rectangle())
-        .onTapGesture { showPhoto = false }
+        .onTapGesture { withAnimation(Self.photoZoom) { showPhoto = false } }
         .task {
             try? await Task.sleep(for: .seconds(5))
-            if !Task.isCancelled { showPhoto = false }
+            if !Task.isCancelled { withAnimation(Self.photoZoom) { showPhoto = false } }
         }
     }
 
@@ -375,10 +387,15 @@ struct WatchCardScreen: View {
         VStack(spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 Group {
-                    if let avatar = model.avatar {
+                    if showPhoto {
+                        // The circle has left for the screen; its place is kept.
+                        Color.clear
+                    } else if let avatar = model.avatar {
                         Image(uiImage: avatar)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
+                            .clipShape(Circle())
+                            .matchedGeometryEffect(id: "photo", in: photoSpace)
                     } else {
                         Image(systemName: "person.crop.circle.fill")
                             .resizable()
@@ -395,7 +412,7 @@ struct WatchCardScreen: View {
                 .onTapGesture {
                     guard model.avatar != nil else { return }
                     photoTapAt = Date()
-                    showPhoto = true
+                    withAnimation(Self.photoZoom) { showPhoto = true }
                 }
 
                 VStack(alignment: .leading, spacing: 3) {

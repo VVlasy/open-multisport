@@ -116,6 +116,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.graphics.Bitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 
 private val codeHeight = 150.dp
 /** The straight status row's height, which its slot keeps on a round screen. */
@@ -141,6 +150,10 @@ fun WatchCardScreen(model: WatchCardModel) {
     // The photo filling the screen: opened by a tap on the avatar, closed by
     // a tap anywhere or by itself after five seconds.
     var showPhoto by remember { mutableStateOf(false) }
+    // The overlay outlives the request by its closing animation, and the
+    // circle's place in the profile is where the picture grows from.
+    var photoOverlayUp by remember { mutableStateOf(false) }
+    var avatarBounds by remember { mutableStateOf<Rect?>(null) }
     // The developer page, behind the phone's developer mode; the system's
     // back gesture closes it rather than the app.
     var showDeveloper by remember { mutableStateOf(false) }
@@ -269,7 +282,7 @@ fun WatchCardScreen(model: WatchCardModel) {
                         }
                     }
 
-                    Profile(state, onAvatarTap = { showPhoto = true })
+                    Profile(state, onAvatarTap = { showPhoto = true }, onAvatarPlaced = { avatarBounds = it })
 
                     state.snapshot?.usage?.let { usage ->
                         val remaining = usage.visitsRemaining
@@ -339,8 +352,9 @@ fun WatchCardScreen(model: WatchCardModel) {
             // Over the lot, the refresh glyph included: the photo, as big as
             // the screen, for the person checking it.
             val avatar = state.avatar
-            if (showPhoto && avatar != null) {
-                FullScreenPhoto(avatar, onDismiss = { showPhoto = false })
+            if (showPhoto && avatar != null) photoOverlayUp = true
+            if (photoOverlayUp && avatar != null) {
+                FullScreenPhoto(avatar, from = avatarBounds, visible = showPhoto, onDismiss = { showPhoto = false }, onGone = { photoOverlayUp = false })
             }
             }
         }
@@ -697,20 +711,53 @@ private fun DrawScope.drawPiece(piece: LinePiece) {
  * tap that removes it cancels it.
  */
 @Composable
-private fun FullScreenPhoto(avatar: Bitmap, onDismiss: () -> Unit) {
-    LaunchedEffect(Unit) {
-        delay(5_000)
-        onDismiss()
+private fun FullScreenPhoto(avatar: Bitmap, from: Rect?, visible: Boolean, onDismiss: () -> Unit, onGone: () -> Unit) {
+    // 0 is the circle in the profile, 1 the whole screen: the picture grows
+    // out of its place and shrinks back into it, the way a window docks, and
+    // the backdrop fades with it.
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            progress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow))
+            delay(5_000)
+            onDismiss()
+        } else {
+            progress.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium))
+            onGone()
+        }
     }
-    Image(
-        avatar.asImageBitmap(),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-    )
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val p = progress.value
+        val start = from?.translate(-origin.x, -origin.y) ?: Rect(w / 2f - 30f, h / 2f - 30f, w / 2f + 30f, h / 2f + 30f)
+        val sx = lerp(start.width / w, 1f, p)
+        val sy = lerp(start.height / h, 1f, p)
+        val tx = lerp(start.center.x - w / 2f, 0f, p)
+        val ty = lerp(start.center.y - h / 2f, 0f, p)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = p))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+        )
+        Image(
+            avatar.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = sx
+                    scaleY = sy
+                    translationX = tx
+                    translationY = ty
+                    clip = true
+                    shape = RoundedCornerShape(percent = ((1f - p) * 50f).roundToInt())
+                },
+        )
+    }
 }
 
 /**
@@ -720,12 +767,12 @@ private fun FullScreenPhoto(avatar: Bitmap, onDismiss: () -> Unit) {
  * the size of the screen; the placeholder has nothing to enlarge.
  */
 @Composable
-private fun Profile(state: WatchCardModel.UiState, onAvatarTap: () -> Unit) {
+private fun Profile(state: WatchCardModel.UiState, onAvatarTap: () -> Unit, onAvatarPlaced: (Rect) -> Unit) {
     val snapshot = state.snapshot ?: return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
         val avatar = state.avatar
         Box(
-            Modifier.size(60.dp).clip(CircleShape).then(if (avatar != null) Modifier.clickable(onClick = onAvatarTap) else Modifier),
+            Modifier.size(60.dp).onGloballyPositioned { onAvatarPlaced(it.boundsInRoot()) }.clip(CircleShape).then(if (avatar != null) Modifier.clickable(onClick = onAvatarTap) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             if (avatar != null) {
