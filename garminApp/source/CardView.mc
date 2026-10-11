@@ -71,6 +71,26 @@ class CardView extends WatchUi.View {
     private var _lastPing as Long = 0l;
     private var _screenWidth as Number = 0;
 
+    // What a frame can reuse. A scroll redraws the whole screen many times
+    // a second, and most of it is the same picture: the symbol was a few
+    // hundred rectangles a frame, the photo and the art a scaling each, and
+    // every line of text a fit to its width. Each is now made once and
+    // blitted - the symbol into a two-colour bitmap the size of its panel,
+    // the pictures at the size they are drawn - and the fits are kept by
+    // their text, font and width until the content changes.
+    private var _panelBitmap as Graphics.BufferedBitmapReference?;
+    private var _panelSecond as Number = -1;
+    private var _panelSide as Number = 0;
+    private var _faceScaled as Graphics.BufferedBitmapReference?;
+    private var _faceScaledFrom as Avatar.Builder?;
+    private var _faceScaledSide as Number = 0;
+    private var _artScaled as Graphics.BufferedBitmapReference?;
+    private var _artScaledFrom as Avatar.Builder?;
+    private var _artScaledW as Number = 0;
+    private var _fitCache as Dictionary<String, String> = {} as Dictionary<String, String>;
+    private var _strings as Dictionary<ResourceId, String> = {} as Dictionary<ResourceId, String>;
+    private var _round as Boolean? = null;
+
     function initialize() {
         View.initialize();
     }
@@ -148,8 +168,20 @@ class CardView extends WatchUi.View {
     function reload() as Void {
         _symbolSecond = -1;
         _tooLong = false;
+        _fitCache = {} as Dictionary<String, String>;
         dropAll();
         WatchUi.requestUpdate();
+    }
+
+    // Round, or near enough: read once; the screen does not change shape.
+    private function isRound() as Boolean {
+        var round = _round;
+        if (round == null) {
+            var shape = System.getDeviceSettings().screenShape;
+            round = shape == System.SCREEN_SHAPE_ROUND || shape == System.SCREEN_SHAPE_SEMI_ROUND;
+            _round = round;
+        }
+        return round;
     }
 
     // ── Scrolling ─────────────────────────────────────────────────────
@@ -241,10 +273,7 @@ class CardView extends WatchUi.View {
         var width = dc.getWidth();
         var height = dc.getHeight();
         var side = width < height ? width : height;
-        var shape = System.getDeviceSettings().screenShape;
-        if (shape == System.SCREEN_SHAPE_ROUND || shape == System.SCREEN_SHAPE_SEMI_ROUND) {
-            side = (side * 7071) / 10000;
-        }
+        if (isRound()) { side = (side * 7071) / 10000; }
         return (height - side) / 2;
     }
 
@@ -261,10 +290,7 @@ class CardView extends WatchUi.View {
         // over the square root of two - not the width: a square the width of
         // the circle loses its corners, and three of them are finders.
         var side = width < height ? width : height;
-        var shape = System.getDeviceSettings().screenShape;
-        if (shape == System.SCREEN_SHAPE_ROUND || shape == System.SCREEN_SHAPE_SEMI_ROUND) {
-            side = (side * 7071) / 10000;
-        }
+        if (isRound()) { side = (side * 7071) / 10000; }
         var gap = (height - side) / 2;
         var panelTop = top + gap;
 
@@ -382,19 +408,80 @@ class CardView extends WatchUi.View {
         var modules = symbol.size + 2 * QUIET_MODULES;
         var scale = side / modules;
         if (scale < 1) { scale = 1; }
-        var drawn = scale * symbol.size;
         var panel = scale * modules;
         var panelX = x + (side - panel) / 2;
         var panelY = y + (side - panel) / 2;
+        if (Avatar.supported()) {
+            var bitmap = _panelBitmap;
+            if (bitmap == null || bitmap.get() == null || _panelSecond != _symbolSecond || _panelSide != side) {
+                // Two colours, so the bitmap is a bit a pixel: a 300-pixel
+                // panel is eleven kilobytes.
+                bitmap = Graphics.createBufferedBitmap({ :width => panel, :height => panel, :palette => [Graphics.COLOR_WHITE, Graphics.COLOR_BLACK] });
+                var surface = bitmap.get();
+                if (surface != null) {
+                    paintSymbol((surface as Graphics.BufferedBitmap).getDc(), symbol, 0, 0, scale, panel);
+                    _panelBitmap = bitmap;
+                    _panelSecond = _symbolSecond;
+                    _panelSide = side;
+                }
+            }
+            if (bitmap != null && bitmap.get() != null) {
+                dc.drawBitmap(panelX, panelY, bitmap);
+                return;
+            }
+        }
+        paintSymbol(dc, symbol, panelX, panelY, scale, panel);
+    }
+
+    // The panel and the modules, at (x, y): one rectangle per run of dark
+    // modules, worked out when the symbol was.
+    private function paintSymbol(dc as Dc, symbol as QrCode.Symbol, x as Number, y as Number, scale as Number, panel as Number) as Void {
+        var drawn = scale * symbol.size;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_WHITE);
-        dc.fillRectangle(panelX, panelY, panel, panel);
-        var originX = panelX + (panel - drawn) / 2;
-        var originY = panelY + (panel - drawn) / 2;
+        dc.fillRectangle(x, y, panel, panel);
+        var originX = x + (panel - drawn) / 2;
+        var originY = y + (panel - drawn) / 2;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_WHITE);
         var runs = symbol.runs;
         for (var k = 0; k < runs.size(); k += 3) {
             dc.fillRectangle(originX + runs[k] * scale, originY + runs[k + 1] * scale, runs[k + 2] * scale, scale);
         }
+    }
+
+    // A painted picture at the size it is drawn, scaled once rather than
+    // every frame; null while there is none to scale.
+    private function scaledFace(side as Number) as Graphics.BufferedBitmapReference? {
+        var source = _avatar;
+        if (source == null || source.bitmap == null) { return null; }
+        if (_faceScaled != null && _faceScaledFrom == source && _faceScaledSide == side && (_faceScaled as Graphics.BufferedBitmapReference).get() != null) { return _faceScaled; }
+        var scaled = Graphics.createBufferedBitmap({ :width => side, :height => side });
+        var surface = scaled.get();
+        if (surface == null) { return null; }
+        var sdc = (surface as Graphics.BufferedBitmap).getDc();
+        sdc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        sdc.clear();
+        sdc.drawScaledBitmap(0, 0, side, side, source.bitmap as Graphics.BufferedBitmapReference);
+        _faceScaled = scaled;
+        _faceScaledFrom = source;
+        _faceScaledSide = side;
+        return scaled;
+    }
+
+    private function scaledArt(w as Number, h as Number) as Graphics.BufferedBitmapReference? {
+        var source = _art;
+        if (source == null || source.bitmap == null) { return null; }
+        if (_artScaled != null && _artScaledFrom == source && _artScaledW == w && (_artScaled as Graphics.BufferedBitmapReference).get() != null) { return _artScaled; }
+        var scaled = Graphics.createBufferedBitmap({ :width => w, :height => h });
+        var surface = scaled.get();
+        if (surface == null) { return null; }
+        var sdc = (surface as Graphics.BufferedBitmap).getDc();
+        sdc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        sdc.clear();
+        sdc.drawScaledBitmap(0, 0, w, h, source.bitmap as Graphics.BufferedBitmapReference);
+        _artScaled = scaled;
+        _artScaledFrom = source;
+        _artScaledW = w;
+        return scaled;
     }
 
     // The profile, the Wear app's: the photo at left; the holder, the number,
@@ -411,9 +498,9 @@ class CardView extends WatchUi.View {
 
         ensurePainted();
 
-        var face = _avatar != null ? (_avatar as Avatar.Builder).bitmap : null;
+        var face = scaledFace(avatarSide);
         if (face != null) {
-            dc.drawScaledBitmap(left, y, avatarSide, avatarSide, face);
+            dc.drawBitmap(left, y, face);
             _avatarX = left;
             _avatarY = y;
             _avatarSide = avatarSide;
@@ -438,8 +525,7 @@ class CardView extends WatchUi.View {
             var name = holder as String;
             var nameFont = Graphics.FONT_TINY;
             if (dc.getTextWidthInPixels(name, nameFont) > 2 * tw - 8) { nameFont = Graphics.FONT_XTINY; }
-            var wrapped = Graphics.fitTextToArea(name, nameFont, tw, 2 * dc.getFontHeight(nameFont) + 4, true);
-            var lines = wrapped != null ? (wrapped as String) : name;
+            var lines = fitted(name, nameFont, tw, 2 * dc.getFontHeight(nameFont) + 4);
             dc.drawText(tx, ty, nameFont, lines, Graphics.TEXT_JUSTIFY_LEFT);
             ty += dc.getTextDimensions(lines, nameFont)[1] + 3;
         }
@@ -452,9 +538,9 @@ class CardView extends WatchUi.View {
         // The art - or a card-shaped blank - beside the status and the plan.
         var artW = tw * 42 / 100;
         var artH = artW * 27 / 42;
-        var art = _art != null ? (_art as Avatar.Builder).bitmap : null;
+        var art = scaledArt(artW, artH);
         if (art != null) {
-            dc.drawScaledBitmap(tx, ty, artW, artH, art);
+            dc.drawBitmap(tx, ty, art);
         } else {
             dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(tx, ty, artW, artH, 3);
@@ -598,8 +684,7 @@ class CardView extends WatchUi.View {
         for (var i = 0; i < lines.size(); i++) {
             var font = fonts[i < fonts.size() ? i : fonts.size() - 1];
             if (i == 1) { dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT); }
-            var fitted = Graphics.fitTextToArea(lines[i], font, width - 60, height, true);
-            var wrapped = fitted != null ? (fitted as String) : lines[i];
+            var wrapped = fitted(lines[i], font, width - 60, height);
             dc.drawText(width / 2, y, font, wrapped, Graphics.TEXT_JUSTIFY_CENTER);
             y += dc.getTextDimensions(wrapped, font)[1] + 6;
         }
@@ -607,8 +692,21 @@ class CardView extends WatchUi.View {
 
     // One line at (x, top), truncated to [maxWidth] if it has to be.
     private function drawFitted(dc as Dc, x as Number, top as Number, font as Graphics.FontDefinition, text as String, maxWidth as Number, justify as Number) as Void {
-        var fitted = Graphics.fitTextToArea(text, font, maxWidth, dc.getFontHeight(font) + 2, true);
-        dc.drawText(x, top, font, fitted != null ? (fitted as String) : text, justify);
+        dc.drawText(x, top, font, fitted(text, font, maxWidth, dc.getFontHeight(font) + 2), justify);
+    }
+
+    // [text] fitted to [maxWidth] by [maxHeight] in [font], kept by the
+    // three: the fit is the slow part of a line, and the line does not
+    // change between frames.
+    private function fitted(text as String, font as Graphics.FontDefinition, maxWidth as Number, maxHeight as Number) as String {
+        var key = text + "|" + font + "|" + maxWidth + "|" + maxHeight;
+        var kept = _fitCache.get(key);
+        if (kept != null) { return kept; }
+        if (_fitCache.size() > 40) { _fitCache = {} as Dictionary<String, String>; }
+        var fit = Graphics.fitTextToArea(text, font, maxWidth, maxHeight, true);
+        var result = fit != null ? (fit as String) : text;
+        _fitCache.put(key, result);
+        return result;
     }
 
     // "14:32", or "2:32 pm", as the watch is set.
@@ -626,7 +724,11 @@ class CardView extends WatchUi.View {
 
 
     private function str(id as ResourceId) as String {
-        return WatchUi.loadResource(id) as String;
+        var kept = _strings.get(id);
+        if (kept != null) { return kept; }
+        var loaded = WatchUi.loadResource(id) as String;
+        _strings.put(id, loaded);
+        return loaded;
     }
 
     // ── The jobs, in steps ────────────────────────────────────────────
