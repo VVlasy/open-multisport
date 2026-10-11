@@ -114,6 +114,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     val garminPendingAny by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()
     val garminLastContact by viewModel.garmin.lastContactAt.collectAsStateWithLifecycle()
     val garminReclaimPending by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
+    val garminHolderAppMissing by viewModel.garmin.holderAppMissing.collectAsStateWithLifecycle()
 
     var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
     var developerTaps by remember { mutableIntStateOf(0) }
@@ -323,7 +324,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                             Icons.Default.Watch,
                             stringResource(R.string.settings_transfer_to_watch),
                             // Also disabled while a hand-off is in flight either way.
-                            enabled = !isTransferPending && !isReclaimPending,
+                            enabled = !isTransferPending && !isReclaimPending && !garminPendingAny && !garminReclaimPending && !facts.isAwaitingInstallationReturn,
                         ) { showTransferProgress = true }
                         CardLocation.WATCH -> {
                             ActionRow(Icons.Default.Smartphone, stringResource(R.string.settings_return_to_phone)) { showReclaimProgress = true }
@@ -626,7 +627,12 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
     if (showPhotoChange) PhotoChangeDialog(viewModel) { showPhotoChange = false }
     if (showCardSetup) CardSetupDialog(viewModel) { showCardSetup = false }
     if (showReclaimProgress) {
-        CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending || garminReclaimPending, onConfirm = viewModel::reclaimToPhone, onCancelReturn = viewModel::cancelReclaim, onForceRemove = viewModel::forceRemoveFromWatch) { showReclaimProgress = false }
+        CustodyProgressSheet(
+            Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending || garminReclaimPending,
+            onConfirm = viewModel::reclaimToPhone, onCancelReturn = viewModel::cancelReclaim, onForceRemove = viewModel::forceRemoveFromWatch,
+            holderAppGone = holderAppGone(garminReclaimPending, garminHolderAppMissing, isReclaimPending, isPaired, isInstalled),
+            onRestoreFromServer = viewModel::restoreFromServer,
+        ) { showReclaimProgress = false }
     }
     if (showTransferProgress) {
         val garminPending by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()

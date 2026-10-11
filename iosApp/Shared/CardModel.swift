@@ -127,6 +127,15 @@ final class CardModel: ObservableObject {
         objectWillChange.send()
     }
 
+    /// The card's id taken back from the server, for a watch the app is
+    /// gone from: home without signing out when the registration is still
+    /// this install's, nothing taken when it has moved on.
+    func restoreFromServer() async -> Bool {
+        let result = try? await client.restoreCardFromServer()
+        objectWillChange.send()
+        return result?.isSuccess ?? false
+    }
+
     /// The return called off before the watch answered: custody goes back to
     /// the watch, which still holds the id. Should the watch answer after
     /// all, the id's arrival flips custody here again - custody follows the id.

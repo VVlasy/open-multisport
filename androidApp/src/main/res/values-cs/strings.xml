@@ -83,7 +83,10 @@
     <string name="custody_pending_title_phone">Otevřete Open Multisport na hodinkách</string>
     <string name="custody_pending_detail_watch">Karta se předá ve chvíli, kdy ji hodinky přijmou. Dokud to nepotvrdí, zůstává tady na telefonu — tohle můžete zavřít a dokončí se to samo, až se hodinky probudí.</string>
     <string name="custody_pending_detail_phone">Vrácení se dokončí, jakmile bude aplikace na hodinkách otevřená a hodinky budou blízko tohoto telefonu. Nic dalšího není potřeba.</string>
-    <string name="custody_still_waiting_force">Stále se čeká. Pokud jsou hodinky ztracené nebo nedostupné, můžete kartu odebrat násilím: tady se smaže a na hodinkách se zablokuje, jakmile se příště připojí, a budete se muset odhlásit, znovu přihlásit a znovu ověřit fotku.</string>
+    <string name="custody_still_waiting_force">Stále čekáme. Pokud jsou hodinky ztracené nebo nedostupné, můžete kartu odebrat vynuceně. Pak se budete muset znovu přihlásit a znovu ověřit fotku.</string>
+    <string name="custody_holder_app_gone">Open Multisport už na hodinkách není. Obnovte kartu ze serveru.</string>
+    <string name="custody_restore_failed">Kartu se ze serveru nepodařilo obnovit. Zbývá vynucené odebrání z hodinek.</string>
+    <string name="custody_restore_from_server">Obnovit ze serveru</string>
     <string name="custody_done_title_watch">Karta je na vašich hodinkách</string>
     <string name="custody_done_title_phone">Karta vrácena</string>
     <string name="custody_done_detail_watch">Hodinky potvrdily, že kartu mají, a odbaví vás samy.</string>

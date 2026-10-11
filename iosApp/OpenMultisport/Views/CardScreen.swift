@@ -58,7 +58,12 @@ struct CardScreen: View {
                                 // paired. Every reason it cannot happen - no
                                 // watch, no watch app, no card here - is one the
                                 // sheet can state, and a link that is hidden or
-                                // dead answers none of them.
+                                // dead answers none of them. The one exception
+                                // is a hand-off already in flight either way:
+                                // that is a thing in progress, not a thing to
+                                // explain, and a transfer queued behind a return
+                                // the watch has not answered yet would cross it.
+                                .disabled(awaitingReturn || connectivity.isTransferPending || garmin.isTransferPending)
                             }
                         }
 
@@ -168,7 +173,7 @@ struct CardScreen: View {
                 )
             }
             .sheet(isPresented: $showReclaimSheet) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim, onForceRemove: forceRemoveDuringReturn)
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim, onForceRemove: forceRemoveDuringReturn, onRestoreFromServer: restoreDuringReturn)
             }
             .sheet(isPresented: $showCardSetup, onDismiss: {
                 // Cancelling setup must put the explanation back. The blurred
@@ -386,6 +391,22 @@ struct CardScreen: View {
             connectivity.cancelReclaim()
             connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
         }
+    }
+
+    /// The id taken back from the server for a watch the app is gone from:
+    /// the client's call decides, and on success the link that was waiting
+    /// is let go and the watch told, in case the app ever comes back there.
+    private func restoreDuringReturn() async -> Bool {
+        let fromGarmin = GarminConnectivity.shared.isReclaimPending
+        guard await model.restoreFromServer() else { return false }
+        if fromGarmin {
+            GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+            GarminConnectivity.shared.forgetHolder()
+        } else {
+            connectivity.cancelReclaim()
+            connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
+        return true
     }
 
     /// The return called off: whichever link was waiting stops, and custody

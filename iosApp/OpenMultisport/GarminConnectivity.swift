@@ -57,6 +57,11 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// custody moving - is what settles a pending transfer; this speaks
     /// only for the sending.
     @Published private(set) var transferFailure: String?
+    /// Garmin Connect said, of a connected watch that holds the card, that
+    /// the watch app is no longer on it: the card cannot come back through
+    /// it, and the way out is the forced removal. Only a definite answer
+    /// sets it - no answer is not "removed".
+    @Published private(set) var holderAppMissing = false
     /// When Garmin Connect last handed back a picked watch; the Card tab
     /// carries on into the hand-off from it. Read once with `consumePickerReturn`.
     @Published private(set) var pickerReturnedAt: Date?
@@ -157,6 +162,7 @@ final class GarminConnectivity: NSObject, ObservableObject {
     /// kind, and Garmin Connect's picker memory - as a fresh install would
     /// have it. The next hand-off asks Garmin Connect again.
     func forgetHolder() {
+        holderAppMissing = false
         forgetDevices()
         for key in [pendingStampKey, pendingDeviceKey, holderKey, reclaimPendingKey, devicesKey] {
             defaults.removeObject(forKey: key)
@@ -268,6 +274,9 @@ final class GarminConnectivity: NSObject, ObservableObject {
                     $0.appInstalled = status?.isInstalled ?? false
                     $0.appChecked = status != nil
                 }
+                if let status, device.uuid.uuidString == self.defaults.string(forKey: self.holderKey) {
+                    self.holderAppMissing = !status.isInstalled
+                }
                 self.probing = max(0, self.probing - 1)
             }
             if status?.isInstalled == true {
@@ -352,6 +361,12 @@ final class GarminConnectivity: NSObject, ObservableObject {
         defaults.removeObject(forKey: pendingDeviceKey)
         isTransferPending = false
         defaults.set(true, forKey: reclaimPendingKey)
+        // The holder asked about the app again, now: a watch the app has
+        // been removed from can never answer the reclaim, and the sheet
+        // should say so rather than wait.
+        if let holder = defaults.string(forKey: holderKey).flatMap(UUID.init(uuidString:)), let device = sdkDevices[holder] {
+            probeApp(on: device)
+        }
         isReclaimPending = true
         let client = CoreEnvironment.client
         let snapshot = client.cachedSnapshot()

@@ -206,7 +206,7 @@ struct SettingsScreen: View {
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
             .sheet(isPresented: $showReclaimProgress) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim, onForceRemove: forceRemoveDuringReturn)
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim, onForceRemove: forceRemoveDuringReturn, onRestoreFromServer: restoreDuringReturn)
             }
             .sheet(isPresented: $showTransferProgress) {
                 CustodyProgressSheet(
@@ -447,7 +447,9 @@ struct SettingsScreen: View {
             // Live even when blocked: the sheet says why. Only a hand-off
             // already in flight disables it, because that is a thing in
             // progress rather than a thing to explain.
-            .disabled(connectivity.isTransferPending || connectivity.isReclaimPending)
+            .disabled(connectivity.isTransferPending || connectivity.isReclaimPending
+                      || garmin.isTransferPending || garmin.isReclaimPending
+                      || model.isAwaitingInstallationReturn)
 
         case .watch:
             Button {
@@ -1139,6 +1141,22 @@ struct SettingsScreen: View {
             connectivity.cancelReclaim()
             connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
         }
+    }
+
+    /// The id taken back from the server for a watch the app is gone from:
+    /// the client's call decides, and on success the link that was waiting
+    /// is let go and the watch told, in case the app ever comes back there.
+    private func restoreDuringReturn() async -> Bool {
+        let fromGarmin = GarminConnectivity.shared.isReclaimPending
+        guard await model.restoreFromServer() else { return false }
+        if fromGarmin {
+            GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+            GarminConnectivity.shared.forgetHolder()
+        } else {
+            connectivity.cancelReclaim()
+            connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
+        return true
     }
 
     /// The return called off: whichever link was waiting stops, and custody

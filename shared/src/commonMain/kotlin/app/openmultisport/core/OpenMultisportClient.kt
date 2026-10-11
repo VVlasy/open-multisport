@@ -372,6 +372,33 @@ class OpenMultisportClient(
     suspend fun reloadSnapshot(): SnapshotResult =
         SnapshotResult.from(refreshSnapshot())
 
+    /** [restoreInstallationFromServer] without the generic wrapper. */
+    suspend fun restoreCardFromServer(): ActionResult =
+        ActionResult.from(restoreInstallationFromServer())
+
+    /**
+     * The id taken back from the server rather than from the watch: for a
+     * watch the app has been removed from, which can never answer a reclaim.
+     * The server registers one id per card and hands it to any signed-in
+     * client, and the fingerprint check in [acceptReturnedInstallationId] is
+     * what says whether it is still this install's. If it is, the card is
+     * home without signing out; if the registration has moved on, nothing is
+     * taken and the forced removal is the way out.
+     */
+    suspend fun restoreInstallationFromServer(): Outcome<Unit> = guard {
+        val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
+        val fetched = snapshotWithReauth(session, 10)
+        val credential = fetched.credential as? CheckInCredential.Multisport
+            ?: return@guard Outcome.Failure(FailureReason.SERVER, "The server names no installation for this card", retryable = false)
+        if (!acceptReturnedInstallationId(credential.installationId)) {
+            return@guard Outcome.Failure(FailureReason.SERVER, "The card is registered to another install now", retryable = false)
+        }
+        if (readTransferState().location == CardLocation.WATCH) reclaimToPhone()
+        // The snapshot whole, the phone's to keep again.
+        secureStore.write(StoreKeys.SNAPSHOT, SnapshotCodec.encode(fetched))
+        Outcome.Success(Unit)
+    }
+
     // ---------------------------------------------------------- photo change
     suspend fun checkPhotoChangeLimit(): Outcome<PhotoChangeLimitStatus> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")

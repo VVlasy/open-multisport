@@ -84,6 +84,9 @@ class GarminLink private constructor(context: Context) {
 
     /** Watches whose app status is being asked for right now: the sheet waits on this rather than calling a watch app-less too soon. */
     private val _probing = MutableStateFlow(0)
+    /** Garmin Connect's definite word that the watch app is gone from the connected watch holding the card: the card cannot come back through it. No answer does not set it. */
+    private val _holderAppMissing = MutableStateFlow(false)
+    val holderAppMissing: StateFlow<Boolean> = _holderAppMissing.asStateFlow()
     val probing: StateFlow<Int> = _probing.asStateFlow()
 
     /** A Garmin with the watch app, connected right now. */
@@ -145,6 +148,7 @@ class GarminLink private constructor(context: Context) {
         prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).remove(KEY_HOLDER_DEVICE).remove(KEY_RECLAIM_PENDING).apply()
         _isTransferPending.value = false
         _isReclaimPending.value = false
+        _holderAppMissing.value = false
         WatchChoice.set(app, null)
     }
 
@@ -212,12 +216,16 @@ class GarminLink private constructor(context: Context) {
             sdk.getApplicationInfo(GarminSync.APP_ID, device, object : ConnectIQ.IQApplicationInfoListener {
                 override fun onApplicationInfoReceived(appInfo: IQApp?) {
                     update(device.deviceIdentifier) { it.copy(appInstalled = true) }
+                    if (device.deviceIdentifier == prefs.getLong(KEY_HOLDER_DEVICE, 0L)) _holderAppMissing.value = false
                     listen(device)
                     _probing.value = maxOf(0, _probing.value - 1)
                 }
 
                 override fun onApplicationNotInstalled(applicationId: String?) {
                     update(device.deviceIdentifier) { it.copy(appInstalled = false) }
+                    // Garmin Connect's definite word about the holder: the
+                    // card can never come back through a watch without the app.
+                    if (device.deviceIdentifier == prefs.getLong(KEY_HOLDER_DEVICE, 0L)) _holderAppMissing.value = true
                     _probing.value = maxOf(0, _probing.value - 1)
                 }
             })
@@ -377,6 +385,13 @@ class GarminLink private constructor(context: Context) {
         val snapshot = client.cachedSnapshot()
         val message = GarminSync.encodeSync(snapshot, stamp, Localization.effective(app).code, phoneHoldsInstallationId = client.installationId != null)
         send((if (snapshot != null) message + cardDetails(snapshot) else message) + verifyFields())
+        // The holder probed again: whether the app is still on it decides
+        // what the sheet can offer while the watch is not answering.
+        val holder = prefs.getLong(KEY_HOLDER_DEVICE, 0L)
+        connectIq?.let { sdk ->
+            runCatching { sdk.knownDevices ?: emptyList() }.getOrDefault(emptyList<IQDevice>())
+                .firstOrNull { it.deviceIdentifier == holder }?.let { probeApp(it) }
+        }
     }
 
     private fun sendSync(snapshot: CardSnapshot) {

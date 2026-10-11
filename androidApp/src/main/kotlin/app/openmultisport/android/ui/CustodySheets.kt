@@ -42,9 +42,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openmultisport.android.WatchChoice
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class Handoff { TO_WATCH, TO_PHONE }
 
@@ -66,8 +68,10 @@ fun CustodyProgressSheet(
     onConfirm: () -> Unit,
     onCancelReturn: (() -> Unit)? = null,
     onForceRemove: (() -> Unit)? = null,
+    holderAppGone: Boolean = false,
+    onRestoreFromServer: (suspend () -> Boolean)? = null,
     onDismiss: () -> Unit,
-) = CustodyProgressSheet(handoff, blocked, isPending, null, { onConfirm() }, onCancelReturn = onCancelReturn, onForceRemove = onForceRemove, onDismiss = onDismiss)
+) = CustodyProgressSheet(handoff, blocked, isPending, null, { onConfirm() }, onCancelReturn = onCancelReturn, onForceRemove = onForceRemove, holderAppGone = holderAppGone, onRestoreFromServer = onRestoreFromServer, onDismiss = onDismiss)
 
 /**
  * @param targets the watches a hand-off can go to. With more than one kind in
@@ -88,9 +92,16 @@ fun CustodyProgressSheet(
     onCancelReturn: (() -> Unit)? = null,
     /** For a return the watch is not answering: the card taken back by force. */
     onForceRemove: (() -> Unit)? = null,
+    /** For a return: the watch holding the card has lost the app, by a definite answer. */
+    holderAppGone: Boolean = false,
+    /** For a watch the app is gone from: the card taken back from the server instead. Answers whether it worked. */
+    onRestoreFromServer: (suspend () -> Boolean)? = null,
     onDismiss: () -> Unit,
 ) {
     var confirmed by remember { mutableStateOf(false) }
+    var restoring by remember { mutableStateOf(false) }
+    var restoreFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     // Half a minute of a return without the watch letting go, and the way out
     // for a watch that is lost or cannot be reached is offered.
     var waitedTooLong by remember { mutableStateOf(false) }
@@ -266,7 +277,34 @@ fun CustodyProgressSheet(
                         color = Tone.secondary,
                         textAlign = TextAlign.Center,
                     )
-                    if (waitedTooLong && handoff == Handoff.TO_PHONE) {
+                    if (handoff == Handoff.TO_PHONE && holderAppGone) {
+                        // The watch's app is gone, so the card can never come
+                        // back through it. The server still registers the id,
+                        // and that is where it is taken back from; the forced
+                        // removal only once the registration has moved on.
+                        Text(stringResource(R.string.custody_holder_app_gone), style = MaterialTheme.typography.bodySmall, color = Tone.orange, textAlign = TextAlign.Center)
+                        if (restoreFailed) {
+                            Text(stringResource(R.string.custody_restore_failed), style = MaterialTheme.typography.bodySmall, color = Tone.red, textAlign = TextAlign.Center)
+                            TextButton(onClick = { onForceRemove?.invoke(); onDismiss() }) {
+                                Text(stringResource(R.string.settings_force_remove), color = Tone.red)
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    restoring = true
+                                    scope.launch {
+                                        val ok = onRestoreFromServer?.invoke() ?: false
+                                        restoring = false
+                                        if (ok) onDismiss() else restoreFailed = true
+                                    }
+                                },
+                                enabled = !restoring,
+                            ) {
+                                if (restoring) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text(stringResource(R.string.custody_restore_from_server))
+                            }
+                        }
+                    } else if (waitedTooLong && handoff == Handoff.TO_PHONE) {
                         Text(stringResource(R.string.custody_still_waiting_force), style = MaterialTheme.typography.bodySmall, color = Tone.orange, textAlign = TextAlign.Center)
                         TextButton(onClick = { onForceRemove?.invoke(); onDismiss() }) {
                             Text(stringResource(R.string.settings_force_remove), color = Tone.red)
@@ -347,3 +385,10 @@ private fun KindGlyph(mark: @Composable () -> Unit, label: String, modifier: Mod
         Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
     }
 }
+
+/**
+ * Whether the watch holding the card has lost the app, by a definite answer:
+ * Garmin Connect's for a Garmin, the Data Layer's for a Wear OS watch.
+ */
+fun holderAppGone(garminReclaimPending: Boolean, garminHolderAppMissing: Boolean, wearReclaimPending: Boolean, wearPaired: Boolean, wearInstalled: Boolean): Boolean =
+    if (garminReclaimPending) garminHolderAppMissing else wearReclaimPending && wearPaired && !wearInstalled

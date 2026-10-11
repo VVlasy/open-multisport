@@ -390,5 +390,8 @@
 "Cancel return" = "Zrušiť vrátenie";
 "Open Open Multisport on your Apple Watch" = "Otvorte Open Multisport na Apple Watch";
 "The return finishes the moment the app is open on the watch and the watch is near this iPhone. Nothing else is needed." = "Vrátenie sa dokončí, hneď ako bude aplikácia na hodinkách otvorená a hodinky budú blízko tohto iPhonu. Nič iné nie je potrebné.";
-"Still waiting. If the watch is lost or can't be reached, you can remove the card by force: it is cleared here and blocked on the watch when it next connects, and you will need to sign out and in again and verify your photo again." = "Stále sa čaká. Ak sú hodinky stratené alebo nedostupné, môžete kartu odobrať nasilu: tu sa vymaže a na hodinkách sa zablokuje, keď sa nabudúce pripoja, a budete sa musieť odhlásiť, znova prihlásiť a znova overiť fotku.";
+"Still waiting. If the watch is lost or can't be reached, you can remove the card by force. You will need to sign in again and verify your photo." = "Stále čakáme. Ak sú hodinky stratené alebo nedostupné, môžete kartu odobrať vynútene. Potom sa budete musieť znova prihlásiť a znova overiť fotku.";
 "Install from the Connect IQ store" = "Nainštalovať z obchodu Connect IQ";
+"Open Multisport is no longer on the watch. Restore the card from the server instead." = "Open Multisport už na hodinkách nie je. Obnovte kartu zo servera.";
+"The card couldn't be restored from the server. Force remove it from the watch instead." = "Kartu sa zo servera nepodarilo obnoviť. Zostáva vynútené odobratie z hodiniek.";
+"Restore from server" = "Obnoviť zo servera";

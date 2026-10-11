@@ -390,5 +390,8 @@
 "Cancel return" = "Geri getirmeyi iptal et";
 "Open Open Multisport on your Apple Watch" = "Apple Watch'ta Open Multisport'u açın";
 "The return finishes the moment the app is open on the watch and the watch is near this iPhone. Nothing else is needed." = "Geri getirme, uygulama saatte açık olduğu ve saat bu iPhone'a yakın olduğu anda tamamlanır. Başka bir şey gerekmez.";
-"Still waiting. If the watch is lost or can't be reached, you can remove the card by force: it is cleared here and blocked on the watch when it next connects, and you will need to sign out and in again and verify your photo again." = "Hâlâ bekleniyor. Saat kayıpsa veya erişilemiyorsa kartı zorla kaldırabilirsiniz: burada silinir ve saat bir sonraki bağlanışında orada engellenir; çıkış yapıp yeniden giriş yapmanız ve fotoğrafınızı yeniden doğrulamanız gerekir.";
+"Still waiting. If the watch is lost or can't be reached, you can remove the card by force. You will need to sign in again and verify your photo." = "Hâlâ bekleniyor. Saat kayıpsa veya ulaşılamıyorsa kartı zorla kaldırabilirsiniz. Ardından yeniden oturum açmanız ve fotoğrafınızı yeniden doğrulamanız gerekir.";
 "Install from the Connect IQ store" = "Connect IQ mağazasından yükle";
+"Open Multisport is no longer on the watch. Restore the card from the server instead." = "Open Multisport artık saatte değil. Kartı sunucudan geri yükleyin.";
+"The card couldn't be restored from the server. Force remove it from the watch instead." = "Kart sunucudan geri yüklenemedi. Geriye saatten zorla kaldırmak kalıyor.";
+"Restore from server" = "Sunucudan geri yükle";

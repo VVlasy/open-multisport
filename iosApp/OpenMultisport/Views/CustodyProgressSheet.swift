@@ -31,6 +31,11 @@ struct CustodyProgressSheet: View {
     var onCancelReturn: (() -> Void)? = nil
     /// For a return that the watch is not answering: the card taken back by force.
     var onForceRemove: (() -> Void)? = nil
+    /// For a watch the app is gone from: the id taken back from the server
+    /// instead. Answers whether it worked.
+    var onRestoreFromServer: (() async -> Bool)? = nil
+    @State private var restoring = false
+    @State private var restoreFailed = false
 
     @EnvironmentObject private var connectivity: PhoneConnectivity
     @ObservedObject private var garmin = GarminConnectivity.shared
@@ -215,11 +220,50 @@ struct CustodyProgressSheet: View {
                         }
                         .buttonStyle(.bordered)
                     }
-                    if waitedTooLong, handoff == .toPhone {
+                    if handoff == .toPhone, holderAppGone {
+                        // The watch's app is gone - Garmin Connect's definite
+                        // word, or watchOS's - so the card can never come
+                        // back through it. The server still registers the
+                        // id, and that is where it is taken back from; the
+                        // forced removal only once the registration has
+                        // moved on.
+                        Text("Open Multisport is no longer on the watch. Restore the card from the server instead.")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .multilineTextAlignment(.center)
+                        if restoreFailed {
+                            Text("The card couldn't be restored from the server. Force remove it from the watch instead.")
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                                .multilineTextAlignment(.center)
+                            Button("Force remove from watch", role: .destructive) {
+                                onForceRemove?()
+                                dismiss()
+                            }
+                            .buttonStyle(.bordered)
+                        } else {
+                            Button {
+                                restoring = true
+                                Task {
+                                    let ok = await onRestoreFromServer?() ?? false
+                                    restoring = false
+                                    if ok { dismiss() } else { restoreFailed = true }
+                                }
+                            } label: {
+                                if restoring {
+                                    ProgressView()
+                                } else {
+                                    Label("Restore from server", systemImage: "icloud.and.arrow.down")
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(restoring)
+                        }
+                    } else if waitedTooLong, handoff == .toPhone {
                         // Half a minute without the watch letting go: the way
                         // out for a watch that is lost or cannot be reached,
                         // with what it costs said plainly.
-                        Text("Still waiting. If the watch is lost or can't be reached, you can remove the card by force: it is cleared here and blocked on the watch when it next connects, and you will need to sign out and in again and verify your photo again.")
+                        Text("Still waiting. If the watch is lost or can't be reached, you can remove the card by force. You will need to sign in again and verify your photo.")
                             .font(.footnote)
                             .foregroundStyle(.orange)
                             .multilineTextAlignment(.center)
@@ -334,6 +378,14 @@ struct CustodyProgressSheet: View {
     }
 
     /// "Garmin", or the one Garmin with the app by its name.
+    /// Whether the watch holding the card has lost the app, by a definite
+    /// answer: Garmin Connect's for a Garmin, watchOS's for the Apple Watch.
+    private var holderAppGone: Bool {
+        if garmin.isReclaimPending { return garmin.holderAppMissing }
+        if connectivity.isReclaimPending { return !connectivity.isWatchAppInstalled }
+        return false
+    }
+
     private var garminTitle: String {
         let installed = garmin.devices.filter(\.appInstalled)
         return installed.count == 1 ? installed[0].name : WatchChoice.garmin.title

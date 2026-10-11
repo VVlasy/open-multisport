@@ -83,7 +83,10 @@
     <string name="custody_pending_title_phone">saatte Open Multisport\'u açın</string>
     <string name="custody_pending_detail_watch">Kart, saatiniz onu aldığı anda devredilir. Saat onaylayana kadar kart burada, bu telefonda kalır — bunu kapatabilirsiniz; saat bir sonraki uyanışında kendiliğinden tamamlanır.</string>
     <string name="custody_pending_detail_phone">Geri getirme, uygulama saatte açık olduğu ve saat bu telefona yakın olduğu anda tamamlanır. Başka bir şey gerekmez.</string>
-    <string name="custody_still_waiting_force">Hâlâ bekleniyor. Saat kayıpsa veya erişilemiyorsa kartı zorla kaldırabilirsiniz: burada silinir ve saat bir sonraki bağlanışında orada engellenir; çıkış yapıp yeniden giriş yapmanız ve fotoğrafınızı yeniden doğrulamanız gerekir.</string>
+    <string name="custody_still_waiting_force">Hâlâ bekleniyor. Saat kayıpsa veya ulaşılamıyorsa kartı zorla kaldırabilirsiniz. Ardından yeniden oturum açmanız ve fotoğrafınızı yeniden doğrulamanız gerekir.</string>
+    <string name="custody_holder_app_gone">Open Multisport artık saatte değil. Kartı sunucudan geri yükleyin.</string>
+    <string name="custody_restore_failed">Kart sunucudan geri yüklenemedi. Geriye saatten zorla kaldırmak kalıyor.</string>
+    <string name="custody_restore_from_server">Sunucudan geri yükle</string>
     <string name="custody_done_title_watch">Kart saatinizde</string>
     <string name="custody_done_title_phone">Kart geri döndü</string>
     <string name="custody_done_detail_watch">Saatiniz kartın kendisinde olduğunu onayladı; sizi kendi başına içeri alabilir.</string>

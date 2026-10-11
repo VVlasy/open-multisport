@@ -508,6 +508,23 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         publishFacts()
     }
 
+    /**
+     * The id taken back from the server for a watch the app is gone from:
+     * the client's call decides, and on success the link that was waiting is
+     * let go and the watch told, in case the app ever comes back there.
+     */
+    suspend fun restoreFromServer(): Boolean {
+        val fromGarmin = isHolderGarmin || garmin.isReclaimPending.value
+        if (!client.restoreCardFromServer().isSuccess) return false
+        if (fromGarmin) garmin.cancelReclaim() else link.cancelReclaim()
+        if (fromGarmin) garmin.sendRevoke(WatchSync.REASON_WITHDRAWN, stamp = client.custodyChangedAtMillis)
+        else link.sendRevoke(WatchSync.REASON_WITHDRAWN, stamp = client.custodyChangedAtMillis)
+        if (fromGarmin) garmin.forgetHolder()
+        publishFacts()
+        _snapshot.value?.let { link.reconcile(it) }
+        return true
+    }
+
     fun useCardHereAgain() {
         client.reclaimToPhone()
         publishFacts()

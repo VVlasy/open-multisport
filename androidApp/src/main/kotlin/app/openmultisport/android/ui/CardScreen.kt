@@ -104,6 +104,7 @@ fun CardScreen(viewModel: CardViewModel) {
     val isTransferPending by viewModel.link.isTransferPending.collectAsStateWithLifecycle()
     val isReclaimPending by viewModel.link.isReclaimPending.collectAsStateWithLifecycle()
     val garminReturning by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
+    val garminTransferring by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()
     // No code while a return is under way, whatever the identity mode: in copy
     // mode the phone has no id of its own to miss, so the client's own test
     // says nothing, and the links' pending flags say the watch has not let go.
@@ -220,7 +221,10 @@ fun CardScreen(viewModel: CardViewModel) {
                 // happen is one the sheet can state.
                 if (showsCardDetails) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showTransferSheet = true }) {
+                        // The one exception: a hand-off already in flight
+                        // either way, a thing in progress rather than a thing
+                        // to explain.
+                        TextButton(onClick = { showTransferSheet = true }, enabled = !awaitingReturn && !isTransferPending && !garminTransferring) {
                             Text(stringResource(R.string.card_transfer_link), style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.width(5.dp))
                             Icon(Icons.Default.Watch, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -322,9 +326,14 @@ fun CardScreen(viewModel: CardViewModel) {
     }
     if (showReclaimSheet) {
         val garminReclaimPending by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
+        val garminHolderAppMissing by viewModel.garmin.holderAppMissing.collectAsStateWithLifecycle()
+        val wearPaired by viewModel.link.isWatchPaired.collectAsStateWithLifecycle()
+        val wearInstalled by viewModel.link.isWatchAppInstalled.collectAsStateWithLifecycle()
         CustodyProgressSheet(
             handoff = Handoff.TO_PHONE,
             onCancelReturn = viewModel::cancelReclaim, onForceRemove = viewModel::forceRemoveFromWatch,
+            holderAppGone = holderAppGone(garminReclaimPending, garminHolderAppMissing, isReclaimPending, wearPaired, wearInstalled),
+            onRestoreFromServer = viewModel::restoreFromServer,
             blocked = null,
             isPending = isReclaimPending || garminReclaimPending,
             onConfirm = viewModel::reclaimToPhone,
