@@ -158,6 +158,13 @@ fun CustodyProgressSheet(
                     Text(block.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     Text(block.detail, style = MaterialTheme.typography.bodyMedium, color = Tone.secondary, textAlign = TextAlign.Center)
                     if (block.isGarmin && viewModel != null) {
+                        if (block.opensStore) {
+                            // The app is not on the watch: the store, then back here once it is.
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            Button(onClick = { viewModel.garmin.openStore(context) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.garmin_install_from_store))
+                            }
+                        }
                         TextButton(onClick = { kindBlock = null; awaitingGarmin = true; viewModel.chooseWatch(WatchChoice.Kind.GARMIN) }) {
                             Text(stringResource(R.string.garmin_refresh))
                         }

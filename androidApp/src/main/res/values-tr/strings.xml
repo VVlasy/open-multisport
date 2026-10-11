@@ -212,6 +212,7 @@
     <string name="settings_revoke_48h">Saatten geri al (48 saattir bağlantı yok)</string>
     <string name="settings_force_remove">Saatten zorla kaldır</string>
     <string name="custody_cancel_return">Geri getirmeyi iptal et</string>
+    <string name="garmin_install_from_store">Connect IQ mağazasından yükle</string>
     <string name="force_remove_title">Kart saatten zorla kaldırılsın mı?</string>
     <string name="force_remove_action">Zorla kaldır</string>
     <string name="force_remove_detail">Saate erişilemiyor, bu yüzden kartın kaydı ondan geri gelemez. Kart şimdi burada silinir ve saat bir sonraki bağlanışında orada engellenir.\n\nKartı bu telefonda yeniden kullanmak için çıkış yapıp yeniden giriş yapın: MultiSport bunu yeni bir cihaz olarak görür ve fotoğrafınızı yeniden doğrulamanızı ister. Saat hâlâ sizdeyse yaklaştırın ve bunun yerine Kartı telefona geri getir\'i kullanın.</string>

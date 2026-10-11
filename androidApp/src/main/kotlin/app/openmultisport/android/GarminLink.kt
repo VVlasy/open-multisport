@@ -57,6 +57,9 @@ class GarminLink private constructor(context: Context) {
         private const val KEY_LAST_CONTACT = "lastContactAt"
         private const val KEY_RECLAIM_PENDING = "reclaimPending"
         private const val KEY_ACTIVATED_ONCE = "activatedOnce"
+        /** The watch app's store id - the manifest id, as the store spells it - and its page. */
+        private val STORE_APP_ID: String = GarminSync.APP_ID.let { "${it.substring(0, 8)}-${it.substring(8, 12)}-${it.substring(12, 16)}-${it.substring(16, 20)}-${it.substring(20)}" }
+        private val STORE_URL: String = "https://apps.garmin.com/apps/$STORE_APP_ID"
     }
 
     private val app = context.applicationContext
@@ -343,6 +346,15 @@ class GarminLink private constructor(context: Context) {
         _isTransferPending.value = true
         send(message + cardDetails(snapshot) + verifyFields(), device.identifier)
         return true
+    }
+
+    /** Opens the watch app's page on the Connect IQ store, in Garmin Connect through the SDK where it can, else in the browser. */
+    fun openStore(context: Context) {
+        val sdk = connectIq
+        val opened = sdk != null && runCatching { sdk.openStore(STORE_APP_ID); true }.getOrDefault(false)
+        if (!opened) {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(STORE_URL)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     /** The Garmin holding the card, by the SDK's identifier for it. */

@@ -101,6 +101,13 @@ final class GarminConnectivity: NSObject, ObservableObject {
         IQApp(uuid: appUuid, store: appUuid, device: device)
     }
 
+    /// The watch app's page on the Connect IQ store, for a Garmin without
+    /// it. Garmin's web store opens in the browser and hands the install to
+    /// Garmin Connect; the SDK has no deep link of its own for an app page.
+    static var storeURL: URL {
+        URL(string: "https://apps.garmin.com/apps/" + uuidString(from: GarminSync.shared.APP_ID))!
+    }
+
     /// A 32-hex Connect IQ app id, as a UUID string the SDK takes.
     private static func uuidString(from hex: String) -> String {
         let h = Array(hex)

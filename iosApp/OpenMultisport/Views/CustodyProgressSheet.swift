@@ -88,6 +88,16 @@ struct CustodyProgressSheet: View {
                     }
                     .buttonStyle(.bordered)
                 } else if kindBlock.isGarmin {
+                    if kindBlock.opensStore {
+                        // The app is not on the watch: the store, then back
+                        // here once it is.
+                        Button {
+                            UIApplication.shared.open(GarminConnectivity.storeURL)
+                        } label: {
+                            Label("Install from the Connect IQ store", systemImage: "arrow.down.circle")
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
                     Button {
                         self.kindBlock = nil
                         awaitingGarmin = true

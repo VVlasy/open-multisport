@@ -37,6 +37,7 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
     private var _dragStartedAt as Number = 0;
     private var _dragTravel as Number = 0;
     private var _tappedAt as Number = -100000;
+    private var _dragStoppedAt as Number = -100000;
     const TAP_TRAVEL = 24;
     const TAP_MILLIS = 600;
 
@@ -76,14 +77,36 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
         return tapped(xy[0], xy[1]);
     }
 
-    // The finger leaving the screen: remembered for the select that follows.
+    // The finger leaving the screen. By the watch's log most of a wrist's
+    // touches end here and nowhere else - no tap, no select - so the
+    // release is the tap, there and then, unless a drag just ended or the
+    // touch was already handled. The select that may still follow is
+    // waved off by the stamp.
     function onRelease(event as WatchUi.ClickEvent) as Boolean {
         var xy = event.getCoordinates();
-        _touchX = xy[0];
-        _touchY = xy[1];
-        _touchAt = System.getTimer();
-        System.println("release " + _touchX + "," + _touchY);
-        return false;
+        var now = System.getTimer();
+        System.println("release " + xy[0] + "," + xy[1]);
+        if (_view.isShowingPhoto()) {
+            _view.hidePhoto();
+            _tappedAt = now;
+            return true;
+        }
+        if (now - _tappedAt < 400 || now - _dragStoppedAt < 300 || _dragStartY >= 0) { return false; }
+        _touchY = -1;
+        return tapped(xy[0], xy[1]);
+    }
+
+    // A touch held: the same, at the point held.
+    function onHold(event as WatchUi.ClickEvent) as Boolean {
+        var xy = event.getCoordinates();
+        System.println("hold " + xy[0] + "," + xy[1]);
+        if (_view.isShowingPhoto()) {
+            _view.hidePhoto();
+            _tappedAt = System.getTimer();
+            return true;
+        }
+        if (System.getTimer() - _tappedAt < 400 || _dragStartY >= 0) { return false; }
+        return tapped(xy[0], xy[1]);
     }
 
     // A tap at (x, y): the photo if it is there, else the code or the
@@ -178,6 +201,7 @@ class CardDelegate extends WatchUi.BehaviorDelegate {
             }
             _dragY = y;
         } else {
+            _dragStoppedAt = System.getTimer();
             if (_dragStartY >= 0 && _dragTravel <= TAP_TRAVEL && System.getTimer() - _dragStartedAt <= TAP_MILLIS) {
                 // Barely moved, over quickly: a tap, where it began. The
                 // few pixels it scrolled are put back.

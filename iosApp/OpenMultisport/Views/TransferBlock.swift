@@ -16,6 +16,8 @@ struct TransferBlock {
     var isGarmin: Bool = false
     /// Bluetooth refused or off: what mends it is the Settings app.
     var opensSettings: Bool = false
+    /// The watch app missing from the Garmin: what mends it is the Connect IQ store.
+    var opensStore: Bool = false
 
     /// Why the card itself cannot be handed over, whatever the watch: no card
     /// loaded, not set up here, the photo not accepted. Nil when the card is
@@ -151,7 +153,8 @@ struct TransferBlock {
             detail: L("Install Open Multisport on the watch from the Connect IQ store, then open it once near this iPhone."),
             symbol: "applewatch.slash",
             tint: .orange,
-            isGarmin: true
+            isGarmin: true,
+            opensStore: true
         )
     }
 

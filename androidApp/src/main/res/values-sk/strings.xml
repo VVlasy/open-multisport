@@ -212,6 +212,7 @@
     <string name="settings_revoke_48h">Odvolať z hodiniek (48 h bez spojenia)</string>
     <string name="settings_force_remove">Vynútiť odobratie z hodiniek</string>
     <string name="custody_cancel_return">Zrušiť vrátenie</string>
+    <string name="garmin_install_from_store">Nainštalovať z obchodu Connect IQ</string>
     <string name="force_remove_title">Vynútiť odobratie karty z hodiniek?</string>
     <string name="force_remove_action">Vynútiť odobratie</string>
     <string name="force_remove_detail">Hodinky nie sú v dosahu, takže registrácia karty sa z nich nemôže vrátiť. Karta sa tu teraz vymaže a na hodinkách sa zablokuje, keď sa nabudúce pripoja.\n\nAby ste kartu na tomto telefón mohli používať znova, odhláste sa a znova prihláste: MultiSport to berie ako nové zariadenie a požiada vás o nové overenie fotky. Ak hodinky ešte máte, dajte ich bližšie a použite namiesto toho Vrátiť kartu do telefónu.</string>

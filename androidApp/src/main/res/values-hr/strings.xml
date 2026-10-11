@@ -212,6 +212,7 @@
     <string name="settings_revoke_48h">Opozovi sa sata (48 h bez veze)</string>
     <string name="settings_force_remove">Prisilno ukloni sa sata</string>
     <string name="custody_cancel_return">Odustani od vraćanja</string>
+    <string name="garmin_install_from_store">Instaliraj iz trgovine Connect IQ</string>
     <string name="force_remove_title">Prisilno ukloniti karticu sa sata?</string>
     <string name="force_remove_action">Prisilno ukloni</string>
     <string name="force_remove_detail">Sat nije dostupan, pa se registracija kartice ne može vratiti s njega. Kartica se ovdje sada briše i blokira na satu kad se sljedeći put spoji.\n\nDa biste karticu ponovno koristili na ovom telefonu, odjavite se i ponovno prijavite: MultiSport to tretira kao novi uređaj i traži da ponovno potvrdite fotografiju. Ako sat još imate, približite ga i umjesto toga upotrijebite Vrati karticu na telefon.</string>

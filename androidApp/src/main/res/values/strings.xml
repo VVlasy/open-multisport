@@ -234,6 +234,7 @@
     <string name="settings_revoke_48h">Revoke from watch (48h disconnected)</string>
     <string name="settings_force_remove">Force remove from watch</string>
     <string name="custody_cancel_return">Cancel return</string>
+    <string name="garmin_install_from_store">Install from the Connect IQ store</string>
     <string name="force_remove_title">Force remove the card from the watch?</string>
     <string name="force_remove_action">Force remove</string>
     <string name="force_remove_detail">The watch can\'t be reached, so the card\'s registration can\'t come back from it. The card is cleared here now and blocked on the watch when it next connects.\n\nTo use the card on this phone again, sign out and sign in again: MultiSport treats this as a new device and asks you to verify your photo again. If you still have the watch, bring it near and use Return card to phone instead.</string>

@@ -31,6 +31,8 @@ data class TransferBlock(
     val tint: Color,
     /** A Garmin's absence, which asking Garmin Connect again can mend. */
     val isGarmin: Boolean = false,
+    /** The watch app missing from the Garmin: what mends it is the Connect IQ store. */
+    val opensStore: Boolean = false,
 )
 
 /**
@@ -142,6 +144,7 @@ fun garminBlock(viewModel: CardViewModel): TransferBlock? {
             Icons.Default.WatchOff,
             Tone.orange,
             isGarmin = true,
+            opensStore = true,
         )
     }
 }
