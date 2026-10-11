@@ -83,6 +83,8 @@ import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.model.UsageSummary
 import kotlinx.coroutines.delay
+import app.openmultisport.android.WatchChoice
+import app.openmultisport.core.sync.WatchKind
 
 /** How much room the check-in code takes. Whatever stands in for it uses the same. */
 private val codeSlotHeight = 260.dp
@@ -200,6 +202,7 @@ fun CardScreen(viewModel: CardViewModel) {
             val currentSnapshot = snapshot
             if (facts.isCardOnWatch && !facts.needsCardSetup) {
                 CardOnWatchView(
+                    holderKind = facts.holderWatchKind?.let { if (it == WatchKind.GARMIN) WatchChoice.Kind.GARMIN else WatchChoice.Kind.WEAR },
                     snapshot = currentSnapshot,
                     providerId = facts.providerId,
                     accountId = facts.accountId,
@@ -485,6 +488,7 @@ private fun CardOnWatchView(
     onReturn: () -> Unit,
     onChangePhoto: () -> Unit,
     onLocalPhoto: (android.graphics.Bitmap) -> Unit,
+    holderKind: WatchChoice.Kind? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(
@@ -497,7 +501,10 @@ private fun CardOnWatchView(
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .padding(16.dp),
         ) {
-            Icon(Icons.Default.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
+            // The mark of the watch that holds the card: the same one the
+            // hand-off sheet offered - Garmin's wordmark, or the Wear mark.
+            if (holderKind != null) WatchMark(holderKind)
+            else Icon(Icons.Default.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
             Text(stringResource(R.string.card_on_watch_title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Text(stringResource(R.string.card_on_watch_detail), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, textAlign = TextAlign.Center)
             // The action lives where the state is described.

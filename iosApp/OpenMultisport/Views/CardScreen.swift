@@ -303,9 +303,15 @@ struct CardScreen: View {
     private var cardOnWatchView: some View {
         VStack(spacing: 20) {
             VStack(spacing: 12) {
-                Image(systemName: "applewatch")
-                    .font(.system(size: 44))
-                    .foregroundStyle(Color.accentColor)
+                // The mark of the watch that holds the card: the same one the
+                // hand-off sheet offered - Garmin's wordmark, or Apple's symbol.
+                if model.client.holderWatchKind == .garmin {
+                    WatchChoice.garmin.mark
+                } else {
+                    Image(systemName: "applewatch")
+                        .font(.system(size: 44))
+                        .foregroundStyle(Color.accentColor)
+                }
                 Text(model.client.holderWatchKind == .garmin ? L("Card is on your Garmin") : L("Card is on your Apple Watch"))
                     .font(.headline)
                     .multilineTextAlignment(.center)
