@@ -140,7 +140,7 @@ class MultisportProvider(
                     ProviderException(FailureReason.RATE_LIMITED, "Too many attempts. Wait a moment and try again.")
 
                 failure.reason == FailureReason.SERVER ->
-                    ProviderException(FailureReason.SERVER, "MultiSport's server had a problem. Try again shortly.")
+                    ProviderException(FailureReason.SERVER, "The provider's server had a problem. Try again shortly.")
 
                 else -> failure
             }

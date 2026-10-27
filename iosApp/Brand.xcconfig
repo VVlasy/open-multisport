@@ -1,0 +1,5 @@
+// Generated from brand.properties by scripts/gen-xcode.sh - edit that file,
+// not this one. Committed so a project generated without the script still
+// carries a name.
+BRAND_NAME = FitnessCard
+BRAND_DISPLAY_NAME = Fitness Card

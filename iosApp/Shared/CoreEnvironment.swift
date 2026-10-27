@@ -148,6 +148,13 @@ enum CoreEnvironment {
         )
     }
 
+    /// The person's own cards, in the same Keychain as the session. Not
+    /// cached: the store is a thin reader over the Keychain and `CardModel`
+    /// keeps the list in memory.
+    static func localCards() -> LocalCardStore {
+        LocalCardStore(secureStore: KeychainSecureStore())
+    }
+
     /// What the SMS registration calls tell the server about this device.
     ///
     /// The official app sends the real make, model and OS, and the account's

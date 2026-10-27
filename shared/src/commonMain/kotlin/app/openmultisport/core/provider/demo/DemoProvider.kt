@@ -136,7 +136,7 @@ class DemoProvider(
     // ── M5: Notifications ───────────────────────────────────────────
 
     private val demoNotifications = listOf(
-        Notification(1, "Welcome to OpenMultisport!", "Your demo account is ready.", icon = NotificationIcon.CARD, status = NotificationStatus.READ),
+        Notification(1, "Welcome to the demo!", "Your demo account is ready.", icon = NotificationIcon.CARD, status = NotificationStatus.READ),
         Notification(2, "New partner gym", "City Gym Praha is now available.", icon = NotificationIcon.PIN, status = NotificationStatus.UNSEEN),
         Notification(3, "Loyalty reward", "You earned 50 bonus points.", icon = NotificationIcon.STAR, status = NotificationStatus.UNSEEN),
         Notification(4, "Special offer", "20% off swimming this weekend.", link = "https://example.com/offer", icon = NotificationIcon.DISCOUNT, status = NotificationStatus.SEEN),

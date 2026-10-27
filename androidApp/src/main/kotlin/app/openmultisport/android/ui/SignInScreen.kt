@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +55,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openmultisport.android.CardViewModel
 import app.openmultisport.android.CoreEnvironment
 import app.openmultisport.android.R
@@ -62,8 +65,13 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SignInScreen(viewModel: CardViewModel, onOpenSettings: () -> Unit) {
+fun SignInScreen(viewModel: CardViewModel, onOpenSettings: () -> Unit, onCancel: (() -> Unit)? = null) {
     val context = LocalContext.current
+    val facts by viewModel.facts.collectAsStateWithLifecycle()
+    // The provider this sign-in is for, by name: the person has to know which
+    // account the form wants, and the line under it says this app is not that
+    // provider's.
+    val providerName = facts.providerChoice.displayName
     val scope = rememberCoroutineScope()
     var identifier by rememberSaveable { mutableStateOf("") }
     var secret by rememberSaveable { mutableStateOf("") }
@@ -101,6 +109,9 @@ fun SignInScreen(viewModel: CardViewModel, onOpenSettings: () -> Unit) {
                         Text(stringResource(R.string.app_title), style = MaterialTheme.typography.titleMedium)
                     }
                 },
+                navigationIcon = {
+                    if (onCancel != null) TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
+                },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.tab_settings))
@@ -125,8 +136,13 @@ fun SignInScreen(viewModel: CardViewModel, onOpenSettings: () -> Unit) {
                 contentDescription = null,
                 modifier = Modifier.size(76.dp),
             )
-            Text(stringResource(R.string.app_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.signin_tagline), style = MaterialTheme.typography.bodyMedium, color = Tone.secondary)
+            Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.signin_subtitle, providerName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Tone.secondary,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(12.dp))
 
             // The username and password content types are what make Android
@@ -202,6 +218,11 @@ fun SignInScreen(viewModel: CardViewModel, onOpenSettings: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = Tone.secondary,
             )
+            Text(
+                stringResource(R.string.signin_disclaimer, stringResource(R.string.app_title), providerName),
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.secondary,
+            )
         }
     }
 }
@@ -218,6 +239,6 @@ fun localizedSignInError(message: String): String = when (message) {
     "That email or password wasn't accepted." -> stringResource(R.string.signin_error_rejected)
     "Enter your email and password." -> stringResource(R.string.signin_error_empty)
     "Too many attempts. Wait a moment and try again." -> stringResource(R.string.signin_error_rate_limited)
-    "MultiSport's server had a problem. Try again shortly." -> stringResource(R.string.signin_error_server)
+    "The provider's server had a problem. Try again shortly." -> stringResource(R.string.signin_error_server)
     else -> message
 }

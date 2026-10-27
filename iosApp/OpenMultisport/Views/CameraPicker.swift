@@ -4,9 +4,10 @@ import UIKit
 /// The system camera, as a sheet.
 ///
 /// SwiftUI has no camera equivalent of `PhotosPicker`, so this is the UIKit
-/// controller wrapped. Front camera by default, because the only photo this app
-/// ever asks for is the holder's face.
+/// controller wrapped. Front camera by default, for the holder's face; the
+/// card editor asks for the rear one, to photograph a code on plastic.
 struct CameraPicker: UIViewControllerRepresentable {
+    var camera: UIImagePickerController.CameraDevice = .front
     var onCapture: (UIImage) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -20,7 +21,9 @@ struct CameraPicker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let controller = UIImagePickerController()
         controller.sourceType = .camera
-        controller.cameraDevice = UIImagePickerController.isCameraDeviceAvailable(.front) ? .front : .rear
+        controller.cameraDevice = UIImagePickerController.isCameraDeviceAvailable(camera)
+            ? camera
+            : (camera == .front ? .rear : .front)
         controller.allowsEditing = false
         controller.delegate = context.coordinator
         return controller

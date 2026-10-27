@@ -3,11 +3,10 @@
      here; the other five languages are generated from the iOS translations by
      scripts/android-strings.py and land in values-xx/ beside this file. -->
 <resources>
-    <!-- Two words on purpose, as on iOS: launcher search matches by word prefix. -->
-    <string name="app_name" translatable="false">Open Multisport</string>
-    <string name="app_title" translatable="false">OpenMultisport</string>
+    <!-- app_name and app_title come from brand.properties at the repository
+         root, through resValue in build.gradle.kts - not from here. -->
 
-    <string name="tab_card">Card</string>
+    <string name="tab_card">Cards</string>
     <string name="tab_alerts">Alerts</string>
     <string name="tab_settings">Settings</string>
 
@@ -27,21 +26,23 @@
     <string name="return_to_phone">Return to phone</string>
     <string name="setup_on_this_phone">Set up on this phone</string>
 
-    <!-- Sign in -->
-    <string name="signin_tagline">Your MultiSport code, on your wrist.</string>
+    <!-- Sign in (to a membership provider, when adding its card) -->
+    <string name="signin_title">Membership card</string>
+    <string name="signin_subtitle">Sign in with your %1$s account to add its card.</string>
+    <string name="signin_disclaimer">%1$s is an independent app, not affiliated with or endorsed by %2$s. %2$s is a trademark of its owner. Your credentials go only to %2$s\'s own server.</string>
     <string name="signin_email">Email</string>
     <string name="signin_password">Password</string>
     <string name="signin_action">Sign in</string>
-    <string name="signin_no_account">Don\'t have a MultiSport account?</string>
+    <string name="signin_no_account">Don\'t have an account yet?</string>
     <string name="signin_keystore_note">The token is kept in the Android Keystore. Nothing is sent anywhere else.</string>
     <string name="signin_error_rejected">That email or password wasn\'t accepted.</string>
     <string name="signin_error_empty">Enter your email and password.</string>
     <string name="signin_error_rate_limited">Too many attempts. Wait a moment and try again.</string>
-    <string name="signin_error_server">MultiSport\'s server had a problem. Try again shortly.</string>
+    <string name="signin_error_server">The provider\'s server had a problem. Try again shortly.</string>
 
     <!-- Region -->
     <string name="region_select_title">Select region</string>
-    <string name="region_footer">Choose the country your MultiSport account belongs to. It sets the service region for sign-in and your card.</string>
+    <string name="region_footer">Choose the country your membership account belongs to. It sets the service region for sign-in and your card.</string>
     <string name="language_offer_detail">Your card\'s region uses this language. Switch the app to it?</string>
     <string name="language_offer_switch">Switch</string>
     <string name="language_offer_keep">Keep %1$s</string>
@@ -96,15 +97,15 @@
     <string name="custody_pending_title_watch">Open the app on your watch</string>
     <string name="custody_pending_title_phone">Returning your card</string>
     <string name="custody_pending_detail_watch">The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this phone — you can close this and it will finish on its own next time the watch connects.</string>
-    <string name="custody_pending_detail_phone">Open OpenMultisport on your watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch connects.</string>
+    <string name="custody_pending_detail_phone">Open the app on your watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch connects.</string>
     <string name="custody_done_title_watch">Card is on your watch</string>
     <string name="custody_done_title_phone">Card returned</string>
     <string name="custody_done_detail_watch">Your watch has confirmed it holds the card, and can check you in on its own.</string>
     <string name="custody_done_detail_phone">Your watch has confirmed it let go of the card.</string>
     <string name="transfer_block_no_watch_title">No watch found</string>
-    <string name="transfer_block_no_watch_detail">No Wear OS watch is paired with this phone. Pair one and install OpenMultisport on it to check in from your wrist.</string>
+    <string name="transfer_block_no_watch_detail">No Wear OS watch is paired with this phone. Pair one and install the watch app on it to check in from your wrist.</string>
     <string name="transfer_block_no_app_title">Watch app not installed</string>
-    <string name="transfer_block_no_app_detail">Install the watch app first: open the Play Store on your watch and install OpenMultisport.</string>
+    <string name="transfer_block_no_app_detail">Install the watch app first: open the Play Store on your watch and install this app there.</string>
     <string name="transfer_block_no_card_title">No card loaded yet</string>
     <string name="transfer_block_no_card_detail">Pull to refresh on the Card tab and the transfer becomes available.</string>
     <string name="transfer_block_elsewhere_title">The card is on another device</string>
@@ -154,7 +155,7 @@
     <string name="setup_confirm">Confirm</string>
     <string name="setup_finish">Finish — claim the card</string>
     <string name="setup_start_again">Start again</string>
-    <string name="setup_caption_real_sms">MultiSport sends a real SMS to this number.</string>
+    <string name="setup_caption_real_sms">Your provider sends a real SMS to this number.</string>
     <string name="setup_caption_code_required">A verification code is required on the next step.</string>
     <string name="setup_caption_photo_required">A photo is part of setting the card up.</string>
     <string name="setup_chip_here">On this phone</string>
@@ -162,7 +163,7 @@
     <string name="setup_chip_not_set_up">Not set up</string>
     <string name="setup_chip_not_here">Not on this phone</string>
     <string name="setup_step_phone">Your phone number</string>
-    <string name="setup_step_phone_detail">The one MultiSport has on file</string>
+    <string name="setup_step_phone_detail">The one your provider has on file</string>
     <string name="setup_step_code">Code from the SMS</string>
     <string name="setup_step_code_detail">Sent to that number</string>
     <string name="setup_step_photo">A photo of your face</string>
@@ -189,7 +190,7 @@
     <string name="setup_callout_elsewhere_lead">Your card is active on another device.</string>
     <string name="setup_callout_elsewhere_body">Setting it up here moves it to this phone — the official app stops showing its code until you set it up there again.</string>
     <string name="setup_callout_moves_lead">From here the card moves to this phone.</string>
-    <string name="setup_callout_moves_body">Your official MultiSport app stops showing its QR until you set it up there again.</string>
+    <string name="setup_callout_moves_body">Your provider\'s official app stops showing its QR until you set it up there again.</string>
     <string name="setup_err_invalid_phone">That phone number wasn\'t accepted.</string>
     <string name="setup_err_sms_limit">Too many SMS requests — try again later.</string>
     <string name="setup_err_device_limit">Device assignment limit reached for this account.</string>
@@ -216,13 +217,10 @@
     <string name="settings_general">General</string>
     <string name="settings_full_brightness">Full brightness on card screen</string>
     <string name="settings_language">Language</string>
+    <!-- The look is a developer option: the classic look mirrors the provider's own app, and is off by default. -->
     <string name="settings_appearance">Appearance</string>
-    <string name="theme_open" translatable="false">OpenMultisport</string>
-    <string name="theme_multisport">MultiSport look</string>
-    <string name="theme_offer_title">Switch to the MultiSport look?</string>
-    <string name="theme_offer_detail">The app can look like the official MultiSport app: the same colours, the card first and the QR code on its own page. You can change this any time under Settings › Appearance.</string>
-    <string name="theme_offer_switch">Switch</string>
-    <string name="theme_offer_keep">Keep current look</string>
+    <string name="theme_open">Default</string>
+    <string name="theme_multisport">Classic look</string>
     <string name="multisport_my_card">My card</string>
     <string name="multisport_drag_to_refresh">Drag to refresh</string>
     <string name="multisport_generate_code">Generate QR code</string>
@@ -233,13 +231,13 @@
     <string name="multisport_visits_this_period">Visits this period</string>
     <string name="multisport_photo_pending">Pending verification</string>
     <string name="settings_phone_language">Phone language</string>
-    <string name="settings_region_footer">The country your MultiSport account belongs to. Changing it signs you out.</string>
+    <string name="settings_region_footer">The country your membership account belongs to. Changing it signs you out.</string>
     <string name="consent_marketing">Marketing</string>
     <string name="consent_system">System</string>
     <string name="consent_footer">Controls which push notifications the backend sends.</string>
     <string name="consent_could_not_save">Could not save that. Check your connection and try again.</string>
     <string name="settings_photo">Photo</string>
-    <string name="settings_photo_copy_footer">Copy mode: the photo changes only in this app. Nothing is sent to MultiSport, so the server\'s registration stays untouched.</string>
+    <string name="settings_photo_copy_footer">Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server\'s registration stays untouched.</string>
     <string name="settings_set_avatar_manually">Set avatar manually</string>
     <string name="settings_clear_avatar">Clear stored avatar</string>
     <string name="settings_watch">Watch</string>
@@ -326,11 +324,63 @@
     <string name="demo_photo_in_review">In review</string>
     <string name="demo_photo_rejected">Rejected</string>
     <string name="demo_photo_reverification">Re-verification</string>
-    <string name="about_multisport">About MultiSport</string>
-    <string name="about_faq">Frequently asked questions</string>
-    <string name="about_terms">Terms of use</string>
+    <!-- About: the app's own pages, and the one place a provider is named with the disclaimer beside it -->
+    <string name="about_title">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_support">Support and FAQ</string>
     <string name="about_privacy">Privacy policy</string>
+    <!-- The provider's own terms, linked from the consent toggle during card setup. -->
+    <string name="setup_terms">Terms of use</string>
+    <string name="about_disclaimer">%1$s is an independent app and is not affiliated with, endorsed by or connected to MultiSport or its operators. MultiSport is a trademark of its owner. Cards from any gym or provider can be added as a QR code or barcode.</string>
+    <string name="settings_membership">Membership card</string>
+    <string name="settings_membership_footer">Signed in to %1$s. Signing out removes this card from the phone and the watch.</string>
     <string name="settings_sign_out_footer">Signing out also revokes the card on your watch.</string>
+    <string name="settings_add_membership">Add a membership card</string>
+
+    <!-- Wallet: every card on this phone -->
+    <string name="welcome_tagline">Your gym cards in one place, and your check-in code on your wrist.</string>
+    <string name="wallet_add_card">Add a card</string>
+    <string name="wallet_empty_title">No cards yet</string>
+    <string name="wallet_empty_detail">Add a QR code or barcode from any gym, or sign in to a membership provider to add its card.</string>
+    <string name="wallet_membership_card">Membership card</string>
+    <string name="add_card_title">Add a card</string>
+    <string name="add_card_scan">Read it from a photo</string>
+    <string name="add_card_scan_detail">Photograph the QR code or barcode on the card, or pick a screenshot of it.</string>
+    <string name="add_card_manual">Enter the code by hand</string>
+    <string name="add_card_manual_detail">Type the number or text printed under the barcode.</string>
+    <string name="add_card_membership">Membership card from %1$s</string>
+    <string name="add_card_membership_detail">Sign in with your %1$s account. The card then works on your watch too.</string>
+    <string name="add_card_membership_disclaimer">%1$s is not affiliated with %2$s. %2$s is a trademark of its owner.</string>
+    <string name="card_type_qr">QR code</string>
+    <string name="card_type_code128">Barcode (Code 128)</string>
+    <string name="card_type_ean13">Barcode (EAN-13)</string>
+    <string name="card_type_pdf417">PDF417</string>
+    <string name="card_type_aztec">Aztec code</string>
+    <string name="card_type_datamatrix">Data Matrix</string>
+    <string name="card_type_text">Text</string>
+    <string name="card_editor_title_new">New card</string>
+    <string name="card_editor_title_edit">Edit card</string>
+    <string name="card_editor_save">Save</string>
+    <string name="card_editor_name">Name</string>
+    <string name="card_editor_name_hint">The gym, or the card</string>
+    <string name="card_editor_type">Code type</string>
+    <string name="card_editor_code">Code</string>
+    <string name="card_editor_code_hint">Exactly as printed under the barcode</string>
+    <string name="card_editor_note">Note (optional)</string>
+    <string name="card_editor_colour">Colour</string>
+    <string name="card_editor_scan_found">Code read from the photo.</string>
+    <string name="card_editor_scan_none">No QR code or barcode found in that photo. Try a sharper, closer shot.</string>
+    <string name="card_err_name_empty">Give the card a name.</string>
+    <string name="card_err_code_empty">Enter the code.</string>
+    <string name="card_err_ean_digits">EAN-13 is digits only.</string>
+    <string name="card_err_ean_length">EAN-13 has 12 or 13 digits.</string>
+    <string name="card_err_ean_check">That is not a valid EAN-13 — the last digit does not match.</string>
+    <string name="card_err_code128_ascii">Code 128 cannot carry accented letters.</string>
+    <string name="local_card_edit">Edit</string>
+    <string name="local_card_delete">Remove card</string>
+    <string name="local_card_delete_confirm">Remove %1$s? The code is stored only on this phone.</string>
+    <string name="local_card_fixed_code">fixed code, it does not change</string>
+    <string name="local_card_not_on_watch">Cards added by hand stay on the phone for now. The watch shows the membership card.</string>
     <!-- Failed-visit dialog and the developer photo-status override -->
     <string name="settings_photo_override">Photo status override</string>
     <string name="photo_override_server">Server\'s answer</string>

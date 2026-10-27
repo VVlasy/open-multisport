@@ -138,7 +138,7 @@ struct CustodyProgressSheet: View {
             // what makes it finish.
             return L("The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this iPhone — you can close this and it will finish on its own next time the watch wakes.")
         case .toPhone:
-            return L("Open OpenMultisport on your Apple Watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch wakes.")
+            return L("Open \(Brand.name) on your Apple Watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch wakes.")
         }
     }
 

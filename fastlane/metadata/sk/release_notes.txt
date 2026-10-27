@@ -1,4 +1,6 @@
-Verzia 1.2.
+Verzia 1.3. Aplikácia má nové meno a novú ikonu: FitnessCard.
 
-• Widget na Apple Watch: obrázok karty už po ďalšom spustení nezmizne a nenahradí ho zástupný symbol
-• Komplikácie na ciferníku ukazujú maličký obrázok vašej karty a kratší názov „Multisport“
+• Peňaženka: pridajte akúkoľvek kartu do fitka ako QR alebo čiarový kód, z fotografie alebo ručne, vedľa členskej karty
+• Karty sú naskladané ako v peňaženke; klepnutím ukážete kód
+• Poskytovateľ členstva je jednou kartou z viacerých a aplikácia už nevyzerá ako jeho vlastná
+• Nové predvolené farby a ikona

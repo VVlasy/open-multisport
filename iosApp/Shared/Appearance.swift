@@ -2,12 +2,12 @@ import SwiftUI
 
 /// The looks the app can wear.
 ///
-/// `.open` is this project's own design, and the default. `.multisport`
-/// redraws the card screen the way the official MultiSport app draws it - its
-/// colours, its white cards on a pale ground, its dark "Generate QR code"
-/// pill, the QR on a page of its own - so a receptionist who knows the
-/// official app sees the screen they expect. It is a *look*: the data, the
-/// custody rules and the code underneath are the same either way.
+/// `.open` is this project's own design, and the default. `.multisport` - the
+/// "classic look" in Settings - redraws the card screen the way the
+/// provider's official app draws it: its colours, its white cards on a pale
+/// ground, its dark "Generate QR code" pill, the QR on a page of its own. It
+/// is a *look*: the data, the custody rules and the code underneath are the
+/// same either way. Opt-in from the developer section only, never offered.
 ///
 /// The raw values are the wire form, shared with the Android apps' `AppTheme`.
 enum AppTheme: String, CaseIterable, Identifiable {
@@ -31,7 +31,6 @@ enum Appearance {
     static let key = "appTheme"
     /// Bumped on every change the watch adopts; its root view is keyed on it.
     static let revisionKey = "themeRevision"
-    private static let offeredKey = "themeOffered"
 
     /// The look in force: the explicit choice, else the default.
     static var theme: AppTheme {
@@ -48,12 +47,6 @@ enum Appearance {
 
     /// Whether a look was ever chosen - by the person, or adopted from the phone.
     static var hasChoice: Bool { UserDefaults.standard.string(forKey: key) != nil }
-
-    /// Whether the one-time "switch to the MultiSport look?" question has been
-    /// put to the person. Asked once per install, whatever the answer was.
-    static var wasOffered: Bool { UserDefaults.standard.bool(forKey: offeredKey) }
-
-    static func markOffered() { UserDefaults.standard.set(true, forKey: offeredKey) }
 }
 
 /// The phone's look, riding along with every payload beside `WatchLanguage`.

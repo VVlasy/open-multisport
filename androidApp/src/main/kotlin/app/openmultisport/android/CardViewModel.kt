@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.openmultisport.core.OpenMultisportClient
+import app.openmultisport.core.cards.LocalCard
 import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSetupOutcome
 import app.openmultisport.core.model.CardSnapshot
@@ -130,6 +131,14 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     /** Bumped when the stored face changes, so the card redraws it. */
     private val _avatarRevision = MutableStateFlow(0)
     val avatarRevision: StateFlow<Int> = _avatarRevision.asStateFlow()
+
+    /**
+     * The person's own cards - scanned or typed in, no account behind them.
+     * Read from the store on every change rather than cached, because the
+     * store is the truth and the list is tiny.
+     */
+    private val _localCards = MutableStateFlow(CoreEnvironment.localCards(application).list())
+    val localCards: StateFlow<List<LocalCard>> = _localCards.asStateFlow()
 
     /**
      * Once-per-run UI flags. On the model rather than in screen state,
@@ -461,6 +470,18 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             loadNow(forceRefresh = true)
         }
         return outcome
+    }
+
+    // ── Local cards ───────────────────────────────────────────────────
+
+    fun saveLocalCard(card: LocalCard) {
+        CoreEnvironment.localCards(app).save(card)
+        _localCards.value = CoreEnvironment.localCards(app).list()
+    }
+
+    fun deleteLocalCard(id: String) {
+        CoreEnvironment.localCards(app).delete(id)
+        _localCards.value = CoreEnvironment.localCards(app).list()
     }
 
     // ── Notifications ─────────────────────────────────────────────────

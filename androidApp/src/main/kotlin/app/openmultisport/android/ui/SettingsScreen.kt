@@ -23,11 +23,9 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Person
@@ -92,7 +90,7 @@ import kotlin.system.exitProcess
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
+fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAddMembership: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val facts by viewModel.facts.collectAsStateWithLifecycle()
@@ -204,7 +202,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
             // ── General ──────────────────────────────────────────────
             SettingsSection(
                 title = stringResource(R.string.settings_general),
-                footer = if (facts.providerChoice == ProviderChoice.MULTISPORT) stringResource(R.string.settings_region_footer) else null,
+                footer = if (isSignedIn && facts.providerChoice == ProviderChoice.MULTISPORT) stringResource(R.string.settings_region_footer) else null,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(stringResource(R.string.settings_full_brightness), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -215,14 +213,19 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                     label = stringResource(R.string.settings_language),
                     value = AppLanguage.named(Localization.preference(context))?.endonym ?: stringResource(R.string.settings_phone_language),
                 ) { showLanguagePicker = true }
-                RowDivider()
-                PickerRow(label = stringResource(R.string.settings_appearance), value = themeLabel(theme)) { showThemePicker = true }
-                if (facts.providerChoice == ProviderChoice.MULTISPORT) {
+                if (isSignedIn && facts.providerChoice == ProviderChoice.MULTISPORT) {
                     RowDivider()
                     PickerRow(
                         label = stringResource(R.string.region),
                         value = CoreEnvironment.currentRegion(context)?.displayName ?: "—",
                     ) { showRegionPicker = true }
+                }
+            }
+
+            // No membership account: the one thing to offer about it is adding one.
+            if (!isSignedIn && onAddMembership != null) {
+                SettingsSection(title = stringResource(R.string.settings_membership)) {
+                    ActionRow(Icons.Default.CreditCard, stringResource(R.string.settings_add_membership)) { onAddMembership() }
                 }
             }
 
@@ -341,8 +344,11 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
             }
 
             // ── Device registration ──────────────────────────────────
+            // Only with an account - a registration is the provider's record
+            // of this phone - but always for a developer, who needs the row
+            // that opens this section.
             val registration = registrationStatus(facts, isSignedIn)
-            SettingsSection(title = stringResource(R.string.settings_device_registration), footer = registration.explanation) {
+            if (isSignedIn || developerMode) SettingsSection(title = stringResource(R.string.settings_device_registration), footer = registration.explanation) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Icon(registration.icon, contentDescription = null, tint = registration.tint, modifier = Modifier.size(24.dp))
                     Text(registration.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -416,6 +422,12 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
                 ) {
                     PickerRow(stringResource(R.string.settings_backend), facts.providerChoice.displayName) { showProviderPicker = true }
                     RowDivider()
+                    // The classic look mirrors the provider's own app. A
+                    // developer option, deliberately: the app must not pass
+                    // for the provider's, so the look is never offered to
+                    // anyone who has not come looking for it.
+                    PickerRow(label = stringResource(R.string.settings_appearance), value = themeLabel(theme)) { showThemePicker = true }
+                    RowDivider()
                     PickerRow(stringResource(R.string.settings_login_device_id), deviceModeLabel(facts.loginDeviceMode)) { showDeviceModePicker = true }
                     RowDivider()
                     PickerRow(stringResource(R.string.settings_photo_override), photoOverrideLabel(photoOverride)) { showPhotoOverridePicker = true }
@@ -469,27 +481,31 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
             }
 
             // ── About ────────────────────────────────────────────────
-            CoreEnvironment.currentRegion(context)?.let { region ->
-                val links = listOfNotNull(
-                    region.aboutUrl.takeIf { it.isNotEmpty() }?.let { Triple(Icons.Default.Info, R.string.about_multisport, it) },
-                    region.faqUrl.takeIf { it.isNotEmpty() }?.let { Triple(Icons.Default.HelpOutline, R.string.about_faq, it) },
-                    region.termsUrl.takeIf { it.isNotEmpty() }?.let { Triple(Icons.Default.Description, R.string.about_terms, it) },
-                    region.privacyUrl.takeIf { it.isNotEmpty() }?.let { Triple(Icons.Default.PrivacyTip, R.string.about_privacy, it) },
-                )
-                if (links.isNotEmpty()) {
-                    SettingsSection(title = stringResource(R.string.about_multisport)) {
-                        links.forEachIndexed { index, (icon, label, url) ->
-                            if (index > 0) RowDivider()
-                            ActionRow(icon, stringResource(label), trailing = Icons.Default.OpenInNew) {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                            }
-                        }
-                    }
+            // The app's own pages, and the one place the provider is named
+            // in Settings - with the disclaimer in the same breath. No links
+            // to the provider's site: those read as the provider's app.
+            val appName = stringResource(R.string.app_title)
+            SettingsSection(
+                title = stringResource(R.string.about_title),
+                footer = stringResource(R.string.about_disclaimer, appName),
+            ) {
+                LabeledValue(appName) { Text(appVersion(context), color = Tone.secondary) }
+                RowDivider()
+                ActionRow(Icons.Default.HelpOutline, stringResource(R.string.about_support), trailing = Icons.Default.OpenInNew) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, SUPPORT_URL.toUri()))
+                }
+                RowDivider()
+                ActionRow(Icons.Default.PrivacyTip, stringResource(R.string.about_privacy), trailing = Icons.Default.OpenInNew) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_URL.toUri()))
                 }
             }
 
             if (isSignedIn) {
-                SettingsSection(footer = if (facts.cardLocation == CardLocation.WATCH) stringResource(R.string.settings_sign_out_footer) else null) {
+                SettingsSection(
+                    title = stringResource(R.string.settings_membership),
+                    footer = if (facts.cardLocation == CardLocation.WATCH) stringResource(R.string.settings_sign_out_footer)
+                    else stringResource(R.string.settings_membership_footer, facts.providerChoice.displayName),
+                ) {
                     ActionRow(null, stringResource(R.string.sign_out), tint = Tone.red) { viewModel.signOut(); onClose?.invoke() }
                 }
             }
@@ -620,6 +636,13 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null) {
         )
     }
 }
+
+/** The app's own pages. The site, not a provider's. */
+private const val SUPPORT_URL = "https://vvlasy.github.io/open-multisport/support"
+private const val PRIVACY_URL = "https://vvlasy.github.io/open-multisport/privacy"
+
+private fun appVersion(context: android.content.Context): String =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
 
 // ── Section models ─────────────────────────────────────────────────────
 

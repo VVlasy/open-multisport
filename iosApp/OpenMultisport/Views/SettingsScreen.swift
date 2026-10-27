@@ -5,6 +5,11 @@ import SwiftUI
 struct SettingsScreen: View {
     @EnvironmentObject private var model: CardModel
     @EnvironmentObject private var connectivity: PhoneConnectivity
+    /// Set when shown as a sheet (from the welcome and sign-in screens), where
+    /// a Done button is the way out; nil on the tab.
+    var onClose: (() -> Void)?
+    /// Starts adding a membership card, for the row offered while signed out.
+    var onAddMembership: (() -> Void)?
     @State private var provider = CoreEnvironment.provider
     @State private var region = CoreEnvironment.region ?? "cz"
     @State private var marketingConsent = false
@@ -58,14 +63,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    Picker("Appearance", selection: $appTheme) {
-                        Text(verbatim: "OpenMultisport").tag(AppTheme.open.rawValue)
-                        Text("MultiSport look").tag(AppTheme.multisport.rawValue)
-                    }
-                    // The wrist wears what the phone wears.
-                    .onChange(of: appTheme) { _, _ in connectivity.sendPreferences() }
-
-                    if provider == .multisport {
+                    if model.isSignedIn, provider == .multisport {
                         Picker("Region", selection: $region) {
                             ForEach(CoreEnvironment.regions, id: \.code) { r in
                                 Text(r.displayName).tag(r.code)
@@ -86,8 +84,20 @@ struct SettingsScreen: View {
                 } header: {
                     Text("General")
                 } footer: {
-                    if provider == .multisport {
-                        Text("The country your MultiSport account belongs to. Changing it signs you out.")
+                    if model.isSignedIn, provider == .multisport {
+                        Text("The country your membership account belongs to. Changing it signs you out.")
+                    }
+                }
+
+                // Signed out, the membership slot in the wallet is empty, and
+                // this is the second place to fill it from.
+                if !model.isSignedIn, let onAddMembership {
+                    Section {
+                        Button(action: onAddMembership) {
+                            Label("Add a membership card", systemImage: "person.crop.circle.badge.plus")
+                        }
+                    } header: {
+                        Text("Membership card")
                     }
                 }
 
@@ -181,7 +191,7 @@ struct SettingsScreen: View {
                             Text("Photo")
                         } footer: {
                             if !model.needsCardSetup, CoreEnvironment.loginDeviceMode == "copy" {
-                                Text("Copy mode: the photo changes only in this app. Nothing is sent to MultiSport, so the server's registration stays untouched.")
+                                Text("Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server's registration stays untouched.")
                             }
                         }
                         .id(avatarRevision)
@@ -190,7 +200,9 @@ struct SettingsScreen: View {
                     watchSection
                 }
 
-                registrationSection
+                if model.isSignedIn || developerMode {
+                    registrationSection
+                }
 
                 if developerMode {
                     developerSection
@@ -203,14 +215,26 @@ struct SettingsScreen: View {
                         Button("Sign out", role: .destructive) {
                             Task { await signOut() }
                         }
+                    } header: {
+                        Text("Membership card")
                     } footer: {
-                        if model.cardLocation == .watch {
-                            Text("Signing out also revokes the card on your Apple Watch.")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Signed in to \(provider.displayName). Signing out removes this card from the phone and the watch.")
+                            if model.cardLocation == .watch {
+                                Text("Signing out also revokes the card on your Apple Watch.")
+                            }
                         }
                     }
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: onClose)
+                    }
+                }
+            }
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
             .sheet(isPresented: $showReclaimProgress) {
@@ -505,7 +529,7 @@ struct SettingsScreen: View {
             }
         }
 
-        Text("\"Watch app open now\" is only yes while OpenMultisport is on screen on the watch. Checking in from your wrist does not need it.")
+        Text("\"Watch app open now\" is only yes while \(Brand.name) is on screen on the watch. Checking in from your wrist does not need it.")
             .font(.footnote)
             .foregroundStyle(.secondary)
     }
@@ -537,27 +561,35 @@ struct SettingsScreen: View {
 
     // MARK: - Device registration
 
-    @ViewBuilder
-    /// The region's own public pages, the way the official app links them:
-    /// about, FAQ, terms and privacy, each on the national site the account
-    /// belongs to. Rows exist only where the address has been verified.
+    /// Who made this, where to get help, and whose app it is not. The
+    /// provider's own pages are deliberately not linked from here: this is
+    /// not the provider's app, and a row of their links made it look like one.
     private var aboutSection: some View {
-        Section("About MultiSport") {
-            if let region = CoreEnvironment.regions.first(where: { $0.code == CoreEnvironment.region }) {
-                if let url = URL(string: region.aboutUrl), !region.aboutUrl.isEmpty {
-                    Link(destination: url) { Label("About MultiSport", systemImage: "info.circle") }
-                }
-                if let url = URL(string: region.faqUrl), !region.faqUrl.isEmpty {
-                    Link(destination: url) { Label("Frequently asked questions", systemImage: "questionmark.circle") }
-                }
-                if let url = URL(string: region.termsUrl), !region.termsUrl.isEmpty {
-                    Link(destination: url) { Label("Terms of use", systemImage: "doc.text") }
-                }
-                if let url = URL(string: region.privacyUrl), !region.privacyUrl.isEmpty {
-                    Link(destination: url) { Label("Privacy policy", systemImage: "hand.raised") }
-                }
+        Section {
+            LabeledContent(L("Version")) {
+                Text(verbatim: Self.appVersion)
             }
+            if let url = URL(string: Self.supportURL) {
+                Link(destination: url) { Label("Support and FAQ", systemImage: "questionmark.circle") }
+            }
+            if let url = URL(string: Self.privacyURL) {
+                Link(destination: url) { Label("Privacy policy", systemImage: "hand.raised") }
+            }
+        } header: {
+            Text("About")
+        } footer: {
+            Text("\(Brand.name) is an independent app and is not affiliated with, endorsed by or connected to MultiSport or its operators. MultiSport is a trademark of its owner. Cards from any gym or provider can be added as a QR code or barcode.")
         }
+    }
+
+    private static let supportURL = "https://vvlasy.github.io/open-multisport/support"
+    private static let privacyURL = "https://vvlasy.github.io/open-multisport/privacy"
+
+    private static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
     }
 
     private var registrationSection: some View {
@@ -736,6 +768,18 @@ struct SettingsScreen: View {
                 model.replaceClient(CoreEnvironment.rebuildClient())
                 Task { await model.load() }
             }
+
+            // The "classic" look redraws the card screen the way the
+            // provider's own app does. Opt-in only, and only from here: the
+            // default look is the app's own, and a lookalike offered to
+            // everyone is how an independent app gets mistaken for the
+            // provider's.
+            Picker("Appearance", selection: $appTheme) {
+                Text("Default").tag(AppTheme.open.rawValue)
+                Text("Classic look").tag(AppTheme.multisport.rawValue)
+            }
+            // The wrist wears what the phone wears.
+            .onChange(of: appTheme) { _, _ in connectivity.sendPreferences() }
 
             Picker("Login device id", selection: $loginDeviceMode) {
                 Text("Generate new").tag("generate")
@@ -937,7 +981,7 @@ struct SettingsScreen: View {
     /// Why the transfer button is unavailable, or nil when it is fine.
     private var transferBlockedReason: String? {
         if !connectivity.isWatchAppInstalled {
-            return "Install the watch app first: open the Watch app on this iPhone and turn on OpenMultisport."
+            return L("Install the watch app first: open the Watch app on this iPhone and turn on \(Brand.name).")
         }
         // Deliberately no reachability requirement. The hand-off is queued and
         // guaranteed, and custody only moves when the watch confirms - so

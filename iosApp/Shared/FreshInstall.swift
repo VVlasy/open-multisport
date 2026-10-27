@@ -35,6 +35,7 @@ enum FreshInstall {
             StoreKeys.shared.SETUP_PHONE,
             StoreKeys.shared.WATCH_CONTACT,
             StoreKeys.shared.DEMO_BACKEND,
+            StoreKeys.shared.LOCAL_CARDS,
         ]
         for key in keys {
             store.delete(key: key)
@@ -59,6 +60,7 @@ enum FreshInstall {
             StoreKeys.shared.SETUP_PHONE,
             StoreKeys.shared.WATCH_CONTACT,
             StoreKeys.shared.DEMO_BACKEND,
+            StoreKeys.shared.LOCAL_CARDS,
         ] {
             store.delete(key: key)
         }

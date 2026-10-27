@@ -12,11 +12,12 @@ import androidx.compose.ui.graphics.Color
 import app.openmultisport.link.AppTheme
 
 /**
- * One subtle MultiSport blue carries the brand; everything else is stock
- * Material. Two values, because the light one disappears on a dark background.
+ * One green carries the brand - the app's own, the same as the icon and the
+ * first card colour; everything else is stock Material. Two values, because
+ * the light one disappears on a dark background.
  */
-val MultisportBlue = Color(0xFF0073BA)
-val MultisportBlueDark = Color(0xFF3C98DA)
+val BrandGreen = Color(0xFF1B7F5B)
+val BrandGreenDark = Color(0xFF3DBA8C)
 
 /** The look in force, for the few places that draw differently rather than merely in other colours. */
 val LocalAppTheme = staticCompositionLocalOf { AppTheme.default }
@@ -110,18 +111,18 @@ fun OpenMultisportTheme(theme: AppTheme = AppTheme.default, content: @Composable
     val scheme = when {
         theme == AppTheme.MULTISPORT -> multisportScheme
         dark -> darkColorScheme(
-            primary = MultisportBlueDark,
+            primary = BrandGreenDark,
             onPrimary = Color.White,
-            primaryContainer = Color(0xFF0D3B5C),
-            onPrimaryContainer = Color(0xFFCCE6F8),
-            secondary = MultisportBlueDark,
+            primaryContainer = Color(0xFF0E3F2E),
+            onPrimaryContainer = Color(0xFFC9F0DF),
+            secondary = BrandGreenDark,
         )
         else -> lightColorScheme(
-            primary = MultisportBlue,
+            primary = BrandGreen,
             onPrimary = Color.White,
-            primaryContainer = Color(0xFFD6ECFA),
-            onPrimaryContainer = Color(0xFF00284A),
-            secondary = MultisportBlue,
+            primaryContainer = Color(0xFFD3F0E3),
+            onPrimaryContainer = Color(0xFF053021),
+            secondary = BrandGreen,
         )
     }
     CompositionLocalProvider(LocalAppTheme provides theme) {

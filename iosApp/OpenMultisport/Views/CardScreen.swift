@@ -5,6 +5,8 @@ import SwiftUI
 struct CardScreen: View {
     @EnvironmentObject private var model: CardModel
     @EnvironmentObject private var connectivity: PhoneConnectivity
+    /// Back to the wallet. Nil when the screen stands on its own.
+    var onBack: (() -> Void)?
     @State private var previousBrightness: CGFloat?
     @State private var showTransferSheet = false
     @State private var showReclaimSheet = false
@@ -34,12 +36,19 @@ struct CardScreen: View {
                     // can only render a title small and centred, and this is a
                     // masthead - large, left, and happy to scroll away.
                     HStack(spacing: 10) {
+                        if let onBack {
+                            Button(action: onBack) {
+                                Image(systemName: "chevron.left")
+                                    .font(.title2.weight(.semibold))
+                            }
+                            .accessibilityLabel(Text("Cards"))
+                        }
                         Image("AppMark")
                             .resizable()
                             .scaledToFit()
                             .frame(width: 34, height: 34)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
-                        Text("OpenMultisport")
+                        Text(verbatim: Brand.name)
                             .font(.largeTitle.bold())
                         Spacer()
                     }
@@ -145,6 +154,13 @@ struct CardScreen: View {
             .toolbarBackground(MultisportPalette.card, for: .navigationBar)
             .toolbarBackground(appTheme == .multisport ? .visible : .automatic, for: .navigationBar)
             .toolbar {
+                if let onBack {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: onBack) {
+                            Label("Cards", systemImage: "chevron.left")
+                        }
+                    }
+                }
                 if appTheme == .multisport, model.snapshot != nil, showsCardDetails, !model.isCardOnWatch {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showTransferSheet = true } label: {

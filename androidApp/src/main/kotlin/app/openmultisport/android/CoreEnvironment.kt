@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import app.openmultisport.core.OpenMultisportClient
 import app.openmultisport.core.SystemClock
+import app.openmultisport.core.cards.LocalCardStore
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.SportsProvider
@@ -181,6 +182,14 @@ object CoreEnvironment {
     fun endpoints(context: Context): MultisportEndpoints =
         MultisportEndpoints.forCountry(region(context) ?: "cz")
 
+    /**
+     * The person's own cards, in the same keystore-backed store as the
+     * session. Cheap to build, and stateless: every screen reads the list
+     * fresh, which is right for something that changes a few times a year.
+     */
+    fun localCards(context: Context): LocalCardStore =
+        LocalCardStore(AndroidKeystoreSecureStore(context.applicationContext))
+
     @Volatile
     private var cachedClient: OpenMultisportClient? = null
 
@@ -242,6 +251,7 @@ object CoreEnvironment {
         for (key in listOf(
             StoreKeys.SESSION, StoreKeys.SNAPSHOT, StoreKeys.CREDENTIALS, StoreKeys.TRANSFER_STATE,
             StoreKeys.DEVICE_BINDING, StoreKeys.SETUP_PHONE, StoreKeys.WATCH_CONTACT, StoreKeys.DEMO_BACKEND,
+            StoreKeys.LOCAL_CARDS,
         )) {
             store.delete(key)
         }

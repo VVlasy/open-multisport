@@ -1,7 +1,15 @@
 # open-multisport
 
-A replacement for the MultiSport card app, built around the thing the original
-does not have: **your check-in code on your Apple Watch**.
+**FitnessCard**: a wallet for gym cards, built around the thing the cards' own
+apps do not have: **your check-in code on your watch**.
+
+Any card goes in as a QR code or barcode, from a photo or by hand. A provider
+that issues a live, rotating code - MultiSport is the one implemented - goes in
+by signing in with the member's own account, and that card can be handed to
+the watch. The app is not affiliated with any provider; MultiSport is a
+trademark of its owner, and the only places the name appears are the store
+description and the "not affiliated" notes. The product name lives in
+`brand.properties` at the root and nowhere else, so it can change again.
 
 One shared Kotlin core, four native apps — iPhone, Apple Watch, Android, Wear OS.
 The watch renders the code from a locally cached snapshot and advances it from
@@ -146,8 +154,11 @@ still learn without defeating that.
 Running this on your own devices is straightforward. Putting a third-party
 client for someone else's service on the App Store is not — App Review guideline
 5.2.2 wants the service operator's permission, and the MultiSport name and logo
-are Benefit Systems' trademarks. The provider seam exists partly so a shipped
-binary can carry only providers you are entitled to distribute.
+are Benefit Systems' trademarks. That is why the shipped app is a generic card
+wallet under its own name, with the provider as one card among several, and
+why the name, the icon and the default look borrow nothing from the provider.
+The provider seam exists partly so a shipped binary can carry only providers
+you are entitled to distribute.
 
 Read [docs/APPSTORE.md](docs/APPSTORE.md) (and [docs/PLAYSTORE.md](docs/PLAYSTORE.md)
 for Google Play) before investing in store polish; the

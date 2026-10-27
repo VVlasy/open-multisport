@@ -6,8 +6,8 @@ deliver. Character counts are within Apple's limits.
 
 | Field | File | Limit | Used |
 |-------|------|-------|------|
-| Name | name.txt | 30 | 14 |
-| Subtitle | subtitle.txt | 30 | 27 |
+| Name | name.txt | 30 | 11 |
+| Subtitle | subtitle.txt | 30 | 29 |
 | Promotional text | promotional_text.txt | 170 | 130 |
 | Keywords | keywords.txt | 100 | 71 |
 | Description | description.txt | 4000 | ~1.1k |
@@ -18,6 +18,15 @@ deliver. Character counts are within Apple's limits.
 
 Promotional text and What's New can be changed without a new build; the rest
 are tied to a version.
+
+**1.3 is the rename.** The name, subtitle, keywords, descriptions and release
+notes in every language say FitnessCard; the icon and the in-app marks are
+drawn by `scripts/brand-icons.py`. The screenshots in App Store Connect and
+Google Play still show the old name and the sign-in-first flow, so the whole
+set has to be captured again with the recipe below - the wallet first, then
+a card, alerts and settings - before 1.3 goes live. The bundle and package
+ids did not change, so the listings, ratings and the installed base carry
+over.
 
 ## Screenshots
 Captured at exact App Store pixel sizes into `build/store/` (ignored by git):

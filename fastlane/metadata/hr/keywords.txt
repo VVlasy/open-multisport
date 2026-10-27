@@ -1,1 +1,1 @@
-teretana,ulaz,kartica,apple watch,fitnes,novčanik,qr,prijava,trening,članstvo
+teretana,kartica,novčanik,barkod,qr,ulaz,apple watch,fitness,članstvo

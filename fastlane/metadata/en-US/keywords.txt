@@ -1,1 +1,1 @@
-gym,check-in,card,apple watch,fitness,wallet,qr,pass,workout,membership
+gym,card,wallet,barcode,qr,check-in,apple watch,fitness,membership,pass

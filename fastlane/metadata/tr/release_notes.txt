@@ -1,4 +1,6 @@
-Sürüm 1.2.
+Sürüm 1.3. Uygulamanın yeni bir adı ve yeni bir simgesi var: FitnessCard.
 
-• Apple Watch widget'ı: kart görseli yeniden başlatmadan sonra artık kaybolup yer tutucuya dönüşmüyor
-• Kadran komplikasyonları kartınızın minik bir görselini ve daha kısa "Multisport" adını gösteriyor
+• Cüzdan: herhangi bir spor salonu kartını QR kod veya barkod olarak, fotoğraftan ya da elle, üyelik kartınızın yanına ekleyin
+• Kartlar cüzdandaki gibi dizilir; kodunu göstermek için birine dokunun
+• Üyelik sağlayıcısı birkaç karttan biridir ve uygulama artık sağlayıcının kendi uygulaması gibi görünmez
+• Yeni varsayılan renkler ve simge

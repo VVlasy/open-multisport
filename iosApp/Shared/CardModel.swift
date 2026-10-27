@@ -30,6 +30,12 @@ final class CardModel: ObservableObject {
         case failed(String)
     }
 
+    /// The person's own cards - typed or scanned in, no account behind them.
+    /// Loaded once from the Keychain and kept here; every change is written
+    /// through. The watch does not get these yet - see the wallet screen.
+    @Published private(set) var localCards: [LocalCard] = []
+    private let localCardStore = CoreEnvironment.localCards()
+
     private(set) var client: OpenMultisportClient
     private var ticker: Timer?
 
@@ -38,6 +44,21 @@ final class CardModel: ObservableObject {
         if let cached = client.cachedSnapshot() {
             apply(cached)
         }
+        localCards = localCardStore.list()
+    }
+
+    /// True once there is anything to show: a provider account, or a card of
+    /// the person's own. Until then the welcome screen stands in for the wallet.
+    var hasCards: Bool { isSignedIn || !localCards.isEmpty }
+
+    func saveLocalCard(_ card: LocalCard) {
+        localCardStore.save(card: card)
+        localCards = localCardStore.list()
+    }
+
+    func deleteLocalCard(id: String) {
+        localCardStore.delete(id: id)
+        localCards = localCardStore.list()
     }
 
     deinit {

@@ -1,12 +1,12 @@
-OpenMultisport dá váš kód pro vstup do posilovny tam, kde ho opravdu potřebujete: na zápěstí.
+FitnessCard drží všechny karty do fitka na jednom místě — a dává kód pro vstup tam, kde ho opravdu potřebujete: na zápěstí.
 
-Přeneste kartu na Apple Watch a funguje sama — telefon nemusí být poblíž. U turniketu jen zvednete zápěstí a kód už tam je.
+Přidejte jakoukoli kartu jako QR nebo čárový kód: vyfoťte ji, vyberte snímek obrazovky, nebo opište vytištěné číslo. Karty od poskytovatelů, kteří vydávají živý kód, například MultiSport, přidáte přihlášením svým stávajícím účtem; kód se pak obnovuje sám.
 
-• Na hodinkách, samostatně. Předejte kartu Apple Watch a odbavte se jedním pohledem. Telefon může zůstat v tašce, i doma.
-• Jedna karta, jedno místo. Karta žije vždy jen na jednom zařízení. Přesuňte ji na hodinky před cvičením, po něm zpět do telefonu — aplikace hlídá obě, takže kód nikdy neběží na dvou místech zároveň.
-• Karta čitelná na dálku. Kód vyplní obrazovku a sám se obnovuje, aby se dal rychle načíst i u rušné recepce.
-• Vaše fotka, vaše karta. Uvidíte kartu přesně tak jako recepce — fotku, číslo, tarif a kolik vstupů v období zbývá.
-• Vaše, potichu. Přihlašovací údaje jsou v Klíčence zařízení a míří jen do služby, ke které se přihlásíte. Žádná analytika, žádné sledovače třetích stran, nic se nikam neposílá.
-• Šest jazyků. English, Čeština, Slovenčina, Български, Hrvatski a Türkçe, přepínatelných v Nastavení a zrcadlených na hodinky.
+• Peněženka karet. Posilovna, bazén, lezecká stěna, členství — jeden balíček, klepnutím kartu ukážete.
+• Na hodinkách, samostatně. Předejte členskou kartu na Apple Watch a odbavte se pohledem. Telefon může zůstat v tašce, nebo doma.
+• Jedna karta, jedno místo. Členská karta žije vždy jen na jednom zařízení. Před tréninkem ji přesuňte na hodinky, po něm zpět — živý kód není nikdy na dvou místech najednou.
+• Karta čitelná na délku paže. Kód vyplní obrazovku, jasný a velký, aby ho čtečka na rušné recepci přečetla hned.
+• Vaše, potichu. Karty i přihlašovací údaje jsou v zabezpečeném úložišti zařízení a jdou jen službě, ke které jste se přihlásili. Žádná analytika, žádné sledovače třetích stran, nic jinam.
+• Šest jazyků. English, Čeština, Slovenčina, Български, Hrvatski a Türkçe, přepínatelné v Nastavení a zrcadlené na hodinky.
 
-OpenMultisport je nezávislá doprovodná aplikace, není spojena s provozovateli karetní služby, kterou používá, ani jimi není podporována. Přihlaste se svým stávajícím účtem.
+FitnessCard je nezávislá aplikace. Není spojena se společností MultiSport ani jejími provozovateli, ani s žádným jiným poskytovatelem karet, a není jimi schválena. MultiSport je ochranná známka svého vlastníka. Přihlašujete se vlastním stávajícím účtem.

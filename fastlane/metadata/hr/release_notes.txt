@@ -1,4 +1,6 @@
-Verzija 1.2.
+Verzija 1.3. Aplikacija ima novo ime i novu ikonu: FitnessCard.
 
-• Widget na Apple Watchu: slika kartice više ne nestaje nakon ponovnog pokretanja i ne zamjenjuje je zamjenska ikona
-• Komplikacije na brojčaniku prikazuju sićušnu sliku vaše kartice i kraći naziv „Multisport“
+• Novčanik: dodajte bilo koju karticu za teretanu kao QR ili crtični kod, s fotografije ili ručno, uz člansku karticu
+• Kartice se slažu kao u novčaniku; dodirnite jednu da pokažete njezin kod
+• Pružatelj članstva jedna je kartica među više njih i aplikacija više ne izgleda kao njegova
+• Nove zadane boje i ikona

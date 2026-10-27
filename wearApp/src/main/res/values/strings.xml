@@ -2,11 +2,10 @@
 <!-- The English source for the watch. The other five languages are generated
      from the iOS translations by scripts/android-strings.py. -->
 <resources>
-    <string name="app_name" translatable="false">Open Multisport</string>
-    <string name="app_title" translatable="false">OpenMultisport</string>
+    <!-- app_name and app_title come from brand.properties, as resValues in build.gradle.kts. -->
     <string name="tab_card">Card</string>
     <string name="code_description">Check-in code</string>
-    <string name="tile_label" translatable="false">OpenMultisport</string>
+    <string name="tile_label" translatable="false">@string/app_title</string>
     <string name="tile_description">Opens your card, one tap from the watch face.</string>
     <string name="tile_open_card">Open your card</string>
     <string name="complication_active">Active</string>

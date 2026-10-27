@@ -31,7 +31,7 @@ data class DeviceInstallationInfo(
 
 /** Device descriptors the SMS registration calls carry. */
 data class DeviceInfo(
-    val phoneName: String = "OpenMultisport",
+    val phoneName: String = "Phone",
     val osVersionNumber: String = "18.0",
     val phoneBrand: String = "Apple",
     val phoneModel: String = "iPhone",

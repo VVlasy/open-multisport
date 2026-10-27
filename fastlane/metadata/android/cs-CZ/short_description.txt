@@ -1,1 +1,1 @@
-Váš kód pro vstup do posilovny na hodinkách s Wear OS, fungující samostatně.
+Vaše karty do fitka v jedné peněžence, s kódem pro vstup na hodinkách s Wear OS.

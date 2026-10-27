@@ -1,1 +1,1 @@
-spor salonu,giriş,kart,apple watch,fitness,cüzdan,qr,check-in,antrenman,üyelik
+spor salonu,kart,cüzdan,barkod,qr,giriş,apple watch,fitness,üyelik

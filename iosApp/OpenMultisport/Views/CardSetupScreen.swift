@@ -2,7 +2,7 @@ import PhotosUI
 import Shared
 import SwiftUI
 
-/// Runs MultiSport's real virtual-card setup so THIS device becomes the
+/// Runs the provider's real virtual-card setup so THIS device becomes the
 /// registered one: SMS verification → photo → AssignVirtualAccess.
 ///
 /// ⚠️ [MUTATES THE REAL ACCOUNT] It moves the card's virtual-access registration
@@ -179,7 +179,7 @@ struct CardSetupScreen: View {
         SetupStepList {
             SetupStep(
                 "Your phone number",
-                detail: stage == .intro ? "The one MultiSport has on file" : nil,
+                detail: stage == .intro ? "The one your provider has on file" : nil,
                 state: state(of: .phone, answer: phoneNumber),
                 content: { phoneStep }
             )
@@ -441,7 +441,7 @@ struct CardSetupScreen: View {
         } else if stage == .code || stage == .photo {
             SetupCallout(
                 lead: "From here the card moves to this iPhone.",
-                body_: "Your official MultiSport app stops showing its QR until you set it up there again."
+                body_: "Your provider's official app stops showing its QR until you set it up there again."
             )
         }
     }
@@ -469,7 +469,7 @@ struct CardSetupScreen: View {
                 ) { Task { await sendSms() } }
                 caption(CoreEnvironment.isReviewMode
                     ? "A verification code is required on the next step."
-                    : "MultiSport sends a real SMS to this number.")
+                    : "Your provider sends a real SMS to this number.")
             case .code:
                 SetupPrimaryButton(title: "Confirm", busy: isBusy, disabled: code.isEmpty) {
                     Task { await confirm() }
