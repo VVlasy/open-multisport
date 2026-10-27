@@ -13,6 +13,11 @@ struct OpenMultisportApp: App {
     /// `Text` resolves its string when it is built, so the tree has to be built
     /// again for a new language to reach the screen.
     @AppStorage("languageRevision") private var languageRevision = 0
+    /// The chosen look. A plain string so the Settings picker can bind to the
+    /// same key; `Appearance.theme` reads it for code that is not a view.
+    @AppStorage(Appearance.key) private var appThemeRaw = AppTheme.default.rawValue
+
+    private var appTheme: AppTheme { AppTheme(rawValue: appThemeRaw) ?? .default }
 
     init() { Localization.apply() }
 
@@ -25,6 +30,12 @@ struct OpenMultisportApp: App {
                 // do; without this a Czech app formats "2 September" the way
                 // the phone would.
                 .environment(\.locale, Localization.locale)
+                .environment(\.appTheme, appTheme)
+                // The MultiSport look is light whatever the phone is set to,
+                // and wears the brand blue; the project's own look follows the
+                // system and the asset catalogue's accent.
+                .preferredColorScheme(appTheme == .multisport ? .light : nil)
+                .tint(appTheme == .multisport ? MultisportPalette.blue : nil)
                 .id(languageRevision)
                 .task {
                     // The session is already live - `AppDelegate` activated it

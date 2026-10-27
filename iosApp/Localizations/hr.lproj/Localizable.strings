@@ -320,3 +320,17 @@
 "Check-in refused" = "Ulaz odbijen";
 "The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Prisilni status fotografije vrijedi za sve zaslone i sat dok ga ne vratite na odgovor poslužitelja.";
 "Refuse the next visit" = "Odbij sljedeći ulaz";
+"Appearance" = "Izgled";
+"MultiSport look" = "MultiSport izgled";
+"Switch to the MultiSport look?" = "Prebaciti na MultiSport izgled?";
+"The app can look like the official MultiSport app: the same colours, the card first and the QR code on its own page. You can change this any time under Settings › Appearance." = "Aplikacija može izgledati kao službena aplikacija MultiSport: iste boje, kartica na prvom mjestu i QR kod na zasebnoj stranici. To možete promijeniti bilo kada u Postavke › Izgled.";
+"Keep current look" = "Zadrži trenutačni izgled";
+"My card" = "Moja kartica";
+"Drag to refresh" = "Povucite za osvježavanje";
+"Generate QR code" = "Generiraj QR kod";
+"QR code" = "QR kod";
+"Card number" = "Broj kartice";
+"Active since" = "Aktivna od";
+"Valid until" = "Vrijedi do";
+"Visits this period" = "Posjeti u ovom razdoblju";
+"Pending verification" = "Čeka provjeru";

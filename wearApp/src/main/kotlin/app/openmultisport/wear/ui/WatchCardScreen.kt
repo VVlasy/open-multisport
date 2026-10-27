@@ -117,12 +117,13 @@ import kotlinx.coroutines.launch
 private val codeHeight = 150.dp
 /** The straight status row's height, which its slot keeps on a round screen. */
 private val statusLineHeight = 14.dp
-private val Green = Color(0xFF4CD964)
-private val Orange = Color(0xFFFFA33A)
-private val Red = Color(0xFFFF6B5F)
-private val Yellow = Color(0xFFFFD60A)
-private val Secondary = Color(0xFFB0B0B0)
-private val Tertiary = Color(0xFF7A7A7A)
+// The named colours of the look in force; see WatchTheme.kt.
+private val Green: Color @Composable get() = LocalWatchPalette.current.green
+private val Orange: Color @Composable get() = LocalWatchPalette.current.orange
+private val Red: Color @Composable get() = LocalWatchPalette.current.red
+private val Yellow: Color @Composable get() = LocalWatchPalette.current.yellow
+private val Secondary: Color @Composable get() = LocalWatchPalette.current.secondary
+private val Tertiary: Color @Composable get() = LocalWatchPalette.current.tertiary
 
 /** The whole point of the project: the check-in code, on the wrist, in one tap. */
 @Composable
@@ -360,6 +361,7 @@ private fun ScrollHint(scroll: () -> Float, straightness: () -> Float, slotRestT
     val heightPx = with(density) { 6.dp.toPx() }
     val strokePx = with(density) { 2.dp.toPx() }
     val slidePx = with(density) { 34.dp.toPx() }
+    val tertiary = Tertiary
     var overlayTop by remember { mutableFloatStateOf(0f) }
     Canvas(modifier.onGloballyPositioned { overlayTop = it.positionInRoot().y }) {
         // At the slot's top: the bent line sits lower than the slot at rest,
@@ -372,7 +374,7 @@ private fun ScrollHint(scroll: () -> Float, straightness: () -> Float, slotRestT
             lineTo(cx, y + heightPx / 2f)
             lineTo(cx + widthPx / 2f, y - heightPx / 2f)
         }
-        drawPath(chevron, Tertiary, style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(chevron, tertiary, style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -440,7 +442,7 @@ private fun BlurredCode(code: RenderedCode, serious: Boolean, onTap: () -> Unit)
         }
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+            modifier = Modifier.size(40.dp).clip(CircleShape).background(LocalWatchPalette.current.scrim),
         ) {
             Icon(
                 if (serious) Icons.Default.Warning else Icons.Default.Smartphone,
@@ -590,14 +592,16 @@ private fun BendingStatusLine(
         val style = TextStyle(fontSize = 11.sp, color = tint)
         return text.map { LinePiece.Letter(measurer.measure(AnnotatedString(it.toString()), style)) }
     }
-    val pieces: List<LinePiece> = remember(code.isStale, state.isLiveCode, seconds, expired, custody, state.isTransferred) {
+    val orange = Orange
+    val tertiary = Tertiary
+    val pieces: List<LinePiece> = remember(code.isStale, state.isLiveCode, seconds, expired, custody, state.isTransferred, orange, tertiary) {
         when {
-            code.isStale -> listOf(LinePiece.Glyph(error, Orange, glyphPx), LinePiece.Gap(gapPx)) + letters(expired, Orange)
-            state.isLiveCode -> listOf(LinePiece.Glyph(refresh, Tertiary, glyphPx), LinePiece.Gap(gapPx)) +
-                letters(seconds, Tertiary) +
-                listOf(LinePiece.Gap(gapPx), LinePiece.Dot(Tertiary, dotPx), LinePiece.Gap(gapPx), LinePiece.Glyph(device, Tertiary, glyphPx), LinePiece.Gap(gapPx)) +
-                letters(custody, Tertiary)
-            code.secondsRemaining != null -> letters(seconds, Tertiary)
+            code.isStale -> listOf(LinePiece.Glyph(error, orange, glyphPx), LinePiece.Gap(gapPx)) + letters(expired, orange)
+            state.isLiveCode -> listOf(LinePiece.Glyph(refresh, tertiary, glyphPx), LinePiece.Gap(gapPx)) +
+                letters(seconds, tertiary) +
+                listOf(LinePiece.Gap(gapPx), LinePiece.Dot(tertiary, dotPx), LinePiece.Gap(gapPx), LinePiece.Glyph(device, tertiary, glyphPx), LinePiece.Gap(gapPx)) +
+                letters(custody, tertiary)
+            code.secondsRemaining != null -> letters(seconds, tertiary)
             else -> emptyList()
         }
     }
@@ -689,7 +693,7 @@ private fun Profile(state: WatchCardModel.UiState) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 1.dp)) {
                 val art = state.cardArt
-                Box(Modifier.width(42.dp).height(27.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF3A3A3A)), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(42.dp).height(27.dp).clip(RoundedCornerShape(3.dp)).background(LocalWatchPalette.current.artPlaceholder), contentAlignment = Alignment.Center) {
                     if (art != null) {
                         Image(art.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     } else {

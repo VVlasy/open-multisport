@@ -82,6 +82,7 @@ import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.model.UsageSummary
+import app.openmultisport.link.AppTheme
 import kotlinx.coroutines.delay
 
 /** How much room the check-in code takes. Whatever stands in for it uses the same. */
@@ -176,115 +177,33 @@ fun CardScreen(viewModel: CardViewModel) {
     LaunchedEffect(facts.isCardUnregistered) { offerSetupIfNeeded() }
     LaunchedEffect(status) { if (status !is CardViewModel.Status.Loading) isRefreshing = false }
 
-    val showsCardDetails = !facts.needsCardSetup || facts.isRegisteredElsewhere
-
+    val content = CardContent(
+        snapshot = snapshot,
+        code = code,
+        facts = facts,
+        status = status,
+        lastUpdatedMillis = lastUpdated,
+        nextRefreshAtMillis = nextRefreshAt,
+        avatarRevision = avatarRevision,
+        lastWatchContact = lastContact,
+    )
+    val actions = CardActions(
+        onTransfer = { showTransferSheet = true },
+        onReturnToPhone = { showReclaimSheet = true },
+        onSetUp = { showCardSetup = true },
+        onChangePhoto = { showPhotoChange = true },
+        onLocalPhoto = viewModel::applyLocalAvatar,
+    )
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = { isRefreshing = true; viewModel.load(forceRefresh = true) },
         modifier = Modifier.fillMaxSize(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Masthead()
-
-            val currentSnapshot = snapshot
-            if (facts.isCardOnWatch && !facts.needsCardSetup) {
-                CardOnWatchView(
-                    snapshot = currentSnapshot,
-                    providerId = facts.providerId,
-                    accountId = facts.accountId,
-                    avatarRevision = avatarRevision,
-                    lastContact = lastContact,
-                    loginDeviceMode = facts.loginDeviceMode,
-                    onReturn = { showReclaimSheet = true },
-                    onChangePhoto = { showPhotoChange = true },
-                    onLocalPhoto = viewModel::applyLocalAvatar,
-                )
-            } else if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {
-                // Second from the top by design: the hand-off is a
-                // navigation-level act, not a detail of the code below. Always
-                // live, even with no watch paired - every reason it cannot
-                // happen is one the sheet can state.
-                if (showsCardDetails) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showTransferSheet = true }) {
-                            Text(stringResource(R.string.card_transfer_link), style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.width(5.dp))
-                            Icon(Icons.Default.Watch, contentDescription = null, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-
-                // The code and its status line are one unit. The slot keeps
-                // its height whatever fills it, so withdrawing the code does
-                // not drag the card details up the screen.
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.fillMaxWidth().heightIn(min = codeSlotHeight), contentAlignment = Alignment.Center) {
-                        val currentCode = code
-                        when {
-                            // Registered elsewhere is checked first: there *is*
-                            // a code, it just is not this device's to use, so it
-                            // is shown blurred rather than replaced.
-                            facts.isRegisteredElsewhere && currentCode != null -> BlurredCode(currentCode)
-                            facts.needsCardSetup -> SetupPanel(facts.isRegisteredElsewhere) { showCardSetup = true }
-                            facts.isPhotoRejected && currentCode != null -> RejectedCode(
-                                code = currentCode,
-                                loginDeviceMode = facts.loginDeviceMode,
-                                onChangePhoto = { showPhotoChange = true },
-                                onLocalPhoto = viewModel::applyLocalAvatar,
-                            )
-                            currentCode != null -> CheckInCode(currentCode, maxHeight = codeSlotHeight)
-                        }
-                    }
-                    val currentCode = code
-                    when {
-                        facts.needsCardSetup -> SetupLabel(facts.isRegisteredElsewhere)
-                        // No countdown: the blur says the code is not usable,
-                        // and timing its next redraw says the opposite.
-                        facts.isPhotoRejected -> Unit
-                        currentCode != null -> CountdownLabel(
-                            code = currentCode,
-                            refreshesEverySecond = facts.isLiveCode,
-                            nextRefreshAtMillis = nextRefreshAt,
-                        )
-                    }
-                }
-
-                if (showsCardDetails) {
-                    CardSummary(
-                        snapshot = currentSnapshot,
-                        providerId = facts.providerId,
-                        accountId = facts.accountId,
-                        avatarRevision = avatarRevision,
-                        loginDeviceMode = facts.loginDeviceMode,
-                        onChangePhoto = { showPhotoChange = true },
-                    )
-                    currentSnapshot.usage?.let { UsageRow(it) }
-                }
-            } else {
-                EmptyState(
-                    icon = Icons.Default.CreditCard,
-                    title = stringResource(R.string.card_none_title),
-                    description = stringResource(R.string.card_none_detail),
-                )
-            }
-
-            StatusFooter(status)
-            lastUpdated?.let {
-                Text(
-                    stringResource(R.string.card_updated_at, formatTime(it)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Tone.secondary,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+        // One state machine, two layouts: the sheets, the brightness and the
+        // polling above are the same whichever look is on.
+        when (LocalAppTheme.current) {
+            AppTheme.MULTISPORT -> MultisportCardBody(content, actions)
+            AppTheme.OPEN -> OpenCardBody(content, actions)
         }
     }
 
@@ -325,13 +244,153 @@ fun CardScreen(viewModel: CardViewModel) {
     }
 }
 
+
+/** Everything a card layout draws from. The screen gathers it; each look lays it out. */
+internal data class CardContent(
+    val snapshot: CardSnapshot?,
+    val code: RenderedCode?,
+    val facts: CardViewModel.Facts,
+    val status: CardViewModel.Status,
+    val lastUpdatedMillis: Long?,
+    val nextRefreshAtMillis: Long?,
+    val avatarRevision: Int,
+    val lastWatchContact: Long?,
+)
+
+/** What a card layout can ask the screen to do. The sheets themselves stay with the screen. */
+internal class CardActions(
+    val onTransfer: () -> Unit,
+    val onReturnToPhone: () -> Unit,
+    val onSetUp: () -> Unit,
+    val onChangePhoto: () -> Unit,
+    val onLocalPhoto: (android.graphics.Bitmap) -> Unit,
+)
+
+/** This project's own look: masthead, the code first, then the card. */
+@Composable
+private fun OpenCardBody(content: CardContent, actions: CardActions) {
+    val snapshot = content.snapshot
+    val code = content.code
+    val facts = content.facts
+    val status = content.status
+    val lastUpdated = content.lastUpdatedMillis
+    val nextRefreshAt = content.nextRefreshAtMillis
+    val avatarRevision = content.avatarRevision
+    val lastContact = content.lastWatchContact
+    val showsCardDetails = !facts.needsCardSetup || facts.isRegisteredElsewhere
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Masthead()
+
+        val currentSnapshot = snapshot
+        if (facts.isCardOnWatch && !facts.needsCardSetup) {
+            CardOnWatchView(
+                snapshot = currentSnapshot,
+                providerId = facts.providerId,
+                accountId = facts.accountId,
+                avatarRevision = avatarRevision,
+                lastContact = lastContact,
+                loginDeviceMode = facts.loginDeviceMode,
+                onReturn = actions.onReturnToPhone,
+                onChangePhoto = actions.onChangePhoto,
+                onLocalPhoto = actions.onLocalPhoto,
+            )
+        } else if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {
+            // Second from the top by design: the hand-off is a
+            // navigation-level act, not a detail of the code below. Always
+            // live, even with no watch paired - every reason it cannot
+            // happen is one the sheet can state.
+            if (showsCardDetails) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = actions.onTransfer) {
+                        Text(stringResource(R.string.card_transfer_link), style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.width(5.dp))
+                        Icon(Icons.Default.Watch, contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+
+            // The code and its status line are one unit. The slot keeps
+            // its height whatever fills it, so withdrawing the code does
+            // not drag the card details up the screen.
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().heightIn(min = codeSlotHeight), contentAlignment = Alignment.Center) {
+                    val currentCode = code
+                    when {
+                        // Registered elsewhere is checked first: there *is*
+                        // a code, it just is not this device's to use, so it
+                        // is shown blurred rather than replaced.
+                        facts.isRegisteredElsewhere && currentCode != null -> BlurredCode(currentCode)
+                        facts.needsCardSetup -> SetupPanel(facts.isRegisteredElsewhere, onSetUp = actions.onSetUp)
+                        facts.isPhotoRejected && currentCode != null -> RejectedCode(
+                            code = currentCode,
+                            loginDeviceMode = facts.loginDeviceMode,
+                            onChangePhoto = actions.onChangePhoto,
+                            onLocalPhoto = actions.onLocalPhoto,
+                        )
+                        currentCode != null -> CheckInCode(currentCode, maxHeight = codeSlotHeight)
+                    }
+                }
+                val currentCode = code
+                when {
+                    facts.needsCardSetup -> SetupLabel(facts.isRegisteredElsewhere)
+                    // No countdown: the blur says the code is not usable,
+                    // and timing its next redraw says the opposite.
+                    facts.isPhotoRejected -> Unit
+                    currentCode != null -> CountdownLabel(
+                        code = currentCode,
+                        refreshesEverySecond = facts.isLiveCode,
+                        nextRefreshAtMillis = nextRefreshAt,
+                    )
+                }
+            }
+
+            if (showsCardDetails) {
+                CardSummary(
+                    snapshot = currentSnapshot,
+                    providerId = facts.providerId,
+                    accountId = facts.accountId,
+                    avatarRevision = avatarRevision,
+                    loginDeviceMode = facts.loginDeviceMode,
+                    onChangePhoto = actions.onChangePhoto,
+                )
+                currentSnapshot.usage?.let { UsageRow(it) }
+            }
+        } else {
+            EmptyState(
+                icon = Icons.Default.CreditCard,
+                title = stringResource(R.string.card_none_title),
+                description = stringResource(R.string.card_none_detail),
+            )
+        }
+
+        StatusFooter(status)
+        lastUpdated?.let {
+            Text(
+                stringResource(R.string.card_updated_at, formatTime(it)),
+                style = MaterialTheme.typography.labelSmall,
+                color = Tone.secondary,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
 /**
  * Stands in for the code whenever the virtual card is not registered to this
  * device. One calm invitation for both ways in: this is the normal state for
  * anyone on a new phone, not a fault to be flagged in red.
  */
 @Composable
-private fun SetupPanel(registeredElsewhere: Boolean, onSetUp: () -> Unit) {
+internal fun SetupPanel(registeredElsewhere: Boolean, onSetUp: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -356,7 +415,7 @@ private fun SetupPanel(registeredElsewhere: Boolean, onSetUp: () -> Unit) {
 
 /** Sits where the countdown does, so that line does not vanish either. */
 @Composable
-private fun SetupLabel(registeredElsewhere: Boolean) {
+internal fun SetupLabel(registeredElsewhere: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Default.Info, contentDescription = null, tint = Tone.secondary, modifier = Modifier.size(14.dp))
         Text(
@@ -374,18 +433,18 @@ private fun SetupLabel(registeredElsewhere: Boolean) {
  * code is covered instead, which is the same promise kept another way.
  */
 @Composable
-private fun Modifier.unusableCode(): Modifier =
+internal fun Modifier.unusableCode(): Modifier =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blur(14.dp) else this
 
 @Composable
-private fun UnusableCover() {
+internal fun UnusableCover() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         Box(Modifier.fillMaxWidth().heightIn(min = codeSlotHeight).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)))
     }
 }
 
 @Composable
-private fun BlurredCode(code: RenderedCode) {
+internal fun BlurredCode(code: RenderedCode) {
     Box(contentAlignment = Alignment.Center) {
         CheckInCode(code, maxHeight = codeSlotHeight, modifier = Modifier.unusableCode().clip(RoundedCornerShape(12.dp)))
         UnusableCover()
@@ -401,7 +460,7 @@ private fun BlurredCode(code: RenderedCode) {
  * the way out.
  */
 @Composable
-private fun RejectedCode(
+internal fun RejectedCode(
     code: RenderedCode,
     loginDeviceMode: LoginDeviceMode,
     onChangePhoto: () -> Unit,
@@ -644,7 +703,7 @@ fun CardSummary(
 
 /** A neutral card, for when the provider sends no artwork. */
 @Composable
-private fun CardArtPlaceholder() {
+internal fun CardArtPlaceholder() {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -659,11 +718,11 @@ private fun CardArtPlaceholder() {
     }
 }
 
-private data class PhotoNotice(val text: String, val detail: String, val color: Color, val opensPhotoChange: Boolean)
+internal data class PhotoNotice(val text: String, val detail: String, val color: Color, val opensPhotoChange: Boolean)
 
 /** Nothing for a verified photo: announcing that nothing is wrong is not worth a box. */
 @Composable
-private fun photoNotice(status: PhotoVerificationStatus?, loginDeviceMode: LoginDeviceMode): PhotoNotice? = when (status) {
+internal fun photoNotice(status: PhotoVerificationStatus?, loginDeviceMode: LoginDeviceMode): PhotoNotice? = when (status) {
     PhotoVerificationStatus.UNVERIFIED, PhotoVerificationStatus.REVERIFICATION -> PhotoNotice(
         stringResource(R.string.photo_notice_required),
         stringResource(R.string.photo_notice_required_detail),

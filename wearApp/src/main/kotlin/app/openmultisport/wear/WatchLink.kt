@@ -64,7 +64,7 @@ class WatchLink(context: Context) {
      */
     suspend fun readRetainedItems(): List<DataMap> {
         val items = mutableListOf<DataMap>()
-        for (path in listOf(WearKeys.CARD_PATH, WearKeys.REVOKE_PATH_PREFIX + store.deviceId())) {
+        for (path in listOf(WearKeys.PREFERENCES_PATH, WearKeys.CARD_PATH, WearKeys.REVOKE_PATH_PREFIX + store.deviceId())) {
             val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).authority("*").path(path).build()
             val buffer = runCatching { dataClient.getDataItems(uri, DataClient.FILTER_LITERAL).await() }.getOrNull() ?: continue
             try {

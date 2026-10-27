@@ -24,6 +24,9 @@ class WearListenerService : WearableListenerService() {
             when {
                 path == WearKeys.CARD_PATH ->
                     receiver.handle(DataMapItem.fromDataItem(event.dataItem).dataMap)
+                // Language and look alone, with no card in them.
+                path == WearKeys.PREFERENCES_PATH ->
+                    receiver.adoptPreferences(DataMapItem.fromDataItem(event.dataItem).dataMap)
                 // A revoke addressed to one watch: only that watch reads it.
                 path.startsWith(WearKeys.REVOKE_PATH_PREFIX) ->
                     if (path.removePrefix(WearKeys.REVOKE_PATH_PREFIX).equals(receiver.deviceId, ignoreCase = true)) {

@@ -320,3 +320,17 @@
 "Check-in refused" = "Giriş reddedildi";
 "The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlar ve saat için geçerlidir.";
 "Refuse the next visit" = "Bir sonraki girişi reddet";
+"Appearance" = "Görünüm";
+"MultiSport look" = "MultiSport görünümü";
+"Switch to the MultiSport look?" = "MultiSport görünümüne geçilsin mi?";
+"The app can look like the official MultiSport app: the same colours, the card first and the QR code on its own page. You can change this any time under Settings › Appearance." = "Uygulama resmi MultiSport uygulaması gibi görünebilir: aynı renkler, önce kart ve QR kod kendi sayfasında. Bunu istediğiniz zaman Ayarlar › Görünüm altından değiştirebilirsiniz.";
+"Keep current look" = "Mevcut görünümü koru";
+"My card" = "Kartım";
+"Drag to refresh" = "Yenilemek için sürükleyin";
+"Generate QR code" = "QR kod oluştur";
+"QR code" = "QR kod";
+"Card number" = "Kart numarası";
+"Active since" = "Aktif olduğu tarih";
+"Valid until" = "Son geçerlilik";
+"Visits this period" = "Bu dönemdeki ziyaretler";
+"Pending verification" = "Doğrulama bekleniyor";

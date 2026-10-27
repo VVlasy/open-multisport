@@ -53,6 +53,19 @@ object WearKeys {
     /** The phone's app language, adopted by the wrist. Last one wins, no stamp. */
     const val LANGUAGE: String = "appLanguage"
 
+    /** The phone's chosen look ([AppTheme.code]), adopted by the wrist the same way. */
+    const val THEME: String = "appTheme"
+
+    /**
+     * Phone → watch: the preferences alone - language and look - on a retained
+     * item of their own. They ride on every card item too, but a card item is
+     * only written when custody allows one, and a person who switches the look
+     * while the card is on the watch should not have to hand it back to see
+     * the change. This item has no custody in it, so it is safe to write at
+     * any moment.
+     */
+    const val PREFERENCES_PATH: String = "/open-multisport/preferences"
+
     /** Holder photo, as a Data Layer `Asset` (JPEG, see [WatchImages]). */
     const val AVATAR: String = "avatar"
 

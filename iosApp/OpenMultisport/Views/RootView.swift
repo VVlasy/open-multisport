@@ -8,6 +8,7 @@ struct RootView: View {
     @State private var needsRegion = !CoreEnvironment.hasSelectedRegion
     @State private var showsLanguageOffer = false
     @State private var offeredLanguage: AppLanguage?
+    @State private var showsThemeOffer = false
     @AppStorage("languageRevision") private var languageRevision = 0
 
     var body: some View {
@@ -36,7 +37,11 @@ struct RootView: View {
         // screen the app exists for.
         .onChange(of: model.isSignedIn) { _, signedIn in
             if signedIn { selectedTab = 0 }
+            offerThemeIfNeeded()
         }
+        // The photo is what the offer waits for, and it arrives with a
+        // snapshot - the first one usually lands after this view does.
+        .onReceive(model.$snapshot) { _ in offerThemeIfNeeded() }
         // First launch: choose a region before anything else. Picking one
         // selects the MultiSport backend for that country.
         .fullScreenCover(isPresented: $needsRegion) {
@@ -65,6 +70,37 @@ struct RootView: View {
         } message: {
             Text("Your card's region uses this language. Switch the app to it?")
         }
+        .alert("Switch to the MultiSport look?", isPresented: $showsThemeOffer) {
+            Button("Switch") {
+                Appearance.theme = .multisport
+                PhoneConnectivity.shared.sendPreferences()
+            }
+            Button("Keep current look", role: .cancel) {}
+        } message: {
+            Text("The app can look like the official MultiSport app: the same colours, the card first and the QR code on its own page. You can change this any time under Settings › Appearance.")
+        }
+    }
+
+    /// Once per install, the MultiSport look is offered - but only to someone
+    /// it is for: signed in to a real MultiSport account, with a photo on the
+    /// card, so what they are shown is the card they know from the official
+    /// app and not an empty frame. Never to the review account, which is Demo
+    /// underneath; never after a choice was made in Settings; and the
+    /// question is recorded as asked whichever way it is answered.
+    private func offerThemeIfNeeded() {
+        guard model.isSignedIn,
+              !CoreEnvironment.isReviewMode,
+              CoreEnvironment.provider == .multisport,
+              !Appearance.wasOffered,
+              !Appearance.hasChoice,
+              !showsLanguageOffer,
+              let snapshot = model.snapshot else { return }
+        let account = snapshot.member?.id ?? snapshot.card.id
+        let hasPhoto = snapshot.card.photoUrl != nil
+            || AvatarStore.load(for: model.client.providerId, account: account) != nil
+        guard hasPhoto else { return }
+        Appearance.markOffered()
+        showsThemeOffer = true
     }
 
     /// Refuses tab changes while the card belongs to another phone.

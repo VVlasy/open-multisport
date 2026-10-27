@@ -15,11 +15,20 @@ struct CardScreen: View {
     @State private var showPhotoChange = false
     @State private var rejectedAvatarItem: PhotosPickerItem?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
-
+    @Environment(\.appTheme) private var appTheme
 
     var body: some View {
         NavigationStack {
             ScrollView {
+                // One state machine, two layouts: the sheets, the brightness
+                // and the polling below are the same whichever look is on.
+                Group {
+                if appTheme == .multisport {
+                    MultisportCardBody(
+                        onReturnToPhone: { showReclaimSheet = true },
+                        onSetUp: { showCardSetup = true }
+                    )
+                } else {
                 VStack(spacing: 20) {
                     // In the content rather than the navigation bar: the bar
                     // can only render a title small and centred, and this is a
@@ -122,9 +131,29 @@ struct CardScreen: View {
                     StatusFooter(status: model.status)
                 }
                 .padding()
+                }
+                }
                 .pullRevealedUpdated(model.lastUpdated)
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .background(appTheme == .multisport ? MultisportPalette.ground : Color.clear)
+            // The MultiSport look keeps the bar: its page name is centred up
+            // there, with the hand-off beside it, where the official app keeps
+            // its own extras. The project's own look draws a masthead instead.
+            .toolbar(appTheme == .multisport ? .visible : .hidden, for: .navigationBar)
+            .navigationTitle(appTheme == .multisport ? L("My card") : "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(MultisportPalette.card, for: .navigationBar)
+            .toolbarBackground(appTheme == .multisport ? .visible : .automatic, for: .navigationBar)
+            .toolbar {
+                if appTheme == .multisport, model.snapshot != nil, showsCardDetails, !model.isCardOnWatch {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showTransferSheet = true } label: {
+                            TransferToWatchGlyph(size: 18)
+                        }
+                        .accessibilityLabel(Text("Transfer to Apple Watch"))
+                    }
+                }
+            }
             .sheet(isPresented: $showElsewhereSheet) {
                 CardElsewhereSheet(onSetUp: {
                         // A beat after the dismissal: two sheets presented from

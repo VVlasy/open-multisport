@@ -246,7 +246,7 @@ object CoreEnvironment {
             store.delete(key)
         }
         synchronized(this) { cachedClient = null }
-        for (name in listOf(PREFS, "open_multisport_secure", "open_multisport_wear", "open_multisport_language")) {
+        for (name in listOf(PREFS, "open_multisport_secure", "open_multisport_wear", "open_multisport_language", "open_multisport_theme")) {
             app.deleteSharedPreferences(name)
         }
         for (directory in listOf(app.filesDir, app.cacheDir)) {

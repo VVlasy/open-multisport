@@ -28,6 +28,8 @@ struct SettingsScreen: View {
     /// Full brightness while the code is on screen. On by default - a dim
     /// screen is the most common reason a reader will not scan.
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
+    /// The look. See `Appearance`; the string form is what `@AppStorage` binds to.
+    @AppStorage(Appearance.key) private var appTheme = AppTheme.default.rawValue
     @State private var developerTaps = 0
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var copyModeAvatarItem: PhotosPickerItem?
@@ -55,6 +57,13 @@ struct SettingsScreen: View {
                             Text(language.endonym).tag(language.code)
                         }
                     }
+
+                    Picker("Appearance", selection: $appTheme) {
+                        Text(verbatim: "OpenMultisport").tag(AppTheme.open.rawValue)
+                        Text("MultiSport look").tag(AppTheme.multisport.rawValue)
+                    }
+                    // The wrist wears what the phone wears.
+                    .onChange(of: appTheme) { _, _ in connectivity.sendPreferences() }
 
                     if provider == .multisport {
                         Picker("Region", selection: $region) {
@@ -513,6 +522,9 @@ struct SettingsScreen: View {
                 Localization.preference = picked.isEmpty ? nil : picked
                 Localization.apply()
                 languageRevision += 1
+                // Straight to the wrist, not with the next card sync - which
+                // never comes while the card is on the watch.
+                connectivity.sendPreferences()
             }
         )
     }

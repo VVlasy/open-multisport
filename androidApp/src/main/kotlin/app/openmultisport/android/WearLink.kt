@@ -8,6 +8,7 @@ import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.DeviceBindingChange
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.sync.WatchSync
+import app.openmultisport.link.Appearance
 import app.openmultisport.link.Localization
 import app.openmultisport.link.WatchImages
 import app.openmultisport.link.WearKeys
@@ -361,6 +362,17 @@ class WearLink private constructor(context: Context) {
         putLong(WearKeys.SYNCED_AT, System.currentTimeMillis())
         // The wrist mirrors the phone's language, not the watch's system one.
         putString(WearKeys.LANGUAGE, Localization.effective(app).code)
+        // And the phone's look, for the same reason.
+        putString(WearKeys.THEME, Appearance.theme(app).code)
+    }
+
+    /**
+     * Tells the watch the language and the look, right now, whatever custody
+     * says. The card item carries both as well, but is only rewritten when a
+     * snapshot may go to the wrist; this one may always go.
+     */
+    fun sendPreferences() {
+        scope.launch { putItem(WearKeys.PREFERENCES_PATH) { common() } }
     }
 
     private fun DataMap.fill(payload: Map<String, Any>) {

@@ -7,6 +7,8 @@ import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.sync.WatchSync
 import app.openmultisport.link.AppLanguage
+import app.openmultisport.link.AppTheme
+import app.openmultisport.link.Appearance
 import app.openmultisport.link.Localization
 import app.openmultisport.link.WearKeys
 import com.google.android.gms.tasks.Tasks
@@ -37,7 +39,10 @@ class WatchReceiver(context: Context) {
 
     /** One payload, live or retained, through the same door. */
     fun handle(map: DataMap) {
-        adoptLanguage(map)
+        adoptPreferences(map)
+        // A preferences-only item carries neither custody nor a card, and
+        // has nothing more to say.
+        if (!map.containsKey(WatchSync.CUSTODY_KEY) && !map.containsKey(WatchSync.SNAPSHOT_KEY)) return
 
         // A hand-off addressed to another watch is not this watch's business,
         // snapshot included: applying its card would be exactly the duplicate
@@ -192,13 +197,25 @@ class WatchReceiver(context: Context) {
         }
     }
 
-    /** The phone's language choice, adopted as this watch's own. Last in wins; nothing is stamped. */
+    /** The phone's language and look, adopted as this watch's own. Last in wins; nothing is stamped. */
+    fun adoptPreferences(map: DataMap) {
+        adoptLanguage(map)
+        adoptTheme(map)
+    }
+
     private fun adoptLanguage(map: DataMap) {
         val code = map.getString(WearKeys.LANGUAGE)?.takeIf { it.isNotEmpty() } ?: return
         if (AppLanguage.named(code) == null) return
         if (Localization.preference(app) == code) return
         Localization.setPreference(app, code)
         WearState.languageRevision.value = WearState.languageRevision.value + 1
+    }
+
+    private fun adoptTheme(map: DataMap) {
+        val theme = AppTheme.named(map.getString(WearKeys.THEME)) ?: return
+        if (Appearance.hasChoice(app) && Appearance.theme(app) == theme) return
+        Appearance.setTheme(app, theme)
+        WearState.themeRevision.value = WearState.themeRevision.value + 1
     }
 
     /** Hands the watch face its glanceable summary from what is on disk now. */

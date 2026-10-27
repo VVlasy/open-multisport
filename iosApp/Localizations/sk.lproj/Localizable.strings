@@ -320,3 +320,17 @@
 "Check-in refused" = "Vstup odmietnutý";
 "The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Vynútený stav fotografie platí pre všetky obrazovky aj hodinky, kým ho nevrátite na odpoveď servera.";
 "Refuse the next visit" = "Odmietnuť najbližší vstup";
+"Appearance" = "Vzhľad";
+"MultiSport look" = "Vzhľad MultiSport";
+"Switch to the MultiSport look?" = "Prepnúť na vzhľad MultiSport?";
+"The app can look like the official MultiSport app: the same colours, the card first and the QR code on its own page. You can change this any time under Settings › Appearance." = "Aplikácia môže vyzerať ako oficiálna aplikácia MultiSport: rovnaké farby, karta na prvom mieste a QR kód na samostatnej stránke. Kedykoľvek to zmeníte v Nastaveniach › Vzhľad.";
+"Keep current look" = "Ponechať súčasný vzhľad";
+"My card" = "Moja karta";
+"Drag to refresh" = "Potiahnutím obnovíte";
+"Generate QR code" = "Vygenerovať QR kód";
+"QR code" = "QR kód";
+"Card number" = "Číslo karty";
+"Active since" = "Aktívna od";
+"Valid until" = "Platnosť do";
+"Visits this period" = "Návštevy v tomto období";
+"Pending verification" = "Čaká na overenie";

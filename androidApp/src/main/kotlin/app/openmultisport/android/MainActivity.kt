@@ -3,6 +3,7 @@ package app.openmultisport.android
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -43,6 +44,8 @@ import app.openmultisport.android.ui.SettingsScreen
 import app.openmultisport.android.ui.SignInScreen
 import app.openmultisport.android.ui.findActivity
 import app.openmultisport.link.AppLanguage
+import app.openmultisport.link.AppTheme
+import app.openmultisport.link.Appearance
 import app.openmultisport.link.Localization
 import kotlinx.coroutines.launch
 
@@ -57,10 +60,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        ThemeState.load(this)
         WearLink.get(this).activate()
         setContent {
-            OpenMultisportTheme {
+            val theme by ThemeState.theme.collectAsStateWithLifecycle()
+            // The system bars follow the look, not the system: the MultiSport
+            // look is light whatever the phone is set to, and light icons on
+            // its white chrome would vanish.
+            LaunchedEffect(theme) {
+                if (theme == AppTheme.MULTISPORT) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+                        navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+                    )
+                } else {
+                    enableEdgeToEdge()
+                }
+            }
+            OpenMultisportTheme(theme) {
                 AppRoot(viewModel)
             }
         }
@@ -87,8 +104,11 @@ private fun AppRoot(viewModel: CardViewModel) {
     val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
     val facts by viewModel.facts.collectAsStateWithLifecycle()
     val unseenCount by viewModel.unseenCount.collectAsStateWithLifecycle()
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val avatarRevision by viewModel.avatarRevision.collectAsStateWithLifecycle()
     var needsRegion by remember { mutableStateOf(!CoreEnvironment.hasSelectedRegion(context)) }
     var offeredLanguage by remember { mutableStateOf<AppLanguage?>(null) }
+    var offeredTheme by remember { mutableStateOf(false) }
     var showSignInSettings by remember { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(Tab.CARD.ordinal) }
 
@@ -100,6 +120,23 @@ private fun AppRoot(viewModel: CardViewModel) {
             selectedTab = Tab.CARD.ordinal
             viewModel.refreshUnseenCount()
         }
+    }
+
+    // Once per install, the MultiSport look is offered - but only to someone
+    // it is for: signed in to a real MultiSport account, with a photo on the
+    // card, so what they are shown is the card they know from the official
+    // app and not an empty frame. Never to the review account, which is Demo
+    // underneath; never after a choice was made in Settings; and the
+    // question is recorded as asked whichever way it is answered.
+    val photoUrl = snapshot?.card?.photoUrl
+    LaunchedEffect(isSignedIn, facts.accountId, facts.providerId, facts.isReviewMode, facts.providerChoice, avatarRevision, photoUrl) {
+        if (!isSignedIn || facts.isReviewMode || facts.providerChoice != ProviderChoice.MULTISPORT) return@LaunchedEffect
+        if (Appearance.wasOffered(context) || Appearance.hasChoice(context)) return@LaunchedEffect
+        val hasPhoto = photoUrl != null ||
+            (facts.providerId.isNotEmpty() && AvatarStore.exists(context, facts.providerId, facts.accountId))
+        if (!hasPhoto) return@LaunchedEffect
+        Appearance.markOffered(context)
+        offeredTheme = true
     }
 
     when {
@@ -166,6 +203,23 @@ private fun AppRoot(viewModel: CardViewModel) {
         }
     }
 
+    if (offeredTheme) {
+        AlertDialog(
+            onDismissRequest = { offeredTheme = false },
+            title = { Text(stringResource(R.string.theme_offer_title)) },
+            text = { Text(stringResource(R.string.theme_offer_detail)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    offeredTheme = false
+                    ThemeState.set(context, AppTheme.MULTISPORT)
+                }) { Text(stringResource(R.string.theme_offer_switch)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { offeredTheme = false }) { Text(stringResource(R.string.theme_offer_keep)) }
+            },
+        )
+    }
+
     offeredLanguage?.let { offered ->
         AlertDialog(
             onDismissRequest = { offeredLanguage = null },
@@ -175,6 +229,7 @@ private fun AppRoot(viewModel: CardViewModel) {
                 TextButton(onClick = {
                     offeredLanguage = null
                     Localization.setPreference(context, offered.code)
+                    WearLink.get(context).sendPreferences()
                     context.findActivity()?.recreate()
                 }) { Text(stringResource(R.string.language_offer_switch)) }
             },

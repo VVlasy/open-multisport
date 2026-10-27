@@ -5,6 +5,7 @@ import WatchKit
 /// The whole point of the project: the check-in code, on the wrist, in one tap.
 struct WatchCardScreen: View {
     @EnvironmentObject private var model: WatchCardModel
+    @Environment(\.appTheme) private var appTheme
 
     /// Anchors for the two things worth jumping between.
     private enum Anchor: Hashable { case top, code, profile }
@@ -37,8 +38,12 @@ struct WatchCardScreen: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { refreshButton }
                 }
+                .modifier(MultisportWatchChrome(enabled: appTheme == .multisport))
         }
-        .sheet(isPresented: $showUnavailableSheet) { unavailableSheet }
+        .sheet(isPresented: $showUnavailableSheet) {
+            unavailableSheet
+                .modifier(MultisportWatchChrome(enabled: appTheme == .multisport, sheet: true))
+        }
         // A sheet explaining why there is no code must not outlive the reason.
         // The phone coming back while it is open would otherwise leave a
         // warning sitting over a perfectly good code.
@@ -81,12 +86,12 @@ struct WatchCardScreen: View {
                 if #available(watchOS 11.0, *) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: Self.topRowFontSize))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(accent)
                         .symbolEffect(.rotate.byLayer, options: .nonRepeating, value: refreshTurns)
                 } else {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: Self.topRowFontSize))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(accent)
                         .frame(width: 22, height: 22)
                         .rotationEffect(.degrees(Double(refreshTurns) * 360))
                 }
@@ -325,9 +330,15 @@ struct WatchCardScreen: View {
         (model.snapshot?.card.status.name ?? "").capitalized
     }
 
+    /// The refresh glyph's colour: the system blue, or the brand's.
+    private var accent: Color {
+        appTheme == .multisport ? MultisportPalette.blue : .blue
+    }
+
     private var statusColor: Color {
         switch model.snapshot?.card.status.name {
-        case "ACTIVE": return .green
+        // Teal, not green, in the MultiSport look: that is what its "Active" chip wears.
+        case "ACTIVE": return appTheme == .multisport ? MultisportPalette.teal : .green
         case "SUSPENDED": return .orange
         case "EXPIRED": return .red
         default: return .secondary
@@ -477,6 +488,34 @@ struct WatchCardScreen: View {
             }
         }
         .padding(.top, 12)
+    }
+}
+
+/// The MultiSport look on the wrist: the phone's pale ground and ink carried
+/// over, since the official app has no watch app to copy. `.secondary` and
+/// `.tertiary` derive from the ink, so the greys follow without being named.
+/// A light screen costs more on an always-on OLED than the black default
+/// does, which is one more reason the default stays as it was.
+private struct MultisportWatchChrome: ViewModifier {
+    let enabled: Bool
+    /// A sheet has no navigation container to paint; its ground is a plain background.
+    var sheet = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if !enabled {
+            content
+        } else if sheet {
+            content
+                .foregroundStyle(MultisportPalette.text)
+                .tint(MultisportPalette.blue)
+                .background(MultisportPalette.ground.ignoresSafeArea())
+        } else {
+            content
+                .foregroundStyle(MultisportPalette.text)
+                .tint(MultisportPalette.blue)
+                .containerBackground(MultisportPalette.ground, for: .navigation)
+        }
     }
 }
 

@@ -140,6 +140,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // out of range, and must not be replaced by a later plain sync.
         var enriched = payload as [String: Any]
         enriched[WatchLanguage.key] = Localization.effective.code
+        enriched[WatchTheme.key] = Appearance.theme.rawValue
         let transfer = session.transferUserInfo(enriched)
         lock.withLock {
             pendingTransfer = transfer
@@ -198,12 +199,30 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         Int64(Date().timeIntervalSince1970 * 1000)
     }
 
+    /// Tells the watch the language and the look, right now, whatever custody
+    /// says. Both ride on every card payload too, but a card payload is only
+    /// written when custody allows one, and a person who switches the look
+    /// while the card is on the watch should not have to hand it back to see
+    /// the change.
+    ///
+    /// Queued user info rather than the application context: the context is
+    /// the custody slot, and a preferences-only context would replace the
+    /// retained sign-out or revoke the watch replays on launch.
+    func sendPreferences() {
+        guard let session, session.activationState == .activated, session.isPaired else { return }
+        session.transferUserInfo([
+            WatchLanguage.key: Localization.effective.code,
+            WatchTheme.key: Appearance.theme.rawValue,
+        ])
+    }
+
     /// Tells the watch the card has come back to the phone. The watch keeps it
     /// and goes back to being a mirror; see `WatchSync.encodeReclaim`.
     func sendReclaim() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
         var payload = WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchTheme.key] = Appearance.theme.rawValue
         let transfer = session.transferUserInfo(payload)
         lock.withLock { pendingReclaim = transfer }
         // Both channels, like the transfer and the sign-out. See sendTransfer.
@@ -222,6 +241,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         forgetPersistedFacts()
         var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchTheme.key] = Appearance.theme.rawValue
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // The retained context too, not only the queued transfer. A transfer
@@ -243,6 +263,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             reason: reason
         ) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchTheme.key] = Appearance.theme.rawValue
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // Both channels, like every other custody instruction. See sendTransfer.
@@ -356,6 +377,8 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             // one: the person reading both screens is one person, and a Czech
             // phone next to an English watch reads as a bug.
             WatchLanguage.key: Localization.effective.code,
+            // And the phone's look, for the same reason.
+            WatchTheme.key: Appearance.theme.rawValue,
         ]
         if let avatar = avatarData(for: snapshot) {
             payload[WatchAvatar.key] = avatar
