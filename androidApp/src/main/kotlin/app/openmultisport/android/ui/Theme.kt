@@ -116,6 +116,10 @@ fun OpenMultisportTheme(theme: AppTheme = AppTheme.default, content: @Composable
             primaryContainer = Color(0xFF0E3F2E),
             onPrimaryContainer = Color(0xFFC9F0DF),
             secondary = BrandGreenDark,
+            // The tab bar's selection pill draws in secondaryContainer; left
+            // at Material's default it would be lavender beside a green FAB.
+            secondaryContainer = Color(0xFF0E3F2E),
+            onSecondaryContainer = Color(0xFFC9F0DF),
         )
         else -> lightColorScheme(
             primary = BrandGreen,
@@ -123,6 +127,8 @@ fun OpenMultisportTheme(theme: AppTheme = AppTheme.default, content: @Composable
             primaryContainer = Color(0xFFD3F0E3),
             onPrimaryContainer = Color(0xFF053021),
             secondary = BrandGreen,
+            secondaryContainer = Color(0xFFD3F0E3),
+            onSecondaryContainer = Color(0xFF053021),
         )
     }
     CompositionLocalProvider(LocalAppTheme provides theme) {

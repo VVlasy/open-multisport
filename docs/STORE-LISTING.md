@@ -6,7 +6,7 @@ deliver. Character counts are within Apple's limits.
 
 | Field | File | Limit | Used |
 |-------|------|-------|------|
-| Name | name.txt | 30 | 11 |
+| Name | name.txt | 30 | 9 |
 | Subtitle | subtitle.txt | 30 | 29 |
 | Promotional text | promotional_text.txt | 170 | 130 |
 | Keywords | keywords.txt | 100 | 71 |
