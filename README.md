@@ -1,7 +1,20 @@
 # open-multisport
 
-A replacement for the MultiSport card app, built around the thing the original
-does not have: **your check-in code on your Apple Watch**.
+This code demonstrates how to connect to the MultiSport API and how to generate
+the check-in QR codes the official app shows. The relevant files:
+
+| What | Where |
+|------|-------|
+| API client — sign-in, card details, consents, notifications | [`MultisportProvider.kt`](shared/src/commonMain/kotlin/app/openmultisport/core/provider/multisport/MultisportProvider.kt) |
+| Endpoint paths and regions | [`MultisportEndpoints.kt`](shared/src/commonMain/kotlin/app/openmultisport/core/provider/multisport/MultisportEndpoints.kt) |
+| Request and response shapes | [`MultisportDtos.kt`](shared/src/commonMain/kotlin/app/openmultisport/core/provider/multisport/MultisportDtos.kt) |
+| What the API actually does, as observed | [docs/API-NOTES.md](docs/API-NOTES.md) |
+| QR code payload — the on-device visit-code generator | [`VisitCode.kt`](shared/src/commonMain/kotlin/app/openmultisport/core/code/VisitCode.kt) |
+| Resolving a credential against the clock, once a second | [`CheckInCodeEngine.kt`](shared/src/commonMain/kotlin/app/openmultisport/core/code/CheckInCodeEngine.kt) |
+| Drawing the QR — Android / Wear OS, iPhone / Apple Watch | [`BarcodeRenderer.kt`](shared/src/androidMain/kotlin/app/openmultisport/core/render/BarcodeRenderer.kt), [`CodeRenderer.swift`](iosApp/Shared/CodeRenderer.swift) |
+
+Around that core it is a replacement for the MultiSport card app, built around
+the thing the original does not have: **your check-in code on your Apple Watch**.
 
 One shared Kotlin core, four native apps — iPhone, Apple Watch, Android, Wear OS.
 The watch renders the code from a locally cached snapshot and advances it from
