@@ -1,6 +1,6 @@
 # open-multisport
 
-**FitnessCard**: a wallet for gym cards, built around the thing the cards' own
+**Fitnesska**: a wallet for gym cards, built around the thing the cards' own
 apps do not have: **your check-in code on your watch**.
 
 Any card goes in as a QR code or barcode, from a photo or by hand. A provider

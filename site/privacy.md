@@ -1,8 +1,8 @@
-# FitnessCard — Privacy Policy
+# Fitnesska — Privacy Policy
 
 _Last updated: 27 October 2026_
 
-FitnessCard is an independent app for keeping your gym cards and showing their
+Fitnesska is an independent app for keeping your gym cards and showing their
 check-in codes on your phone and your watch - iPhone and Apple Watch, or
 Android and Wear OS. This policy explains what the app does and does not do
 with your information, and it applies to all four apps alike. Until version
@@ -49,7 +49,7 @@ The app is not directed at children and collects no personal information beyond
 what a membership account holder enters to sign in.
 
 ## Trademarks
-FitnessCard is not affiliated with, endorsed by or connected to MultiSport or
+Fitnesska is not affiliated with, endorsed by or connected to MultiSport or
 its operators, or with any other card provider. MultiSport is a trademark of
 its owner.
 

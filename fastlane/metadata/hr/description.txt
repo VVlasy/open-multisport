@@ -1,4 +1,4 @@
-FitnessCard drži sve kartice za teretanu na jednom mjestu — i stavlja kod za prijavu tamo gdje vam zaista treba: na zapešće.
+Fitnesska drži sve kartice za teretanu na jednom mjestu — i stavlja kod za prijavu tamo gdje vam zaista treba: na zapešće.
 
 Dodajte bilo koju karticu kao QR ili crtični kod: fotografirajte je, odaberite snimku zaslona ili upišite otisnuti broj. Kartice pružatelja koji izdaju živi kod, poput MultiSporta, dodajete prijavom svojim postojećim računom; kod se zatim osvježava sam.
 
@@ -9,4 +9,4 @@ Dodajte bilo koju karticu kao QR ili crtični kod: fotografirajte je, odaberite 
 • Vaše, tiho. Kartice i podaci za prijavu čuvaju se u sigurnoj pohrani uređaja i idu samo usluzi u koju ste se prijavili. Bez analitike, bez tragača trećih strana, ništa se ne šalje drugamo.
 • Šest jezika. English, Čeština, Slovenčina, Български, Hrvatski i Türkçe, prebacivi u Postavkama i preslikani na sat.
 
-FitnessCard je neovisna aplikacija. Nije povezana s MultiSportom ni njegovim operaterima, ni s bilo kojim drugim pružateljem kartica, niti je od njih odobrena. MultiSport je zaštitni znak svog vlasnika. Prijavljujete se vlastitim postojećim računom.
+Fitnesska je neovisna aplikacija. Nije povezana s MultiSportom ni njegovim operaterima, ni s bilo kojim drugim pružateljem kartica, niti je od njih odobrena. MultiSport je zaštitni znak svog vlasnika. Prijavljujete se vlastitim postojećim računom.

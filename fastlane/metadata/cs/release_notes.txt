@@ -1,4 +1,4 @@
-Verze 1.3. Aplikace má nové jméno a novou ikonu: FitnessCard.
+Verze 1.3. Aplikace má nové jméno a novou ikonu: Fitnesska.
 
 • Peněženka: přidejte jakoukoli kartu do fitka jako QR nebo čárový kód, z fotografie nebo ručně, vedle členské karty
 • Karty jsou naskládané jako v peněžence; klepnutím ukážete kód

@@ -1,4 +1,4 @@
-# FitnessCard — Support
+# Fitnesska — Support
 
 ## Getting started
 1. Tap **Add a card**. Photograph the QR code or barcode on a gym card, pick a screenshot of it, or type the number printed on it. The card appears in your wallet.
@@ -34,7 +34,7 @@ English, Čeština, Slovenčina, Български, Hrvatski and Türkçe. Chan
 Your cards and credentials are stored in the device's secure store and are sent only to the service you sign in to. See the [Privacy Policy](privacy).
 
 **Is this the MultiSport app?**
-No. FitnessCard is an independent app, not affiliated with, endorsed by or connected to MultiSport or its operators. MultiSport is a trademark of its owner. The app can show a MultiSport card because you sign in with your own account; it can equally show a card from any other gym.
+No. Fitnesska is an independent app, not affiliated with, endorsed by or connected to MultiSport or its operators. MultiSport is a trademark of its owner. The app can show a MultiSport card because you sign in with your own account; it can equally show a card from any other gym.
 
 ## Contact
 Questions, bugs or requests: **vvlasy@gmail.com**, or open an issue at

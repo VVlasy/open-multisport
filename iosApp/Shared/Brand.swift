@@ -14,7 +14,7 @@ import Foundation
 enum Brand {
     static let name: String =
         (Bundle.main.object(forInfoDictionaryKey: "OMBrandName") as? String)
-            .flatMap { $0.isEmpty ? nil : $0 } ?? "FitnessCard"
+            .flatMap { $0.isEmpty ? nil : $0 } ?? "Fitnesska"
 
     /// The name as the home screen shows it, with the space.
     static let displayName: String =

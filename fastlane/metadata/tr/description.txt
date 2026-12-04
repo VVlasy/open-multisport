@@ -1,4 +1,4 @@
-FitnessCard tüm spor salonu kartlarınızı tek bir yerde tutar — ve giriş kodunuzu gerçekten gerektiği yere koyar: bileğinize.
+Fitnesska tüm spor salonu kartlarınızı tek bir yerde tutar — ve giriş kodunuzu gerçekten gerektiği yere koyar: bileğinize.
 
 Herhangi bir kartı QR kod veya barkod olarak ekleyin: fotoğrafını çekin, bir ekran görüntüsü seçin ya da üzerindeki numarayı yazın. MultiSport gibi canlı kod veren sağlayıcıların kartları mevcut hesabınızla giriş yapılarak eklenir; kod sonra kendi kendine yenilenir.
 
@@ -9,4 +9,4 @@ Herhangi bir kartı QR kod veya barkod olarak ekleyin: fotoğrafını çekin, bi
 • Sizin, sessizce. Kartlarınız ve giriş bilgileriniz cihazın güvenli deposunda tutulur ve yalnızca giriş yaptığınız hizmete gider. Analitik yok, üçüncü taraf izleyici yok, başka hiçbir yere gönderim yok.
 • Altı dil. English, Čeština, Slovenčina, Български, Hrvatski ve Türkçe; Ayarlar'dan değiştirilebilir ve saate yansıtılır.
 
-FitnessCard bağımsız bir uygulamadır. MultiSport veya işletmecileriyle ya da başka herhangi bir kart sağlayıcısıyla bağlantılı değildir ve onlar tarafından onaylanmamıştır. MultiSport, sahibinin ticari markasıdır. Kendi mevcut hesabınızla giriş yaparsınız.
+Fitnesska bağımsız bir uygulamadır. MultiSport veya işletmecileriyle ya da başka herhangi bir kart sağlayıcısıyla bağlantılı değildir ve onlar tarafından onaylanmamıştır. MultiSport, sahibinin ticari markasıdır. Kendi mevcut hesabınızla giriş yaparsınız.

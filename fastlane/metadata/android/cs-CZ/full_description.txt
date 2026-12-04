@@ -1,4 +1,4 @@
-FitnessCard drží všechny karty do fitka na jednom místě — a dává kód pro vstup tam, kde ho opravdu potřebujete: na zápěstí.
+Fitnesska drží všechny karty do fitka na jednom místě — a dává kód pro vstup tam, kde ho opravdu potřebujete: na zápěstí.
 
 Přidejte jakoukoli kartu jako QR nebo čárový kód: vyfoťte ji, vyberte snímek obrazovky, nebo opište vytištěné číslo. Karty od poskytovatelů, kteří vydávají živý kód, například MultiSport, přidáte přihlášením svým stávajícím účtem; kód se pak obnovuje sám.
 
@@ -10,4 +10,4 @@ Přidejte jakoukoli kartu jako QR nebo čárový kód: vyfoťte ji, vyberte sní
 • Vaše, potichu. Karty i přihlašovací údaje jsou v zabezpečeném úložišti zařízení a jdou jen službě, ke které jste se přihlásili. Žádná analytika, žádné sledovače třetích stran, nic jinam.
 • Šest jazyků. English, Čeština, Slovenčina, Български, Hrvatski a Türkçe, přepínatelné v Nastavení a zrcadlené na hodinky.
 
-FitnessCard je nezávislá aplikace. Není spojena se společností MultiSport ani jejími provozovateli, ani s žádným jiným poskytovatelem karet, a není jimi schválena. MultiSport je ochranná známka svého vlastníka. Přihlašujete se vlastním stávajícím účtem.
+Fitnesska je nezávislá aplikace. Není spojena se společností MultiSport ani jejími provozovateli, ani s žádným jiným poskytovatelem karet, a není jimi schválena. MultiSport je ochranná známka svého vlastníka. Přihlašujete se vlastním stávajícím účtem.
