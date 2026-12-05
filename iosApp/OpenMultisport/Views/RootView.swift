@@ -16,7 +16,8 @@ struct RootView: View {
     @State private var unseenCount: Int = 0
     @State private var selectedTab = 0
     /// Which card is open on the Cards tab: nil for the wallet,
-    /// `Self.membershipCard` for the provider's, else a local card's id.
+    /// the account type's id for the account card, else a local card's id -
+    /// the ids `walletEntries` uses.
     @State private var openCard: String?
     @State private var membershipStep: MembershipStep?
     @State private var showAddChooser = false
@@ -26,7 +27,7 @@ struct RootView: View {
     @State private var offeredLanguage: AppLanguage?
     @AppStorage("languageRevision") private var languageRevision = 0
 
-    private static let membershipCard = "membership"
+    private static var membershipCard: String { CardTypes.account.id }
 
     /// Adding a membership card: the region first, then the account.
     private enum MembershipStep: Identifiable {
@@ -71,13 +72,9 @@ struct RootView: View {
         .onAppear {
             guard !didOpenDefault else { return }
             didOpenDefault = true
-            let count = (model.isSignedIn ? 1 : 0) + model.localCards.count
-            guard count > 1 else { return }
-            openCard = DefaultCard.resolve(
-                stored: DefaultCard.stored,
-                hasMembership: model.isSignedIn,
-                localIds: model.localCards.map(\.id)
-            )
+            let ids = model.walletEntries.map(\.id)
+            guard ids.count > 1 else { return }
+            openCard = DefaultCard.resolve(stored: DefaultCard.stored, entryIds: ids)
         }
         // The watch lists the person's own cards too, so every change to
         // them goes to the wrist.
@@ -97,8 +94,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $showAddChooser) {
             AddCardChooser(
-                providerName: CoreEnvironment.provider.displayName,
-                offerMembership: !model.isSignedIn
+                isInWallet: { type in model.walletEntries.contains { $0.type.id == type.id } }
             ) { choice in
                 showAddChooser = false
                 // A beat after the dismissal: two sheets presented from the

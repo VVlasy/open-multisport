@@ -68,31 +68,13 @@ struct WalletScreen: View {
         }
     }
 
+    /// The wallet's cards, from the card registry - see `CardTypes`. The
+    /// screen knows how to draw a tile, not which services exist.
     private var tiles: [WalletTile] {
-        var tiles: [WalletTile] = []
-        if model.isSignedIn {
-            let card = model.snapshot?.card
-            let providerName = CoreEnvironment.provider.displayName
-            let holder = card?.holderName ?? ""
-            tiles.append(
-                WalletTile(
-                    id: "membership",
-                    colour: Color("AccentColor"),
-                    symbol: "creditcard",
-                    // The provider's own card art, downloaded with the card:
-                    // the tile wears the card it opens.
-                    art: card?.imageUrl.flatMap(URL.init(string:)),
-                    title: holder.isEmpty ? L("Membership card") : holder,
-                    subtitle: [providerName, card?.planName ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
-                    trailing: membershipTrailing,
-                    onTap: onOpenMembership
-                )
-            )
-        }
-        for card in model.localCards {
-            tiles.append(
-                WalletTile(
-                    id: card.id,
+        model.walletEntries.map { entry in
+            if let card = entry.local {
+                return WalletTile(
+                    id: entry.id,
                     colour: card.tileColour,
                     symbol: CodeRenderer.isLinear(card.symbology.name) ? "barcode" : "qrcode",
                     art: nil,
@@ -101,18 +83,19 @@ struct WalletScreen: View {
                     trailing: nil,
                     onTap: { onOpenLocal(card) }
                 )
+            }
+            return WalletTile(
+                id: entry.id,
+                colour: Color("AccentColor"),
+                symbol: entry.type.symbol,
+                // The service's own card art, downloaded with the card: the
+                // tile wears the card it opens.
+                art: entry.art,
+                title: entry.title,
+                subtitle: entry.subtitle,
+                trailing: entry.status,
+                onTap: onOpenMembership
             )
-        }
-        return tiles
-    }
-
-    private var membershipTrailing: String? {
-        if model.needsCardSetup { return L("Not set up") }
-        switch model.snapshot?.card.status.name {
-        case "ACTIVE": return L("Active")
-        case "SUSPENDED": return L("Suspended")
-        case "EXPIRED": return L("Expired")
-        default: return nil
         }
     }
 }
@@ -327,44 +310,44 @@ struct WelcomeScreen: View {
     }
 }
 
-/// The three ways in, as a sheet. The membership option names the provider,
-/// because the person has to know which account to sign in with - and says
-/// in the same breath that this app is not that provider's.
+/// Add a card: the kinds of card the registry knows, by name - see
+/// `CardTypes` - each with its own way in. An account type signs in to its
+/// service; the static type ("Other card") leads on to reading the code off a
+/// photo or typing it in. Account types say in the same breath that this app
+/// is not that service's.
 struct AddCardChooser: View {
-    var providerName: String
-    var offerMembership: Bool
+    var types: [CardType] = CardTypes.addable
+    /// Whether that type's card is already in the wallet. One account per
+    /// service, so an account type that is there is shown but not offered.
+    var isInWallet: (CardType) -> Bool
     var onChoose: (AddCardChoice) -> Void
     @Environment(\.dismiss) private var dismiss
+
+    private var accountNames: [String] { types.filter(\.isAccount).map(\.name) }
 
     var body: some View {
         NavigationStack {
             List {
-                // The kinds of card the app knows by name, each with its own
-                // way in, then "Other" for any card with a fixed code on it.
                 Section {
-                    knownType(
-                        title: providerName,
-                        detail: offerMembership
-                            ? L("Sign in with your \(providerName) account. The card then works on your watch too.")
-                            : L("Already in your wallet."),
-                        enabled: offerMembership
-                    ) {
-                        // A placeholder until the card types have their own
-                        // icons.
-                        Image(systemName: "figure.run")
-                    } action: {
-                        onChoose(.membership)
-                    }
-                    NavigationLink {
-                        otherCard
-                    } label: {
-                        typeRow(title: L("Other card"),
-                                detail: L("Any card with a QR code or barcode on it.")) {
-                            Image(systemName: "qrcode")
+                    ForEach(types) { type in
+                        if type.isAccount {
+                            let added = isInWallet(type)
+                            Button { onChoose(.membership) } label: {
+                                typeRow(type, detail: added ? L("Already in your wallet.") : type.addDetail)
+                            }
+                            .disabled(added)
+                        } else {
+                            NavigationLink {
+                                otherCard
+                            } label: {
+                                typeRow(type, detail: type.addDetail)
+                            }
                         }
                     }
                 } footer: {
-                    Text("\(Brand.name) is not affiliated with \(providerName). \(providerName) is a trademark of its owner.")
+                    ForEach(accountNames, id: \.self) { name in
+                        Text("\(Brand.name) is not affiliated with \(name). \(name) is a trademark of its owner.")
+                    }
                 }
             }
             .navigationTitle("Add a card")
@@ -391,25 +374,16 @@ struct AddCardChooser: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func knownType<Icon: View>(
-        title: String, detail: String, enabled: Bool,
-        @ViewBuilder icon: () -> Icon, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            typeRow(title: title, detail: detail, icon: icon)
-        }
-        .disabled(!enabled)
-    }
-
-    private func typeRow<Icon: View>(title: String, detail: String, @ViewBuilder icon: () -> Icon) -> some View {
+    /// The type's icon - its own once it has one, a placeholder until then.
+    private func typeRow(_ type: CardType, detail: String) -> some View {
         HStack(spacing: 12) {
-            icon()
+            type.icon
                 .font(.title3)
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 28)
                 .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 5))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.primary)
+                Text(type.name).foregroundStyle(.primary)
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
         }

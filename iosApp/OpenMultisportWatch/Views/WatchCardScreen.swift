@@ -16,7 +16,7 @@ struct WatchWalletScreen: View {
     /// backing out to the list has to stay at the list.
     @State private var didOpenDefault = false
 
-    private var cardCount: Int { (model.hasMembership ? 1 : 0) + model.localCards.count }
+    private var cardCount: Int { model.entryIds.count }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -31,7 +31,7 @@ struct WatchWalletScreen: View {
             }
             .navigationDestination(for: String.self) { id in
                 Group {
-                    if id == DefaultCard.membership {
+                    if id == model.accountType.id {
                         WatchCardScreen()
                     } else if let card = model.localCards.first(where: { $0.id == id }) {
                         WatchLocalCardScreen(card: card)
@@ -48,10 +48,10 @@ struct WatchWalletScreen: View {
         .onChange(of: cardCount) { _, _ in openDefaultIfNeeded() }
         // A card deleted on the phone while it is open here goes with it.
         .onChange(of: model.localCards.map(\.id)) { _, ids in
-            path.removeAll { $0 != DefaultCard.membership && !ids.contains($0) }
+            path.removeAll { $0 != model.accountType.id && !ids.contains($0) }
         }
         .onChange(of: model.hasMembership) { _, has in
-            if !has { path.removeAll { $0 == DefaultCard.membership } }
+            if !has { path.removeAll { $0 == model.accountType.id } }
         }
     }
 
@@ -64,13 +64,13 @@ struct WatchWalletScreen: View {
     private var list: some View {
         List {
             if model.hasMembership {
-                NavigationLink(value: DefaultCard.membership) {
-                    row(title: CoreEnvironment.provider.displayName,
+                NavigationLink(value: model.accountType.id) {
+                    row(title: model.accountType.name,
                         subtitle: model.holderName) {
                         if let art = model.cardArt {
                             Image(uiImage: art).resizable().aspectRatio(contentMode: .fill)
                         } else {
-                            swatch(Color.accentColor, symbol: "creditcard")
+                            swatch(Color.accentColor, symbol: model.accountType.symbol)
                         }
                     }
                 }

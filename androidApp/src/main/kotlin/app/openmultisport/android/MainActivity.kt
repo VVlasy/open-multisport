@@ -1,5 +1,6 @@
 package app.openmultisport.android
 
+import app.openmultisport.android.cards.CardTypes
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -144,7 +145,6 @@ private fun AppRoot(viewModel: CardViewModel) {
     var editorChoice by rememberSaveable { mutableStateOf<AddCardChoice?>(null) }
 
     val hasCards = isSignedIn || localCards.isNotEmpty()
-    val providerName = ProviderChoice.MULTISPORT.displayName
 
     // A new account lands on its card: that is what signing in was for.
     LaunchedEffect(isSignedIn) {
@@ -274,8 +274,9 @@ private fun AppRoot(viewModel: CardViewModel) {
 
     if (showAddChooser) {
         AddCardChooser(
-            providerName = providerName,
-            offerMembership = !isSignedIn,
+            types = CardTypes.addable(ProviderChoice.MULTISPORT),
+            // One account at a time: signed in, the account type is in the wallet.
+            isInWallet = { it.isAccount && isSignedIn },
             onChoose = { choice ->
                 showAddChooser = false
                 when (choice) {

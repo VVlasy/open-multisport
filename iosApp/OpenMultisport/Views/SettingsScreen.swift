@@ -254,15 +254,12 @@ struct SettingsScreen: View {
 
     // MARK: - Default card
 
-    /// Every card that can be the default: the provider's when signed in,
-    /// then the person's own, in wallet order.
+    /// Every card that can be the default, from the card registry: each by
+    /// the name of its type for an account card, by its own for the rest.
     private var cardChoices: [(id: String, name: String)] {
-        var choices: [(id: String, name: String)] = []
-        if model.isSignedIn {
-            choices.append((DefaultCard.membership, CoreEnvironment.provider.displayName))
+        model.walletEntries.map { entry in
+            (entry.id, entry.type.isAccount ? entry.type.name : entry.title)
         }
-        choices += model.localCards.map { ($0.id, $0.name) }
-        return choices
     }
 
     /// The stored choice as the picker shows it: resolved, so a card that has
@@ -272,8 +269,7 @@ struct SettingsScreen: View {
             get: {
                 DefaultCard.resolve(
                     stored: defaultCard.isEmpty ? nil : defaultCard,
-                    hasMembership: model.isSignedIn,
-                    localIds: model.localCards.map(\.id)
+                    entryIds: model.walletEntries.map(\.id)
                 ) ?? ""
             },
             set: { newValue in
