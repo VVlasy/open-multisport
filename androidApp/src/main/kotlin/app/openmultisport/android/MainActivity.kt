@@ -1,5 +1,14 @@
 package app.openmultisport.android
 
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import app.openmultisport.android.cards.DefaultCard
 import app.openmultisport.android.cards.CardTypes
 import android.content.Context
@@ -249,8 +258,24 @@ private fun AppRoot(viewModel: CardViewModel) {
         ) { padding ->
             val content = Modifier.padding(padding)
             when (Tab.entries[selectedTab]) {
-                Tab.CARDS -> Box(content) {
-                    val open = openCard
+                // Opening a card is animated: the wallet steps back and fades
+                // while the card grows in from the top, where the stack's
+                // tiles are - and the reverse on the way back.
+                Tab.CARDS -> AnimatedContent(
+                    targetState = openCard,
+                    modifier = content,
+                    transitionSpec = {
+                        val spring = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                        if (targetState != null) {
+                            (scaleIn(spring, initialScale = 0.86f, transformOrigin = TransformOrigin(0.5f, 0f)) + fadeIn(spring)) togetherWith
+                                (scaleOut(spring, targetScale = 0.94f) + fadeOut(spring))
+                        } else {
+                            (scaleIn(spring, initialScale = 0.94f) + fadeIn(spring)) togetherWith
+                                (scaleOut(spring, targetScale = 0.92f, transformOrigin = TransformOrigin(0.5f, 0f)) + fadeOut(spring))
+                        }
+                    },
+                    label = "card",
+                ) { open ->
                     val localOpen = open?.takeIf { it != OPEN_MEMBERSHIP }?.let { id -> localCards.firstOrNull { it.id == id } }
                     when {
                         open == OPEN_MEMBERSHIP && isSignedIn -> Column {

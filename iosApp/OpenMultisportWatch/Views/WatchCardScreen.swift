@@ -138,6 +138,7 @@ struct WatchLocalCardScreen: View {
             }
             .padding(.horizontal, 2)
         }
+        .topEdgeFadeWhenScrolled()
     }
 }
 
@@ -280,6 +281,7 @@ struct WatchCardScreen: View {
             // paid for a view with nothing in it.
             .id(Anchor.top)
         }
+        .topEdgeFadeWhenScrolled()
         // The navigation bar reserves a strip whether or not it draws anything
         // in it, and with only a toolbar glyph up there most of that strip is
         // empty. Pulling the content back up through it buys the code real
@@ -521,4 +523,30 @@ struct UsageCaption: View {
                 .foregroundStyle(.secondary)
         }
     }
+}
+
+/// The top edge's fade - the system's scroll-edge effect under the toolbar -
+/// only once something has scrolled under it. At rest the code sits right up
+/// at the top on purpose (see `scrollingCard`), and a fade over a resting
+/// code dims the modules a reader needs, for no content behind it.
+private struct TopEdgeFadeWhenScrolled: ViewModifier {
+    @State private var atTop = true
+
+    func body(content: Content) -> some View {
+        if #available(watchOS 26.0, *) {
+            content
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top <= 2
+                } action: { _, isAtTop in
+                    withAnimation(.easeInOut(duration: 0.2)) { atTop = isAtTop }
+                }
+                .scrollEdgeEffectHidden(atTop, for: .top)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func topEdgeFadeWhenScrolled() -> some View { modifier(TopEdgeFadeWhenScrolled()) }
 }

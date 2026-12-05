@@ -155,20 +155,35 @@ struct RootView: View {
     }
 
     /// The Cards tab: the wallet, or the one card that is open over it.
-    @ViewBuilder
+    ///
+    /// Opening a card is animated: the wallet steps back and fades while the
+    /// card grows in from the top, where the stack's tiles are - and the
+    /// reverse on the way back - so the card reads as coming out of the stack.
     private var cardsTab: some View {
-        if openCard == Self.membershipCard, model.isSignedIn {
-            CardScreen(onBack: { openCard = nil })
-        } else if let id = openCard, let card = model.localCards.first(where: { $0.id == id }) {
-            LocalCardScreen(card: card, onBack: { openCard = nil })
-        } else {
-            WalletScreen(
-                onOpenMembership: { openCard = Self.membershipCard },
-                onOpenLocal: { openCard = $0.id },
-                onAdd: { showAddChooser = true }
-            )
+        ZStack {
+            if openCard == Self.membershipCard, model.isSignedIn {
+                CardScreen(onBack: { openCard = nil })
+                    .transition(Self.cardTransition)
+            } else if let id = openCard, let card = model.localCards.first(where: { $0.id == id }) {
+                LocalCardScreen(card: card, onBack: { openCard = nil })
+                    .id(id)
+                    .transition(Self.cardTransition)
+            } else {
+                WalletScreen(
+                    onOpenMembership: { openCard = Self.membershipCard },
+                    onOpenLocal: { openCard = $0.id },
+                    onAdd: { showAddChooser = true }
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
         }
+        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: openCard)
     }
+
+    private static let cardTransition: AnyTransition = .asymmetric(
+        insertion: .scale(scale: 0.86, anchor: .top).combined(with: .opacity),
+        removal: .scale(scale: 0.92, anchor: .top).combined(with: .opacity)
+    )
 
     private func startMembership() {
         membershipStep = .region
