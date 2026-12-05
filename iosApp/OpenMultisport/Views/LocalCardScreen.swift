@@ -12,7 +12,6 @@ struct LocalCardScreen: View {
     var onBack: () -> Void
     @State private var showEditor = false
     @State private var showDeleteConfirm = false
-    @State private var previousBrightness: CGFloat?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
 
     var body: some View {
@@ -88,14 +87,11 @@ struct LocalCardScreen: View {
 
     private func raiseBrightness() {
         guard cardFullBrightness else { return }
-        previousBrightness = UIScreen.main.brightness
-        UIScreen.main.brightness = 1.0
+        ScreenBrightness.shared.raise()
     }
 
     private func restoreBrightness() {
-        guard let previousBrightness else { return }
-        UIScreen.main.brightness = previousBrightness
-        self.previousBrightness = nil
+        ScreenBrightness.shared.restore()
     }
 }
 

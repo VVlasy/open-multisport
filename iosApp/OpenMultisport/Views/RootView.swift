@@ -19,6 +19,10 @@ struct RootView: View {
     /// the account type's id for the account card, else a local card's id -
     /// the ids `walletEntries` uses.
     @State private var openCard: String?
+    /// The tile the open card came out of, and the area it opens into, in
+    /// global coordinates: the Dock-style zoom runs between the two.
+    @State private var zoomSource: CGRect = .zero
+    @State private var cardsArea: CGRect = .zero
     @State private var membershipStep: MembershipStep?
     @State private var showAddChooser = false
     @State private var editor: EditorRequest?
@@ -154,36 +158,49 @@ struct RootView: View {
         }
     }
 
-    /// The Cards tab: the wallet, or the one card that is open over it.
+    /// The Cards tab: the wallet, with the open card over it.
     ///
-    /// Opening a card is animated: the wallet steps back and fades while the
-    /// card grows in from the top, where the stack's tiles are - and the
-    /// reverse on the way back - so the card reads as coming out of the stack.
+    /// Opening a card is the Dock's: the card grows out of the very tile that
+    /// was tapped - from its place and size, corners rounded like the tile's -
+    /// to the whole screen, on a quick spring with no bounce, and shrinks back
+    /// into the tile on the way back. The wallet stays put underneath, so the
+    /// tile is still there to go back into.
     private var cardsTab: some View {
         ZStack {
-            if openCard == Self.membershipCard, model.isSignedIn {
-                CardScreen(onBack: { openCard = nil })
-                    .transition(Self.cardTransition)
-            } else if let id = openCard, let card = model.localCards.first(where: { $0.id == id }) {
-                LocalCardScreen(card: card, onBack: { openCard = nil })
-                    .id(id)
-                    .transition(Self.cardTransition)
-            } else {
-                WalletScreen(
-                    onOpenMembership: { openCard = Self.membershipCard },
-                    onOpenLocal: { openCard = $0.id },
-                    onAdd: { showAddChooser = true }
-                )
-                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            WalletScreen(
+                onOpenMembership: { frame in open(Self.membershipCard, from: frame) },
+                onOpenLocal: { card, frame in open(card.id, from: frame) },
+                onAdd: { showAddChooser = true }
+            )
+
+            Group {
+                if openCard == Self.membershipCard, model.isSignedIn {
+                    CardScreen(onBack: closeCard)
+                } else if let id = openCard, let card = model.localCards.first(where: { $0.id == id }) {
+                    LocalCardScreen(card: card, onBack: closeCard)
+                        .id(id)
+                }
             }
+            .background(Color(.systemBackground))
+            .transition(.modifier(
+                active: ZoomFromTile(source: zoomSource, area: cardsArea, progress: 1),
+                identity: ZoomFromTile(source: zoomSource, area: cardsArea, progress: 0)
+            ))
+            .zIndex(1)
         }
-        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: openCard)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { cardsArea = $0 }
     }
 
-    private static let cardTransition: AnyTransition = .asymmetric(
-        insertion: .scale(scale: 0.86, anchor: .top).combined(with: .opacity),
-        removal: .scale(scale: 0.92, anchor: .top).combined(with: .opacity)
-    )
+    private static let zoomSpring = Animation.spring(response: 0.38, dampingFraction: 1)
+
+    private func open(_ id: String, from frame: CGRect) {
+        zoomSource = frame
+        withAnimation(Self.zoomSpring) { openCard = id }
+    }
+
+    private func closeCard() {
+        withAnimation(Self.zoomSpring) { openCard = nil }
+    }
 
     private func startMembership() {
         membershipStep = .region

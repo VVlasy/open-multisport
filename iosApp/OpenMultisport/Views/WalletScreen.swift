@@ -18,8 +18,10 @@ enum AddCardChoice: Identifiable {
 /// point: the app is a wallet, and a provider is one thing that can be in it.
 struct WalletScreen: View {
     @EnvironmentObject private var model: CardModel
-    var onOpenMembership: () -> Void
-    var onOpenLocal: (LocalCard) -> Void
+    /// With the tapped tile's frame, in global coordinates: the card opens
+    /// out of it.
+    var onOpenMembership: (CGRect) -> Void
+    var onOpenLocal: (LocalCard, CGRect) -> Void
     var onAdd: () -> Void
 
     var body: some View {
@@ -81,7 +83,7 @@ struct WalletScreen: View {
                     title: card.name,
                     subtitle: card.note.isEmpty ? symbologyLabel(card.symbology) : card.note,
                     trailing: nil,
-                    onTap: { onOpenLocal(card) }
+                    onTap: { onOpenLocal(card, $0) }
                 )
             }
             return WalletTile(
@@ -110,7 +112,8 @@ private struct WalletTile: Identifiable {
     let title: String
     let subtitle: String
     let trailing: String?
-    let onTap: () -> Void
+    /// With the tile's frame on screen, so the card can open out of it.
+    let onTap: (CGRect) -> Void
 }
 
 /// The fan. Each card sits `peek` lower than the one before and draws over
@@ -148,9 +151,10 @@ private struct CardStack: View {
 private struct WalletCard: View {
     let tile: WalletTile
     let height: CGFloat
+    @State private var frame: CGRect = .zero
 
     var body: some View {
-        Button(action: tile.onTap) {
+        Button { tile.onTap(frame) } label: {
             Group {
                 if tile.art != nil {
                     artFace
@@ -193,6 +197,7 @@ private struct WalletCard: View {
             .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame = $0 }
     }
 
     /// The provider's card: the art says which card it is, so the words sit
