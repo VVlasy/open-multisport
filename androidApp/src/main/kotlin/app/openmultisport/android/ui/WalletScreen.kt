@@ -1,5 +1,9 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import app.openmultisport.android.CachedRemoteImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +28,6 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -117,7 +120,10 @@ fun WalletScreen(
                         WalletTile(
                             key = MEMBERSHIP_TILE,
                             colour = MaterialTheme.colorScheme.primary,
-                            icon = Icons.Default.Watch,
+                            icon = Icons.Default.CreditCard,
+                            // The provider's own card art, downloaded with the
+                            // card: the tile wears the card it opens.
+                            artUrl = card?.imageUrl,
                             title = card?.holderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wallet_membership_card),
                             subtitle = listOfNotNull(providerName, card?.planName?.takeIf { it.isNotBlank() }).joinToString(" · "),
                             trailing = when {
@@ -293,6 +299,7 @@ private data class WalletTile(
     val subtitle: String,
     val trailing: String?,
     val onClick: () -> Unit,
+    val artUrl: String? = null,
 )
 
 /**
@@ -346,10 +353,27 @@ private fun WalletCard(tile: WalletTile, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(tile.icon, contentDescription = null, modifier = Modifier.size(24.dp)) }
+                val glyph: @Composable () -> Unit = {
+                    Box(
+                        Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(tile.icon, contentDescription = null, modifier = Modifier.size(24.dp)) }
+                }
+                if (tile.artUrl != null) {
+                    // Card-shaped, not square: it is a picture of a card.
+                    CachedRemoteImage(
+                        tile.artUrl,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .width(63.dp).height(40.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(6.dp)),
+                        contentScale = ContentScale.Crop,
+                        placeholder = glyph,
+                    )
+                } else {
+                    glyph()
+                }
                 Text(
                     tile.title,
                     style = MaterialTheme.typography.titleMedium,

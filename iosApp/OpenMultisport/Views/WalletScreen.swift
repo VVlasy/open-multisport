@@ -78,7 +78,10 @@ struct WalletScreen: View {
                 WalletTile(
                     id: "membership",
                     colour: Color("AccentColor"),
-                    symbol: "applewatch",
+                    symbol: "creditcard",
+                    // The provider's own card art, downloaded with the card:
+                    // the tile wears the card it opens.
+                    art: card?.imageUrl.flatMap(URL.init(string:)),
                     title: holder.isEmpty ? L("Membership card") : holder,
                     subtitle: [providerName, card?.planName ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
                     trailing: membershipTrailing,
@@ -92,6 +95,7 @@ struct WalletScreen: View {
                     id: card.id,
                     colour: card.tileColour,
                     symbol: CodeRenderer.isLinear(card.symbology.name) ? "barcode" : "qrcode",
+                    art: nil,
                     title: card.name,
                     subtitle: card.note.isEmpty ? symbologyLabel(card.symbology) : card.note,
                     trailing: nil,
@@ -118,6 +122,7 @@ private struct WalletTile: Identifiable {
     let id: String
     let colour: Color
     let symbol: String
+    let art: URL?
     let title: String
     let subtitle: String
     let trailing: String?
@@ -155,11 +160,15 @@ private struct WalletCard: View {
         Button(action: tile.onTap) {
             VStack(alignment: .leading) {
                 HStack(spacing: 12) {
-                    Image(systemName: tile.symbol)
-                        .font(.system(size: 20, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .background(Color.white.opacity(0.18))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    if let art = tile.art {
+                        // Card-shaped, not square: it is a picture of a card.
+                        CachedRemoteImage(url: art, contentMode: .fill) { glyph }
+                            .frame(width: 63, height: 40)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                    } else {
+                        glyph
+                    }
                     Text(tile.title)
                         .font(.headline)
                         .lineLimit(1)
@@ -202,6 +211,14 @@ private struct WalletCard: View {
             .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
+    }
+
+    private var glyph: some View {
+        Image(systemName: tile.symbol)
+            .font(.system(size: 20, weight: .semibold))
+            .frame(width: 40, height: 40)
+            .background(Color.white.opacity(0.18))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
 

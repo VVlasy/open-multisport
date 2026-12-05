@@ -17,6 +17,12 @@ struct CardScreen: View {
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     @Environment(\.appTheme) private var appTheme
 
+    private var appMark: some View {
+        Image("AppMark")
+            .resizable()
+            .scaledToFit()
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -38,12 +44,20 @@ struct CardScreen: View {
                             }
                             .accessibilityLabel(Text("Cards"))
                         }
-                        Image("AppMark")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 34, height: 34)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        Text(verbatim: Brand.name)
+                        // This is the provider's card, so the masthead is
+                        // the provider's: its card art and its name, not the
+                        // app's. The app's own mark is the fallback until the
+                        // art has downloaded.
+                        Group {
+                            if let art = model.snapshot?.card.imageUrl.flatMap(URL.init(string:)) {
+                                CachedRemoteImage(url: art, contentMode: .fill) { appMark }
+                                    .frame(width: 53, height: 34)
+                            } else {
+                                appMark.frame(width: 34, height: 34)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        Text(verbatim: CoreEnvironment.provider.displayName)
                             .font(.largeTitle.bold())
                         Spacer()
                     }

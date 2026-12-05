@@ -252,7 +252,7 @@ private fun OpenCardBody(content: CardContent, actions: CardActions) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Masthead()
+        Masthead(title = facts.providerChoice.displayName, artUrl = snapshot?.card?.imageUrl)
 
         val currentSnapshot = snapshot
         if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {
