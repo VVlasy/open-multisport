@@ -23,6 +23,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         FreshInstall.purgeKeychainIfReinstalled()
 
         PhoneConnectivity.shared.activate()
+        // Binds to Garmin Connect Mobile - only for a member who chose a
+        // Garmin, as that is when Bluetooth is first asked for.
+        GarminConnectivity.shared.activateIfChosen()
         SpotlightIndex.index()
 
         // Registration has to happen before launch finishes, hence here.
@@ -38,6 +41,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func applicationDidEnterBackground(_ application: UIApplication) {
         scheduleRefresh()
     }
+
+    // No open-URL method here on purpose: under the SwiftUI scene lifecycle
+    // UIKit never calls it, and Garmin Connect Mobile's device-picker
+    // callback was lost that way. It is `.onOpenURL` in OpenMultisportApp.
 
     /// Best effort by definition - the system decides if and when this runs, and
     /// how often, from how the app is actually used. Nothing depends on it: it
@@ -63,6 +70,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
             if let snapshot = await PhoneConnectivity.shared.loadSnapshot(forceRefresh: true) {
                 PhoneConnectivity.shared.reconcile(snapshot)
+                // A Garmin holding the card has no internet of its own; this
+                // refresh is what renews its 48-hour lease.
+                GarminConnectivity.shared.reconcile(snapshot)
             }
             task.setTaskCompleted(success: !Task.isCancelled)
         }

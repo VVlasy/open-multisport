@@ -52,7 +52,14 @@ class WearStore(context: Context) {
 
     fun readCredentials(): String? = readText("credentials.json")
     fun writeCredentials(json: String) = writeText("credentials.json", json)
-    fun deleteCredentials() = file("credentials.json").delete()
+    fun deleteCredentials() {
+        file("credentials.json").delete()
+        // And the session that came, or was made, with them.
+        file("watch_session.json").delete()
+    }
+
+    /** The phone's session, where WatchFileStore looks for one. */
+    fun writeSession(json: String) = writeText("watch_session.json", json)
 
     /** The provider region the phone was signed in to. Defaults to the first rather than failing outright. */
     fun readRegion(): String = readText("region.txt") ?: "cz"
@@ -62,11 +69,48 @@ class WearStore(context: Context) {
     /**
      * The virtual-access device the card this watch holds is registered to.
      * Kept so an independent watch can notice the registration moving without
-     * waiting for the phone to tell it.
+     * waiting for the phone to tell it. After a transfer this *is* the pair's
+     * installation id: the phone gave it up and keeps only its fingerprint.
      */
     fun readCardDeviceId(): String? = readText("card_device.txt")
     fun writeCardDeviceId(id: String) = writeText("card_device.txt", id)
     fun deleteCardDeviceId() = file("card_device.txt").delete()
+
+    /**
+     * When the registration was last confirmed to be this watch's: by the
+     * transfer itself, by the phone's attestation, or by this watch's own
+     * refresh against the server. The 48-hour lease runs from here - see
+     * `WatchLease` in the shared core.
+     */
+    fun readLastVerifiedAt(): Long? = readText("lease_verified_at.txt")?.toLongOrNull()
+
+    /** The phone's developer mode, as last sent: the gate for the watch's own diagnostics. */
+    fun readDeveloper(): Boolean = readText("developer.txt") == "1"
+    fun writeDeveloper(on: Boolean) = writeText("developer.txt", if (on) "1" else "0")
+    fun writeLastVerifiedAt(millis: Long) = writeText("lease_verified_at.txt", millis.toString())
+    fun deleteLastVerifiedAt() = file("lease_verified_at.txt").delete()
+
+    /**
+     * True once a verification found the server pointing at some other
+     * device than the id this watch holds. The watch learns it from its own
+     * refresh or from the phone's fingerprint; either way the code is
+     * withheld until the phone sorts the registration out.
+     */
+    fun readDrift(): Boolean = readText("lease_drift.txt") == "1"
+    fun writeDrift(drifted: Boolean) = writeText("lease_drift.txt", if (drifted) "1" else "0")
+
+    /**
+     * The id on its way back to the phone after a reclaim.
+     *
+     * Moved here out of [readCardDeviceId] the moment the reclaim lands, so
+     * this watch no longer holds a usable card while the answer is in flight
+     * - and kept until a phone payload shows the card whole again, which is
+     * the phone saying it has the id. A retained state item carries it until
+     * then, so a process death on either side loses nothing.
+     */
+    fun readReturnOutbox(): String? = readText("return_outbox.txt")
+    fun writeReturnOutbox(id: String) = writeText("return_outbox.txt", id)
+    fun deleteReturnOutbox() = file("return_outbox.txt").delete()
 
     // ── Custody ───────────────────────────────────────────────────────
 

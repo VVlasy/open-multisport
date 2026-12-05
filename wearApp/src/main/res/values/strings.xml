@@ -37,6 +37,8 @@
     <string name="watch_revoked_not_set_up_detail">The card is not set up on any device yet. Finish setting it up on your phone and it comes back here.</string>
     <string name="watch_revoked_title">Card removed</string>
     <string name="watch_revoked_detail">This card is no longer active on this watch. Send it from your phone to use it here again.</string>
+    <string name="watch_lease_expired_title">Confirm the card</string>
+    <string name="watch_lease_expired_detail">Nothing has confirmed for 48 hours that this card is still yours. Bring your phone nearby, or refresh here with an internet connection, and the code comes back.</string>
     <string name="watch_phone_away_title">Phone not nearby</string>
     <string name="watch_photo_rejected_title">Photo rejected</string>
     <string name="watch_photo_rejected_detail">The photo on your card was turned down. Change it on your phone, and the code comes back here as soon as the new one is in.</string>

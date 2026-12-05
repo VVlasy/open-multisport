@@ -110,7 +110,9 @@ enum CoreEnvironment {
         let sportsProvider: SportsProvider
         switch provider {
         case .demo:
-            sportsProvider = DemoProvider(clock: SystemClock.shared, thisInstallationId: deviceId)
+            // Read on every use: the demo plays the server, and the server
+            // does not know whether this phone has handed its id to a watch.
+            sportsProvider = DemoProvider(clock: SystemClock.shared, installationId: { cachedClient?.installationId })
         case .multisport:
             let endpoints = MultisportEndpoints.companion.forCountry(code: region ?? "cz")
             sportsProvider = MultisportProvider(
@@ -126,26 +128,48 @@ enum CoreEnvironment {
                 clock: SystemClock.shared
             )
         }
-        // In "generate" mode the client is told this device's own id, so the
-        // card is active only once setup has claimed it here. In "copy" mode it
-        // stays nil and the client impersonates the registered device.
+        // In "generate" mode the client mints and keeps this device's own id,
+        // and the card is active only once setup has claimed it here. In
+        // "copy" mode it mints nothing and impersonates the registered device.
         //
         // Not gated on the provider: the demo backend takes the same id as its
         // own registered install, so generate mode behaves there exactly as it
         // does against MultiSport - which is the point of having a demo.
-        let localId: String? = loginDeviceMode == "generate" ? deviceId : nil
+        // Kotlin/Native exports the COPY entry as `theCopy`: `copy` would
+        // collide with NSObject's class method of that name.
+        let mode: DeviceIdentityMode = loginDeviceMode == "generate" ? .generate : .theCopy
         let store = KeychainSecureStore()
         // The demo's "server side" lives in the same Keychain, attached here so
         // a demo registration survives a relaunch the way a real one does. The
         // watch kept its own files and remembered; the phone forgot everything.
         DemoBackend.shared.attach(store: store)
-        return OpenMultisportClient(
+        let client = OpenMultisportClient(
             provider: sportsProvider,
             secureStore: store,
             clock: SystemClock.shared,
-            localInstallationId: localId,
+            identityMode: mode,
             deviceInfo: deviceInfo
         )
+        migrateLegacyDeviceId(into: client)
+        return client
+    }
+
+    /// The installation id this iPhone holds, if any - the core's, read
+    /// through the client. Nil in copy mode, and nil while the watch holds
+    /// the card: the id goes with the card, and the phone keeps only its
+    /// fingerprint. See `DeviceIdentity` in the shared core.
+    static var installationId: String? { client.installationId }
+
+    /// Older builds minted the id here, in UserDefaults. The core owns it now
+    /// and keeps it in the Keychain, so an id found in defaults is adopted
+    /// once and the default removed - a member mid-registration keeps the id
+    /// the server knows.
+    private static func migrateLegacyDeviceId(into client: OpenMultisportClient) {
+        guard let legacy = UserDefaults.standard.string(forKey: "deviceId") else { return }
+        if !legacy.isEmpty {
+            client.adoptInstallationId(installationId: legacy)
+        }
+        UserDefaults.standard.removeObject(forKey: "deviceId")
     }
 
     /// What the SMS registration calls tell the server about this device.
@@ -195,25 +219,4 @@ enum CoreEnvironment {
         UserDefaults.standard.string(forKey: "loginDeviceMode") ?? "generate"
     }
 
-    /// A stable per-install identifier, for APIs that bind a token to a device.
-    static var deviceId: String {
-        // Lowercased to match .NET's canonical GUID form. `Guid.Parse` does not
-        // care, but our own comparisons against the server's
-        // `currentVAPhoneInstallationId` are string equality - and Swift's
-        // `UUID().uuidString` is uppercase, so an id registered by this app
-        // could never equal the lowercase one the server echoed back. That
-        // reads as "the card is on another device" when it is on this one.
-        if let existing = UserDefaults.standard.string(forKey: "deviceId") {
-            return existing.lowercased()
-        }
-        let generated = UUID().uuidString.lowercased()
-        UserDefaults.standard.set(generated, forKey: "deviceId")
-        return generated
-    }
-
-    /// Forgets the local device id, so the next `deviceId` access mints a fresh
-    /// one. Called on sign-out so a new login starts from a clean identity.
-    static func clearDeviceId() {
-        UserDefaults.standard.removeObject(forKey: "deviceId")
-    }
 }

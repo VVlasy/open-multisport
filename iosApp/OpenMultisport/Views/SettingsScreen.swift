@@ -13,6 +13,7 @@ struct SettingsScreen: View {
     @State private var consentError: String?
     @State private var showPhotoChange = false
     @State private var showRevokeConfirm = false
+    @State private var showForceRemoveConfirm = false
     @State private var showReclaimProgress = false
     @State private var showTransferProgress = false
     @State private var deviceMatching: String?
@@ -205,10 +206,15 @@ struct SettingsScreen: View {
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
             .sheet(isPresented: $showReclaimProgress) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim, onForceRemove: forceRemoveDuringReturn)
             }
             .sheet(isPresented: $showTransferProgress) {
-                CustodyProgressSheet(handoff: .toWatch, blocked: transferBlock, onConfirm: performTransfer)
+                CustodyProgressSheet(
+                    handoff: .toWatch,
+                    blocked: transferBlock,
+                    onConfirm: {},
+                    onTransfer: performTransfer
+                )
             }
             .task { await loadConsents() }
             .task { await loadDeviceInfo() }
@@ -218,10 +224,29 @@ struct SettingsScreen: View {
             } message: {
                 Text("The watch has been disconnected for over 48 hours. Revoking will block the QR code on the watch the next time it connects, and return the card to your phone.\n\nThis prevents duplicate cards on multiple devices.")
             }
+            .alert("Force remove the card from the watch?", isPresented: $showForceRemoveConfirm) {
+                Button("Force remove", role: .destructive) { performForceRemove() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The watch can't be reached, so the card's registration can't come back from it. The card is cleared here now and blocked on the watch when it next connects.\n\nTo use the card on this iPhone again, sign out and sign in again: MultiSport treats this as a new device and asks you to verify your photo again. If you still have the watch, bring it near and use Return card to phone instead.")
+            }
         }
     }
 
     // MARK: - Apple Watch
+
+    /// Observed here so the section re-reads the choice as it changes.
+    @AppStorage(WatchChoice.key) private var watchChoiceRaw = ""
+
+    /// The watch this section is about: the one holding the card, else the
+    /// one the member last handed it to or chose. Not a setting - what was
+    /// selected at the transfer is what shows here.
+    private var sectionKind: WatchChoice? {
+        if model.cardLocation == .watch, let holder = model.client.holderWatchKind {
+            return holder == .garmin ? .garmin : .apple
+        }
+        return WatchChoice.current
+    }
 
     @ViewBuilder
     private var watchSection: some View {
@@ -235,7 +260,7 @@ struct SettingsScreen: View {
                 watchDetails
             }
         } header: {
-            Text("Apple Watch")
+            Text(sectionKind?.title ?? L("Watch"))
         } footer: {
             // The explanation still belongs where a Form puts explanations, not
             // floating inside a disabled button's label. What changed is that it
@@ -279,11 +304,11 @@ struct SettingsScreen: View {
             )
         }
 
-        if connectivity.isTransferPending {
+        if connectivity.isTransferPending || garmin.isTransferPending {
             return WatchStatus(
                 symbol: .transferToWatch,
                 tint: .accentColor,
-                title: L("Handing the card to your Apple Watch"),
+                title: garmin.isTransferPending ? L("Handing the card to your Garmin") : L("Handing the card to your Apple Watch"),
                 caption: L("Open the app on your watch to finish"),
                 captionSymbol: "applewatch.radiowaves.left.and.right",
                 busy: true,
@@ -291,19 +316,21 @@ struct SettingsScreen: View {
             )
         }
 
-        if connectivity.isReclaimPending {
+        if connectivity.isReclaimPending || connectivity.isReturnPending || garmin.isReclaimPending {
+            // Custody is home; the id is still on its way. One state for both
+            // halves of the wait, since the member cannot act on the difference.
             return WatchStatus(
                 symbol: .system("iphone"),
                 tint: .accentColor,
                 title: L("Returning the card to this iPhone"),
                 busy: true,
-                explanation: L("The card works here again already. Your watch stops showing the code the next time it wakes.")
+                explanation: L("Your watch hands the card's device id back when it next wakes, and the code appears here once it has. If the watch is gone for good, revoking it lets you set the card up here again with a new id.")
             )
         }
 
         switch model.cardLocation {
         case .phone:
-            if let block = transferBlock {
+            if let block = watchBlock {
                 return WatchStatus(
                     symbol: .system(block.symbol),
                     tint: block.tint,
@@ -319,6 +346,16 @@ struct SettingsScreen: View {
             )
 
         case .watch:
+            if model.client.holderWatchKind == .garmin {
+                return WatchStatus(
+                    symbol: .system("applewatch"),
+                    tint: .accentColor,
+                    title: L("Card is on your Garmin"),
+                    caption: watchContactCaption,
+                    captionSymbol: "applewatch.radiowaves.left.and.right",
+                    explanation: L("Your Garmin holds the card and its device id, and checks you in on its own. It has no internet, so this iPhone confirms the card to it whenever they meet; after 48 hours without that the watch asks for it. This iPhone keeps only a fingerprint of the id.")
+                )
+            }
             // Guarded on `hasActivatedSession` as well: every flag starts false,
             // so the bare check flashed an orange warning for the first moments
             // after every launch.
@@ -340,7 +377,7 @@ struct SettingsScreen: View {
                 title: L("Card is on your Apple Watch"),
                 caption: watchContactCaption,
                 captionSymbol: "applewatch.radiowaves.left.and.right",
-                explanation: L("Your watch checks you in on its own, with or without this phone. If it stays disconnected for over 48 hours you can revoke the card from here.")
+                explanation: L("Your watch holds the card and its device id, and checks you in on its own. This iPhone keeps only a fingerprint of the id, so it cannot show a code until the card comes back. If the watch stays disconnected for over 48 hours you can revoke the card from here.")
             )
 
         case .revoked:
@@ -385,7 +422,8 @@ struct SettingsScreen: View {
     /// question: the stamp only accrues while the card is on the watch, so it
     /// read "Never" forever for someone who wears one daily.
     private var watchContactCaption: String? {
-        guard let seen = connectivity.lastWatchContactAt else { return nil }
+        let garminHolds = sectionKind == .garmin
+        guard let seen = garminHolds ? garmin.lastContactAt : connectivity.lastWatchContactAt else { return nil }
         return L("Checked in \(seen.formatted(.relative(presentation: .named).locale(Localization.locale)))")
     }
 
@@ -424,6 +462,15 @@ struct SettingsScreen: View {
                 } label: {
                     Label("Revoke from watch (48h disconnected)", systemImage: "xmark.circle")
                 }
+            } else if !isHolderReachable {
+                // The watch is not here to answer, so the id cannot come
+                // back through it: the way out is by force, and the alert
+                // says what that costs.
+                Button(role: .destructive) {
+                    showForceRemoveConfirm = true
+                } label: {
+                    Label("Force remove from watch", systemImage: "xmark.circle")
+                }
             }
 
         case .revoked:
@@ -453,8 +500,18 @@ struct SettingsScreen: View {
 
     /// The diagnostics, behind a disclosure. None of it is a health signal and
     /// none of it is presented as one.
+    /// The chosen kind's details; the other kind's are not this section's.
     @ViewBuilder
     private var watchDetails: some View {
+        if sectionKind == .garmin {
+            garminDetails
+        } else {
+            appleDetails
+        }
+    }
+
+    @ViewBuilder
+    private var appleDetails: some View {
         LabeledContent("Watch app") {
             if !connectivity.hasActivatedSession {
                 StatusPill(text: L("Checking"), color: .secondary)
@@ -501,6 +558,52 @@ struct SettingsScreen: View {
             .foregroundStyle(.secondary)
     }
 
+    @ObservedObject private var garmin = GarminConnectivity.shared
+
+    /// The Garmin half of the connection details. iOS has no device list:
+    /// Garmin Connect Mobile is asked to show its picker and calls back with
+    /// the watches chosen, which are remembered from then on.
+    @ViewBuilder
+    private var garminDetails: some View {
+        LabeledContent("Garmin") {
+            if !garmin.isReady {
+                StatusPill(text: L("Checking"), color: .secondary)
+            } else if !garmin.isConnectMobileInstalled {
+                StatusPill(text: L("Garmin Connect not installed"), systemImage: "applewatch.slash", color: .secondary)
+            } else if garmin.devices.isEmpty {
+                StatusPill(text: L("No Garmin chosen yet"), systemImage: "applewatch.slash", color: .secondary)
+            } else {
+                StatusPill(text: "\(garmin.devices.count)", systemImage: "applewatch", color: .green)
+            }
+        }
+        ForEach(garmin.devices) { device in
+            LabeledContent(device.name) {
+                if device.appInstalled {
+                    StatusPill(text: L("Open Multisport installed"), systemImage: "checkmark.circle.fill", color: .green)
+                } else {
+                    StatusPill(text: L("Watch app not installed"), systemImage: "applewatch.slash", color: .orange)
+                }
+            }
+        }
+        LabeledContent("Last watch contact") {
+            if let seen = garmin.lastContactAt {
+                Text(seen, format: .relative(presentation: .named))
+            } else {
+                Text("Not yet").foregroundStyle(.secondary)
+            }
+        }
+        if garmin.isConnectMobileInstalled {
+            Button {
+                garmin.chooseDevices()
+            } label: {
+                Label("Choose Garmin watches in Garmin Connect", systemImage: "applewatch.radiowaves.left.and.right")
+            }
+        }
+        Text("A Garmin reaches this iPhone through Garmin Connect, over Bluetooth. Pick the watch there once; it is remembered.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+
     /// Applies the language before the tree is rebuilt.
     ///
     /// The order matters and is why this is not a plain `@AppStorage` binding:
@@ -521,6 +624,11 @@ struct SettingsScreen: View {
     /// `TransferBlock`, which the Card screen and the progress sheet share.
     private var transferBlock: TransferBlock? {
         TransferBlock.current(model: model, connectivity: connectivity)
+    }
+
+    /// For the status line: the card's own block, else the chosen kind's.
+    private var watchBlock: TransferBlock? {
+        transferBlock ?? TransferBlock.forKind(sectionKind, connectivity: connectivity, garmin: garmin)
     }
 
     // MARK: - Device registration
@@ -581,8 +689,12 @@ struct SettingsScreen: View {
             // someone to compare two middle-truncated GUIDs by eye was asking
             // them to do the one piece of work the code can do.
             LabeledContent("Registration") {
-                if let registered = registeredInstallationId {
-                    if registered.caseInsensitiveCompare(CoreEnvironment.deviceId) == .orderedSame {
+                if registeredInstallationId != nil {
+                    // By fingerprint: the comparison has to work with the id
+                    // on the watch, when neither side of it is in clear here.
+                    if isRegisteredToThisInstall, model.isInstallationOnWatch {
+                        StatusPill(text: L("This install, on the watch"), systemImage: "applewatch", color: .green)
+                    } else if isRegisteredToThisInstall {
                         StatusPill(text: L("This install"), systemImage: "checkmark.circle.fill", color: .green)
                     } else {
                         StatusPill(text: L("Another install"), systemImage: "iphone.badge.exclamationmark", color: .red)
@@ -612,9 +724,11 @@ struct SettingsScreen: View {
             // here - and two middle-truncated hex strings under it only invited
             // the comparison the app has already done.
             if developerMode {
+                // The id while the phone holds it; the fingerprint - all the
+                // phone keeps - while the watch does.
                 IdentityRow(
-                    label: L("This install"),
-                    value: .id(CoreEnvironment.deviceId),
+                    label: model.isInstallationOnWatch ? L("This install (fingerprint)") : L("This install"),
+                    value: .id(model.client.installationId ?? model.client.installationFingerprint ?? ""),
                     developerOnly: true
                 )
 
@@ -696,7 +810,15 @@ struct SettingsScreen: View {
                 explanation: L("This card has no virtual access anywhere yet. Set it up here to get a code.")
             )
         }
-        if model.client.readDeviceBinding().installationId != nil {
+        if model.isInstallationOnWatch {
+            return RegistrationStatus(
+                symbol: "applewatch",
+                tint: .green,
+                title: L("Your watch holds the card"),
+                explanation: L("The card's device id is on the watch. This iPhone keeps only a fingerprint of it, and gets the id back when the card returns.")
+            )
+        }
+        if model.client.readDeviceBinding().effectiveFingerprint != nil {
             return RegistrationStatus(
                 symbol: "checkmark.circle.fill",
                 tint: .green,
@@ -754,6 +876,16 @@ struct SettingsScreen: View {
             }
             .tint(.orange)
 
+            // As a fresh install would have it: no Garmin remembered, no flag
+            // about one, no watch chosen. The watch itself is not told.
+            Button {
+                GarminConnectivity.shared.resetConnection()
+                UserDefaults.standard.removeObject(forKey: WatchChoice.key)
+            } label: {
+                Label("Reset Garmin connection", systemImage: "applewatch.slash")
+            }
+            .tint(.orange)
+
             Button("Hide developer settings") { developerMode = false }
 
             Button("Reset app to first install", role: .destructive) {
@@ -802,7 +934,7 @@ struct SettingsScreen: View {
         if provider == .demo {
             Section {
                 LabeledContent("Card") {
-                    Text(DemoBackend.shared.describe(localInstallationId: CoreEnvironment.deviceId))
+                    Text(DemoBackend.shared.describe(localInstallationId: model.client.installationId ?? ""))
                 }
                 LabeledContent("Photo") { Text(demoPhotoLabel) }
 
@@ -943,15 +1075,19 @@ struct SettingsScreen: View {
         return nil
     }
 
-    private func performTransfer() {
+    private func performTransfer(to target: TransferTarget) {
         guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
-        // Pins the card to this watch. Null when it has not checked in yet;
-        // the first check-in after the transfer fills it in.
-        // Custody is not flipped here. `PhoneConnectivity` moves it only when
-        // the watch confirms delivery - until then the card stays usable on
-        // this phone, so a hand-off that never lands cannot strand it.
-        let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        // Custody is not flipped here. The link moves it only when the watch
+        // confirms delivery - until then the card stays usable on this phone,
+        // so a hand-off that never lands cannot strand it.
+        switch target {
+        case .apple:
+            let creds = model.client.storedCredentialsJson() ?? ""
+            connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        case .garmin(let device):
+            GarminConnectivity.shared.sendTransfer(snapshot: snapshot, to: device)
+        }
+        WatchChoice.current = target.kind
     }
 
     /// Signing out has to take the card off the watch too: the watch holds
@@ -967,18 +1103,70 @@ struct SettingsScreen: View {
         await model.signOut()
     }
 
+    /// Whether the watch holding the card can be reached right now.
+    private var isHolderReachable: Bool {
+        model.client.holderWatchKind == .garmin ? garmin.isHolderReachable : connectivity.isWatchReachable
+    }
+
+    /// The revoke, for a watch that is not here to answer, and the Garmin
+    /// forgotten as the watch along with it.
+    private func performForceRemove() {
+        let fromGarmin = model.client.holderWatchKind == .garmin
+        performRevoke()
+        if fromGarmin { GarminConnectivity.shared.forgetHolder() }
+    }
+
     private func performRevoke() {
+        let fromGarmin = model.client.holderWatchKind == .garmin
         model.revokeFromWatch()
-        connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        if fromGarmin {
+            GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        } else {
+            connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
+    }
+
+    /// A return the watch is not answering, ended by force: the revoke, and
+    /// the Garmin forgotten along with it. The holder's kind is read from
+    /// the links, since custody has already flipped here.
+    private func forceRemoveDuringReturn() {
+        let fromGarmin = GarminConnectivity.shared.isReclaimPending
+        model.revokeFromWatch()
+        if fromGarmin {
+            GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+            GarminConnectivity.shared.forgetHolder()
+        } else {
+            connectivity.cancelReclaim()
+            connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
+    }
+
+    /// The return called off: whichever link was waiting stops, and custody
+    /// goes back to the watch that still holds the id.
+    private func cancelReclaim() {
+        if GarminConnectivity.shared.isReclaimPending {
+            let id = GarminConnectivity.shared.holderDeviceId
+            GarminConnectivity.shared.cancelReclaim()
+            model.cancelReclaim(watchDeviceId: id, kind: .garmin)
+        } else {
+            let id = connectivity.lastWatchDeviceId
+            connectivity.cancelReclaim()
+            model.cancelReclaim(watchDeviceId: id, kind: nil)
+        }
     }
 
     private func performReclaim() {
-        // Local custody flips at once - the phone is the authority, and making
-        // it wait on a watch that might be in a drawer is how someone ends up
-        // with a card they cannot use anywhere. The sheet then waits for the
-        // watch to confirm it has let go, which is the part worth watching.
+        // Local custody flips at once - the phone is the authority over
+        // custody. The id is another matter: it comes back only in the
+        // watch's answer, and the sheet waits for that, which is the part
+        // worth watching.
+        let fromGarmin = model.client.holderWatchKind == .garmin
         model.reclaimToPhone()
-        connectivity.sendReclaim()
+        if fromGarmin {
+            GarminConnectivity.shared.sendReclaim(stamp: model.client.custodyChangedAtMillis)
+        } else {
+            connectivity.sendReclaim()
+        }
     }
 
     private func loadConsents() async {
@@ -1030,15 +1218,28 @@ struct SettingsScreen: View {
 
     /// Which install the card is registered to, as far as this device knows
     /// without asking anyone: the id inside the card it last loaded, or failing
-    /// that the binding it recorded. Both survive a restart, neither needs a
-    /// network - and in generate mode this is the id to compare against
-    /// `CoreEnvironment.deviceId`, not the same thing as it.
+    /// that the binding it recorded - or, with the card out on the watch, the
+    /// fingerprint of either. Both survive a restart, neither needs a network.
     private var registeredInstallationId: String? {
         if let snapshot = model.snapshot,
-           let fromCard = model.client.credentialDeviceId(credential: snapshot.credential) {
+           let fromCard = model.client.credentialDeviceId(credential: snapshot.credential)
+            ?? model.client.credentialFingerprint(credential: snapshot.credential) {
             return fromCard
         }
-        return model.client.readDeviceBinding().installationId
+        let binding = model.client.readDeviceBinding()
+        return binding.installationId ?? binding.effectiveFingerprint
+    }
+
+    /// Whether that registration is this install's, held here or on its
+    /// watch - decided on fingerprints, which both sides always have.
+    private var isRegisteredToThisInstall: Bool {
+        let registered: String?
+        if let snapshot = model.snapshot {
+            registered = model.client.credentialFingerprint(credential: snapshot.credential)
+        } else {
+            registered = model.client.readDeviceBinding().effectiveFingerprint
+        }
+        return DeviceFingerprint.shared.equal(a: registered, b: model.client.installationFingerprint)
     }
 
     private func loadDeviceInfo() async {

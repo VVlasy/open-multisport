@@ -62,6 +62,17 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     private var pendingTransfer: WCSessionUserInfoTransfer?
     private var pendingTransferDeviceId: String?
 
+    /// True while custody is back on the phone but the id is still on the
+    /// watch - the half of a reclaim the sheet has to wait for before the
+    /// code can be drawn here. Mirrors `client.isAwaitingInstallationReturn`,
+    /// published so the UI re-renders the moment the watch answers.
+    @Published private(set) var isReturnPending = false
+
+    /// Set by the UI so the screen redraws the code the moment the id is
+    /// back. Absent in a background launch, where the next launch reads the
+    /// restored card from the cache anyway.
+    var onInstallationReturned: (() -> Void)?
+
     @Published private(set) var lastSyncedAt: Date?
 
     // There is deliberately no "is the watch nearby" here any more. The phone
@@ -140,6 +151,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // out of range, and must not be replaced by a later plain sync.
         var enriched = payload as [String: Any]
         enriched[WatchLanguage.key] = Localization.effective.code
+        // The session too, not only the credentials: see WatchSession.
+        if let session = KeychainSecureStore().read(key: StoreKeys.shared.SESSION) {
+            enriched[WatchSession.key] = session
+        }
+        enriched[WatchDeveloper.key] = WatchDeveloper.isOn
         let transfer = session.transferUserInfo(enriched)
         lock.withLock {
             pendingTransfer = transfer
@@ -160,6 +176,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // the watch makes the duplicate harmless; the context always holds the
         // newest instruction, so replays re-apply only what is already true.
         try? session.updateApplicationContext(enriched)
+        sendLive(enriched)
         // Set synchronously: this is only called from the UI, and the sheet
         // reads it on the very next render - an async hop would show one frame
         // of "done" before the wait had visibly begun.
@@ -167,19 +184,39 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         markSynced()
     }
 
-    /// Gives the watch something to receive, so its delivery proves it is there.
+    /// Gives the watch something to receive, so its delivery proves it is there
+    /// - and vouches for its registration while it is at it.
     ///
     /// While the card is on the watch the phone sends it no snapshots, so
     /// without this there would be nothing in flight to confirm and the
     /// 48-hour window would rest entirely on someone opening the watch app.
+    /// The same ride carries the phone's attestation: the fingerprint of the
+    /// id the server reports and when the phone last asked, which is what the
+    /// watch's own 48-hour lease runs on. Only the fingerprint travels; the id
+    /// never crosses the link again after the transfer.
     func pingWatch() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
-        guard CoreEnvironment.client.cardLocation == .watch else { return }
+        let client = CoreEnvironment.client
+        guard client.cardLocation == .watch else { return }
+        var payload = WatchRequest.payload(WatchRequest.ping)
+        if let attestation = client.attestation() {
+            for (key, value) in WatchSync.shared.encodeAttest(
+                fingerprint: attestation.fingerprint,
+                verifiedAtMillis: attestation.verifiedAtMillis,
+                custodyAtMillis: client.custodyChangedAtMillis
+            ) {
+                payload[key] = value
+            }
+            // The retained context as well: a watch that wakes with the phone
+            // out of range still finds the newest attestation waiting. The
+            // stored stamp keeps it from reading as a custody change.
+            try? session.updateApplicationContext(payload)
+        }
         let alreadyQueued = session.outstandingUserInfoTransfers.contains {
             $0.userInfo[WatchRequest.key] as? String == WatchRequest.ping
         }
         guard !alreadyQueued else { return }
-        session.transferUserInfo(WatchRequest.payload(WatchRequest.ping))
+        session.transferUserInfo(payload)
     }
 
     /// The stamp to put on a custody *instruction*.
@@ -200,15 +237,50 @@ final class PhoneConnectivity: NSObject, ObservableObject {
 
     /// Tells the watch the card has come back to the phone. The watch keeps it
     /// and goes back to being a mirror; see `WatchSync.encodeReclaim`.
+    /// The member closed the sheet before the watch took the card. A hand-off
+    /// still in flight is cancelled; one already delivered is answered with
+    /// a reclaim, so the watch lets go again whatever it did with it.
+    func cancelTransfer() {
+        let outstanding = lock.withLock { () -> WCSessionUserInfoTransfer? in
+            let transfer = pendingTransfer
+            pendingTransfer = nil
+            pendingTransferDeviceId = nil
+            return transfer
+        }
+        UserDefaults.standard.removeObject(forKey: "pendingTransferMarker")
+        DispatchQueue.main.async { self.isTransferPending = false }
+        guard let outstanding else { return }
+        if outstanding.isTransferring {
+            outstanding.cancel()
+        } else {
+            sendReclaim()
+        }
+    }
+
     func sendReclaim() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
         var payload = WatchSync.shared.encodeReclaim(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchDeveloper.key] = WatchDeveloper.isOn
         let transfer = session.transferUserInfo(payload)
         lock.withLock { pendingReclaim = transfer }
         // Both channels, like the transfer and the sign-out. See sendTransfer.
         try? session.updateApplicationContext(payload)
+        sendLive(payload)
         isReclaimPending = true // synchronous for the same reason as the transfer
+        isReturnPending = CoreEnvironment.client.isAwaitingInstallationReturn
+    }
+
+    /// The return called off before the watch answered: the queued copy is
+    /// withdrawn. The context still carries it, so a watch that wakes may
+    /// take it anyway and hand the id back - and custody then follows the id.
+    func cancelReclaim() {
+        lock.withLock {
+            pendingReclaim?.cancel()
+            pendingReclaim = nil
+        }
+        isReclaimPending = false
+        isReturnPending = CoreEnvironment.client.isAwaitingInstallationReturn
     }
 
     /// Tells the watch the card has been revoked.
@@ -222,6 +294,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         forgetPersistedFacts()
         var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchDeveloper.key] = WatchDeveloper.isOn
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // The retained context too, not only the queued transfer. A transfer
@@ -232,21 +305,40 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         // truth; the stamp guard on the watch drops whichever copy arrives
         // second.
         try? session.updateApplicationContext(payload)
+        sendLive(payload)
     }
 
     /// - Parameter reason: what the watch should say about it. The wording for
     ///   "the card moved to another device" and "the card was taken back" is
     ///   not the same sentence, and the watch cannot work out which happened.
     func sendRevoke(reason: String) {
+        // With the fingerprint of whatever the server names now, so a watch
+        // cut off for "card elsewhere" can see for itself that the id it
+        // holds is no longer the registered one.
         var payload = WatchSync.shared.encodeRevoke(
             custodyAtMillis: Self.freshCustodyStamp,
-            reason: reason
+            reason: reason,
+            fingerprint: CoreEnvironment.client.serverFingerprint
         ) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
+        payload[WatchDeveloper.key] = WatchDeveloper.isOn
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // Both channels, like every other custody instruction. See sendTransfer.
         try? session.updateApplicationContext(payload)
+        sendLive(payload)
+    }
+
+    /// The instruction as a live message too, when the watch app is up and
+    /// reachable. The queued transfer and the context are delivered when
+    /// the system gets to them, which for a watch app already on screen can
+    /// be a while - the member saw the old state until the app was reopened.
+    /// The stamp guard on the watch drops whichever copy arrives second.
+    private func sendLive(_ payload: [String: Any]) {
+        guard let session, session.isReachable else { return }
+        session.sendMessage(payload, replyHandler: nil) { error in
+            print("[watch-sync] live message failed: \(error.localizedDescription)")
+        }
     }
 
     /// Loads a snapshot with no UI involved.
@@ -332,6 +424,13 @@ final class PhoneConnectivity: NSObject, ObservableObject {
                        : WatchSync.shared.REASON_NOT_SET_UP)
             return false
         }
+        if client.cardLocation == .watch {
+            // The card is the watch's, so no card goes out - but the phone
+            // has just confirmed with the server that the registration is
+            // still the pair's, and that is what the watch's lease runs on.
+            pingWatch()
+            return false
+        }
         guard client.cardLocation == .phone else { return false }
         // And not while a hand-off is in flight: the retained context must not
         // be rewritten between sending the transfer and the watch confirming
@@ -356,6 +455,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             // one: the person reading both screens is one person, and a Czech
             // phone next to an English watch reads as a bug.
             WatchLanguage.key: Localization.effective.code,
+            WatchDeveloper.key: WatchDeveloper.isOn,
         ]
         if let avatar = avatarData(for: snapshot) {
             payload[WatchAvatar.key] = avatar
@@ -522,6 +622,9 @@ final class PhoneConnectivity: NSObject, ObservableObject {
            let stored = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Date {
             lastSyncedAt = stored
         }
+        // A reclaim the last process started and the watch has not answered
+        // yet: the wait survives a relaunch because the core's record does.
+        isReturnPending = CoreEnvironment.client.isAwaitingInstallationReturn
     }
 
     /// Finishes a hand-off the last process started but did not live to
@@ -567,7 +670,10 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         }
         lastSyncedAt = nil
         lastWatchContactAt = nil
-        DispatchQueue.main.async { self.isTransferPending = false }
+        DispatchQueue.main.async {
+            self.isTransferPending = false
+            self.isReturnPending = false
+        }
     }
 
     private func refreshContactState() {
@@ -668,6 +774,8 @@ extension PhoneConnectivity: WCSessionDelegate {
         guard admit(message) else { return }
         if WatchRequest.isSnapshotRequest(message) {
             serveSnapshotRequest()
+        } else if WatchRequest.isReturn(message) {
+            acceptReturn(message)
         }
     }
 
@@ -679,6 +787,34 @@ extension PhoneConnectivity: WCSessionDelegate {
         guard admit(userInfo) else { return }
         if WatchRequest.isSnapshotRequest(userInfo) {
             serveSnapshotRequest()
+        } else if WatchRequest.isReturn(userInfo) {
+            acceptReturn(userInfo)
+        }
+    }
+
+    /// The id coming home after a reclaim. Accepted only when it hashes to
+    /// the fingerprint the phone kept; then the cached card draws a code
+    /// again at once, and a plain sync goes out so the watch sees custody
+    /// PHONE with the card whole - its cue to drop the copy it was holding
+    /// for the answer. Works in a background launch, like every other path
+    /// here: nothing reaches for a view model.
+    private func acceptReturn(_ payload: [String: Any]) {
+        guard let returned = WatchSync.shared.returnedInstallationId(payload: payload) else { return }
+        let client = CoreEnvironment.client
+        guard client.acceptReturnedInstallationId(installationId: returned) else {
+            print("[watch-sync] the watch returned an id that is not this phone's; ignoring")
+            return
+        }
+        // Custody follows the id: a return called off, then answered by the
+        // watch after all, still ends with the card here.
+        if client.cardLocation == .watch { client.reclaimToPhone() }
+        DispatchQueue.main.async {
+            self.isReturnPending = false
+            self.isReclaimPending = false
+            self.onInstallationReturned?()
+            if let snapshot = client.cachedSnapshot() {
+                self.reconcile(snapshot)
+            }
         }
     }
 

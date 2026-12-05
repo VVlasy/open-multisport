@@ -66,6 +66,8 @@ import app.openmultisport.core.render.BarcodeRenderer
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import app.openmultisport.android.WatchChoice
+import androidx.compose.ui.graphics.ColorFilter
 
 // ── Formatting ─────────────────────────────────────────────────────────
 
@@ -564,3 +566,30 @@ fun EmptyState(icon: ImageVector, title: String, description: String? = null, ac
 
 /** A tiny type ramp helper: the 11sp caption the card uses. */
 val captionSize = 11.sp
+
+/**
+ * The mark a kind of watch is drawn with where it is the button: Garmin's
+ * wordmark (a white-lettered variant under drawable-night for dark themes)
+ * and the Wear OS mark, each the logo as its owner draws it - which is why
+ * neither is tinted.
+ */
+@Composable
+fun WatchMark(kind: WatchChoice.Kind) {
+    Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
+        when (kind) {
+            // One mark, tinted with the text colour: right on light and dark
+            // alike. Garmin allows the mark in a single colour.
+            WatchChoice.Kind.GARMIN -> Image(
+                painterResource(R.drawable.garmin_logo),
+                contentDescription = "Garmin",
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
+                modifier = Modifier.height(34.dp),
+            )
+            WatchChoice.Kind.WEAR -> Image(
+                painterResource(R.drawable.wear_os_logo),
+                contentDescription = "Wear OS",
+                modifier = Modifier.height(44.dp),
+            )
+        }
+    }
+}

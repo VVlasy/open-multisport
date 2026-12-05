@@ -17,6 +17,30 @@ struct WatchCardScreen: View {
     /// a second that fights it.
     @State private var isSpinning = false
 
+    /// The photo, filling the screen: opened by a tap on the avatar, closed
+    /// by a tap anywhere or by itself after five seconds.
+    @State private var showPhoto = false
+    /// The photo's two places - the small circle in the profile and the
+    /// whole screen - share a geometry, so opening it is the circle growing
+    /// into the screen and closing it the screen shrinking back, the way a
+    /// window docks.
+    @Namespace private var photoSpace
+    private static let photoZoom = Animation.spring(response: 0.42, dampingFraction: 0.86)
+    /// When the avatar was last tapped. The screen's own tap - the jump to
+    /// the code or the profile - fires for the same touch, in no promised
+    /// order, so it waits a beat and stands down if the photo was the target.
+    @State private var photoTapAt = Date.distantPast
+    /// How plainly the chevron under the code is drawn: one at rest, gone
+    /// once the column has scrolled by a little, and nothing at all when
+    /// there is nothing below to scroll to. Rounded to a tenth so the screen
+    /// is not re-evaluated for every pixel of a scroll.
+    @State private var hintOpacity: Double = 0
+    /// For watchOS 10, which has no scroll geometry callback: the content's
+    /// top edge in the scroll view's space when first laid out, which is
+    /// where it rests.
+    @State private var restTop: CGFloat?
+    private static let scrollSpace = "card"
+
     /// The link's type size, and the row height derived from it. Both offsets
     /// below are expressed in these rather than in pixels picked by eye, so
     /// they stay proportionate if the label ever changes size.
@@ -32,11 +56,20 @@ struct WatchCardScreen: View {
     /// scroll-to-top, so the button was a picture of a button. A real toolbar
     /// item costs no height, sits where the old one appeared to, and works.
     var body: some View {
-        NavigationStack {
-            content
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { refreshButton }
-                }
+        ZStack {
+            NavigationStack {
+                content
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { refreshButton }
+                    }
+            }
+            // Over the lot, toolbar included: the photo, as big as the
+            // screen, for the person checking it. A tap anywhere puts it
+            // away; so does its own five-second timer.
+            if showPhoto, let avatar = model.avatar {
+                fullScreenPhoto(avatar)
+                    .zIndex(1)
+            }
         }
         .sheet(isPresented: $showUnavailableSheet) { unavailableSheet }
         // A sheet explaining why there is no code must not outlive the reason.
@@ -121,11 +154,16 @@ struct WatchCardScreen: View {
                         // withheld lives above it, and stopping short of that
                         // hid the answer to the question the tap was asking.
                         let wantsTop = event.location.y < screenHeight * 2 / 3
-                        withAnimation {
-                            proxy.scrollTo(
-                                wantsTop ? Anchor.top : Anchor.profile,
-                                anchor: wantsTop ? .top : .bottom
-                            )
+                        // A beat later, so a tap that opened the photo does
+                        // not also drag the column about underneath it.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            guard Date().timeIntervalSince(photoTapAt) > 0.5 else { return }
+                            withAnimation {
+                                proxy.scrollTo(
+                                    wantsTop ? Anchor.top : Anchor.profile,
+                                    anchor: wantsTop ? .top : .bottom
+                                )
+                            }
                         }
                     }
                 )
@@ -181,6 +219,21 @@ struct WatchCardScreen: View {
                         UsageCaption(usage: usage)
                     }
 
+                    // Behind the phone's developer mode, as sent with every
+                    // payload: the wrist's own diagnostics. Its tap is noted
+                    // like the photo's, so the screen's jump stands down.
+                    if model.isDeveloper {
+                        NavigationLink {
+                            WatchDeveloperScreen()
+                        } label: {
+                            Label("Developer", systemImage: "wrench.and.screwdriver")
+                                .font(.caption2)
+                        }
+                        .buttonStyle(.bordered)
+                        .simultaneousGesture(TapGesture().onEnded { photoTapAt = Date() })
+                        .padding(.top, 4)
+                    }
+
                 } else {
                     noCardView
                 }
@@ -191,6 +244,32 @@ struct WatchCardScreen: View {
             // still spaces it - which is a row of empty screen above the code,
             // paid for a view with nothing in it.
             .id(Anchor.top)
+            // watchOS 10's way of learning the scroll: where the content's top
+            // edge is, against where it was first laid out. Later systems
+            // are told directly, below, and this reading goes unused there.
+            .background(
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: ContentEdgeKey.self,
+                        value: ContentEdge(top: geometry.frame(in: .named(Self.scrollSpace)).minY, height: geometry.size.height)
+                    )
+                }
+            )
+        }
+        .coordinateSpace(name: Self.scrollSpace)
+        .modifier(ScrollWatcher(onScroll: noteScroll, fallback: noteContentEdge))
+        // A chevron at the foot of the screen while the column is at rest,
+        // as the Wear and Garmin screens have one between the code and the
+        // bent line: there is more below. Gone as soon as the scroll says
+        // the person knows, and never over a withheld code.
+        .overlay(alignment: .bottom) {
+            if model.code != nil, model.canShowCode {
+                // On the screen's own bottom edge, not the scroll view's: the
+                // view stops short of the rounded corners, and a fade that
+                // ended there hung above the edge with the chevron on it.
+                scrollHint
+                    .ignoresSafeArea(edges: .bottom)
+            }
         }
         // The navigation bar reserves a strip whether or not it draws anything
         // in it, and with only a toolbar glyph up there most of that strip is
@@ -198,6 +277,67 @@ struct WatchCardScreen: View {
         // module size, which is what decides whether a reader locks on.
         .padding(.top, -Self.topRowHeight * 1.4)
 
+    }
+
+    private var scrollHint: some View {
+        ZStack(alignment: .bottom) {
+            // The profile's top row may already be peeking in under the
+            // chevron; a short fade to the background keeps it legible there,
+            // as the system dims what slides under the clock.
+            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 34)
+            Image(systemName: "chevron.compact.down")
+                .font(.system(size: 18, weight: .regular))
+                .foregroundStyle(.tertiary)
+                .padding(.bottom, 5)
+        }
+        .frame(maxWidth: .infinity)
+        .opacity(hintOpacity)
+        .allowsHitTesting(false)
+    }
+
+    /// How far the column has scrolled from rest, and by how much its content
+    /// overruns the screen - from the system where it tells us, else from the
+    /// content's edge.
+    private func noteScroll(scrolled: CGFloat, overflow: CGFloat) {
+        let opacity = overflow > 8 ? min(1, max(0, 1 - scrolled / 30)) : 0
+        let rounded = (opacity * 10).rounded() / 10
+        if rounded != hintOpacity { hintOpacity = rounded }
+    }
+
+    private func noteContentEdge(_ edge: ContentEdge) {
+        if restTop == nil { restTop = edge.top }
+        let rest = restTop ?? edge.top
+        noteScroll(scrolled: max(0, rest - edge.top), overflow: edge.height - WKInterfaceDevice.current().screenBounds.height)
+    }
+
+    /// The photo over everything, the screen's own size and shape. It leaves
+    /// on a tap, or on its own after five seconds; the timer is the view's,
+    /// so a tap that removes the view cancels it.
+    private func fullScreenPhoto(_ avatar: UIImage) -> some View {
+        ZStack {
+            // The backdrop fades; the picture itself travels from the circle.
+            Color.black
+                .ignoresSafeArea()
+                .transition(.opacity)
+            GeometryReader { geometry in
+                Image(uiImage: avatar)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    // Thirty points of corner: a circle at the profile's
+                    // sixty, and the screen's own rounding at full size.
+                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    .matchedGeometryEffect(id: "photo", in: photoSpace)
+            }
+            .ignoresSafeArea()
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(Self.photoZoom) { showPhoto = false } }
+        .task {
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { withAnimation(Self.photoZoom) { showPhoto = false } }
+        }
     }
 
     @ViewBuilder
@@ -247,10 +387,15 @@ struct WatchCardScreen: View {
         VStack(spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 Group {
-                    if let avatar = model.avatar {
+                    if showPhoto {
+                        // The circle has left for the screen; its place is kept.
+                        Color.clear
+                    } else if let avatar = model.avatar {
                         Image(uiImage: avatar)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
+                            .clipShape(Circle())
+                            .matchedGeometryEffect(id: "photo", in: photoSpace)
                     } else {
                         Image(systemName: "person.crop.circle.fill")
                             .resizable()
@@ -260,6 +405,15 @@ struct WatchCardScreen: View {
                 }
                 .frame(width: 60, height: 60)
                 .clipShape(Circle())
+                // A tap on the photo shows it the size of the screen, for the
+                // person at the desk comparing it with a face. Only a real
+                // photo: the placeholder has nothing to enlarge.
+                .contentShape(Circle())
+                .onTapGesture {
+                    guard model.avatar != nil else { return }
+                    photoTapAt = Date()
+                    withAnimation(Self.photoZoom) { showPhoto = true }
+                }
 
                 VStack(alignment: .leading, spacing: 3) {
                     if let name = model.holderName {
@@ -477,6 +631,47 @@ struct WatchCardScreen: View {
             }
         }
         .padding(.top, 12)
+    }
+}
+
+/// The content's top edge in the scroll view's space, and its height: the
+/// watchOS 10 reading of a scroll.
+private struct ContentEdge: Equatable {
+    var top: CGFloat = 0
+    var height: CGFloat = 0
+}
+
+private struct ContentEdgeKey: PreferenceKey {
+    static var defaultValue = ContentEdge()
+    static func reduce(value: inout ContentEdge, nextValue: () -> ContentEdge) { value = nextValue() }
+}
+
+/// Tells [onScroll] how far the scroll view has scrolled from rest and by
+/// how much its content overruns it: from the system's scroll geometry where
+/// there is one (watchOS 11), else from the content edge the preference
+/// carries, handed to [fallback] to work out against where it rests.
+private struct ScrollWatcher: ViewModifier {
+    let onScroll: (_ scrolled: CGFloat, _ overflow: CGFloat) -> Void
+    let fallback: (ContentEdge) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(watchOS 11.0, *) {
+            content.onScrollGeometryChange(for: ScrollReading.self) { geometry in
+                ScrollReading(
+                    scrolled: geometry.contentOffset.y + geometry.contentInsets.top,
+                    overflow: geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height
+                )
+            } action: { _, reading in
+                onScroll(reading.scrolled, reading.overflow)
+            }
+        } else {
+            content.onPreferenceChange(ContentEdgeKey.self) { edge in fallback(edge) }
+        }
+    }
+
+    private struct ScrollReading: Equatable {
+        var scrolled: CGFloat
+        var overflow: CGFloat
     }
 }
 

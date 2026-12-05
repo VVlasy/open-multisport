@@ -20,6 +20,13 @@ data class CardTransferState(
      */
     val watchDeviceId: String? = null,
     /**
+     * Which kind of watch holds the card - Apple, Wear OS or Garmin - so the
+     * phone knows which link to speak over for the attestation, the reclaim
+     * and the revoke. Null for custody recorded before kinds existed, which
+     * every caller reads as "the platform's own watch".
+     */
+    val watchKind: app.openmultisport.core.sync.WatchKind? = null,
+    /**
      * When custody last changed, as decided by the phone.
      *
      * The watch cannot trust arrival order: an application context set before a
@@ -47,13 +54,34 @@ data class CardTransferState(
  */
 @Serializable
 data class DeviceBinding(
+    /**
+     * The bound id in clear, while this phone holds it. Null once the id has
+     * been handed to a watch: the record must not keep what the phone was
+     * meant to give up, so from then on [fingerprint] is the binding.
+     */
     val installationId: String? = null,
+    /** SHA-256 of the bound id. Always present once bound; the comparisons use this. */
+    val fingerprint: String? = null,
     val boundAtMillis: Long? = null,
     /** Set when the server first reported a different device, and which one. */
     val supersededAtMillis: Long? = null,
+    /**
+     * The device that took over: its id in clear when this phone was allowed
+     * to see one, its fingerprint when the card was out on the watch at the
+     * time and the phone kept no installation id at all. A screen can only
+     * ever show either as an opaque string, so nothing is lost.
+     */
     val supersededByInstallationId: String? = null,
 ) {
     val isSuperseded: Boolean get() = supersededAtMillis != null
+
+    /** Whether [candidate] is the device this binding names, by fingerprint. */
+    fun isBoundTo(candidateFingerprint: String?): Boolean =
+        DeviceFingerprint.equal(effectiveFingerprint, candidateFingerprint)
+
+    /** The fingerprint, derived from the id for records written before it was stored. */
+    val effectiveFingerprint: String?
+        get() = fingerprint ?: installationId?.let(DeviceFingerprint::of)
 }
 
 /** What [app.openmultisport.core.OpenMultisportClient.reconcileDeviceBinding] found. */

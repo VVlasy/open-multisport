@@ -43,14 +43,21 @@ import app.openmultisport.core.provider.SportsProvider
  * registered installation *this* device?" - is exercised for real; the
  * developer controls on [DemoBackend] drive the states around it.
  *
- * @param thisInstallationId the id this install claims the card with once the
- * setup flow has been walked. A fresh account opens with the card on no device,
- * exactly as the real API greets a new phone.
+ * @param installationId the id this install claims the card with once the
+ * setup flow has been walked - read on every use, because the core mints it
+ * at sign-in and hands it to the watch on a transfer, so it is not a value
+ * the provider can be built around. A fresh account opens with the card on no
+ * device, exactly as the real API greets a new phone.
  */
 class DemoProvider(
     private val clock: Clock = SystemClock,
-    private val thisInstallationId: String = "demo-00000000-0000-0000-0000-000000000000",
+    private val installationId: () -> String? = { null },
 ) : SportsProvider {
+
+    /** For tests and previews with a fixed id. */
+    constructor(clock: Clock = SystemClock, thisInstallationId: String) : this(clock, { thisInstallationId })
+
+    private val thisInstallationId: String? get() = installationId()
 
     override val id: String = "demo"
     override val displayName: String = "Demo"
@@ -175,7 +182,8 @@ class DemoProvider(
         deviceInfo: DeviceInfo,
     ) = DeviceRegistrationInfo(
         hasActiveRegistrations = DemoBackend.virtualAccessInstallationId != null,
-        isMatching = DemoBackend.virtualAccessInstallationId == thisInstallationId,
+        isMatching = thisInstallationId != null &&
+            DemoBackend.virtualAccessInstallationId.equals(thisInstallationId, ignoreCase = true),
     )
 
     override suspend fun currentInstallation(session: Session) =

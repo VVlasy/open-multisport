@@ -33,6 +33,8 @@
     <string name="watch_revoked_not_set_up_detail">Kartica još nije aktivirana ni na jednom uređaju. Dovršite aktivaciju na telefonu i vratit će se ovamo.</string>
     <string name="watch_revoked_title">Kartica uklonjena</string>
     <string name="watch_revoked_detail">Kartica više nije aktivna na ovom satu. Pošaljite je s telefona i opet će biti ovdje.</string>
+    <string name="watch_lease_expired_title">Potvrdite karticu</string>
+    <string name="watch_lease_expired_detail">Već 48 sati ništa nije potvrdilo da je ova kartica još uvijek vaša. Približite telefon ili osvježite ovdje s internetskom vezom i kod se vraća.</string>
     <string name="watch_phone_away_title">telefon nije u blizini</string>
     <string name="watch_photo_rejected_title">Fotografija odbijena</string>
     <string name="watch_photo_rejected_detail">Fotografija na kartici je odbijena. Promijenite je na telefonu i kod će se vratiti čim nova bude učitana.</string>

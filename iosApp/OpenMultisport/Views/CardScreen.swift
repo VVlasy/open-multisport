@@ -15,7 +15,8 @@ struct CardScreen: View {
     @State private var showPhotoChange = false
     @State private var rejectedAvatarItem: PhotosPickerItem?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
-
+    /// Observed here so the selection card leaves the moment a choice is made.
+    @ObservedObject private var garmin = GarminConnectivity.shared
 
     var body: some View {
         NavigationStack {
@@ -48,7 +49,7 @@ struct CardScreen: View {
                                     showTransferSheet = true
                                 } label: {
                                     HStack(spacing: 5) {
-                                        Text("Transfer to Apple Watch")
+                                        Text("Transfer to watch")
                                         TransferToWatchGlyph(size: 14)
                                     }
                                     .font(.footnote)
@@ -74,7 +75,13 @@ struct CardScreen: View {
                                 // use, so it is shown blurred rather than
                                 // replaced. Everything else that needs setting
                                 // up has no code at all and keeps the panel.
-                                if model.isRegisteredElsewhere, let code = model.code {
+                                // The card is back, the id is not yet: the
+                                // watch hands it over when it next connects,
+                                // and there is nothing to draw until then -
+                                // by construction, not by policy.
+                                if awaitingReturn {
+                                    awaitingReturnPanel
+                                } else if model.isRegisteredElsewhere, let code = model.code {
                                     blurredCode(code)
                                 } else if model.needsCardSetup {
                                     setupPanel
@@ -87,7 +94,9 @@ struct CardScreen: View {
                             .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
 
                             Group {
-                                if model.needsCardSetup {
+                                if awaitingReturn {
+                                    EmptyView()
+                                } else if model.needsCardSetup {
                                     setupLabel
                                 } else if model.isPhotoRejected {
                                     // No countdown: the blur says the code is
@@ -125,6 +134,12 @@ struct CardScreen: View {
                 .pullRevealedUpdated(model.lastUpdated)
             }
             .toolbar(.hidden, for: .navigationBar)
+            // Back from Garmin Connect's picker with a watch: carry on into
+            // the hand-off rather than leave the member where they left.
+            .onReceive(garmin.$pickerReturnedAt) { returned in
+                guard returned != nil, model.cardLocation == .phone, garmin.consumePickerReturn() else { return }
+                showTransferSheet = true
+            }
             .sheet(isPresented: $showElsewhereSheet) {
                 CardElsewhereSheet(onSetUp: {
                         // A beat after the dismissal: two sheets presented from
@@ -148,11 +163,12 @@ struct CardScreen: View {
                 CustodyProgressSheet(
                     handoff: .toWatch,
                     blocked: TransferBlock.current(model: model, connectivity: connectivity),
-                    onConfirm: performTransfer
+                    onConfirm: {},
+                    onTransfer: performTransfer
                 )
             }
             .sheet(isPresented: $showReclaimSheet) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim, onCancelReturn: cancelReclaim, onForceRemove: forceRemoveDuringReturn)
             }
             .sheet(isPresented: $showCardSetup, onDismiss: {
                 // Cancelling setup must put the explanation back. The blurred
@@ -217,6 +233,22 @@ struct CardScreen: View {
     /// Stands in for the code whenever the virtual card is not registered to
     /// this device. Two ways to get here, and they read differently: the card
     /// was activated somewhere else, or it has never been set up at all.
+    /// The slot while the watch still holds the id after a reclaim.
+    private var awaitingReturnPanel: some View {
+        VStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.large)
+            Text("Waiting for your watch")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text("The card is coming back to this iPhone. The watch hands the card's device id back when it next wakes; until then there is no code here.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(16)
+    }
+
     private var setupPanel: some View {
         VStack(spacing: 12) {
             // One calm invitation for both ways in. This is the normal state
@@ -271,10 +303,16 @@ struct CardScreen: View {
     private var cardOnWatchView: some View {
         VStack(spacing: 20) {
             VStack(spacing: 12) {
-                Image(systemName: "applewatch")
-                    .font(.system(size: 44))
-                    .foregroundStyle(Color.accentColor)
-                Text("Card is on your Apple Watch")
+                // The mark of the watch that holds the card: the same one the
+                // hand-off sheet offered - Garmin's wordmark, or Apple's symbol.
+                if model.client.holderWatchKind == .garmin {
+                    WatchChoice.garmin.mark
+                } else {
+                    Image(systemName: "applewatch")
+                        .font(.system(size: 44))
+                        .foregroundStyle(Color.accentColor)
+                }
+                Text(model.client.holderWatchKind == .garmin ? L("Card is on your Garmin") : L("Card is on your Apple Watch"))
                     .font(.headline)
                     .multilineTextAlignment(.center)
                 Text("Check in from your watch — it works on its own, with or without this phone.")
@@ -318,18 +356,68 @@ struct CardScreen: View {
 
     /// Identical to the Settings flow on purpose - custody moves only when the
     /// watch confirms, wherever the hand-off started from.
-    private func performTransfer() {
+    private func performTransfer(to target: TransferTarget) {
         guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
-        let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        switch target {
+        case .apple:
+            let creds = model.client.storedCredentialsJson() ?? ""
+            connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
+        case .garmin(let device):
+            GarminConnectivity.shared.sendTransfer(snapshot: snapshot, to: device)
+        }
+        // The watch taken is the member's watch from now on.
+        WatchChoice.current = target.kind
     }
 
     /// Identical to the Settings flow: custody flips locally at once (the
     /// phone is the authority and must not be stranded waiting on a watch in a
-    /// drawer), and the sheet reports when the watch confirms it let go.
+    /// drawer), and the sheet reports when the watch confirms it let go - and,
+    /// since the id travels with the card, when it has handed the id back.
+    /// A return the watch is not answering, ended by force: the revoke, and
+    /// the Garmin forgotten along with it. The holder's kind is read from
+    /// the links, since custody has already flipped here.
+    private func forceRemoveDuringReturn() {
+        let fromGarmin = GarminConnectivity.shared.isReclaimPending
+        model.revokeFromWatch()
+        if fromGarmin {
+            GarminConnectivity.shared.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+            GarminConnectivity.shared.forgetHolder()
+        } else {
+            connectivity.cancelReclaim()
+            connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
+        }
+    }
+
+    /// The return called off: whichever link was waiting stops, and custody
+    /// goes back to the watch that still holds the id.
+    /// No code while a return is under way, whatever the identity mode: in
+    /// copy mode the phone has no id of its own to miss, so the client's own
+    /// test says nothing, and the links' pending flags are what says the
+    /// watch has not let go yet.
+    private var awaitingReturn: Bool {
+        model.isAwaitingInstallationReturn || connectivity.isReclaimPending || garmin.isReclaimPending
+    }
+
+    private func cancelReclaim() {
+        if GarminConnectivity.shared.isReclaimPending {
+            let id = GarminConnectivity.shared.holderDeviceId
+            GarminConnectivity.shared.cancelReclaim()
+            model.cancelReclaim(watchDeviceId: id, kind: .garmin)
+        } else {
+            let id = connectivity.lastWatchDeviceId
+            connectivity.cancelReclaim()
+            model.cancelReclaim(watchDeviceId: id, kind: nil)
+        }
+    }
+
     private func performReclaim() {
+        let fromGarmin = model.client.holderWatchKind == .garmin
         model.reclaimToPhone()
-        connectivity.sendReclaim()
+        if fromGarmin {
+            GarminConnectivity.shared.sendReclaim(stamp: model.client.custodyChangedAtMillis)
+        } else {
+            connectivity.sendReclaim()
+        }
     }
 
     /// Whether the photo, number and usage belong on screen.
@@ -515,36 +603,62 @@ struct CardSummary: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            photoBlock
+            profileBlock
 
-            // The artwork is decoration; the facts beside it are what matters,
-            // so it shrinks to a thumbnail and the details get the width.
-            HStack(alignment: .center, spacing: 12) {
-                Group {
-                    if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
-                        CachedRemoteImage(url: url) { cardArtPlaceholder }
-                    } else {
-                        // No artwork from the provider (the demo has none): a
-                        // neutral card stands in where the real one would be,
-                        // so the layout does not collapse to just text.
-                        cardArtPlaceholder
-                    }
+            // Under the block and centred: tenure is about the person, not the
+            // plastic, so it reads better as a caption to the whole card than
+            // as a cell in its grid.
+            if let memberSince {
+                Text(memberSince)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The profile as the watches draw it: the photo on the left - it is the
+    /// thing a person at a desk checks, so it gets the stature - and one
+    /// column beside it with the name, the number, and the card's art beside
+    /// its status and plan. Under those, when the server has something to
+    /// say about the photo, what that is.
+    ///
+    /// One shape in every state, tinted or not: drawing the block the same
+    /// whether or not there is a notice is what keeps the rest of the screen
+    /// still for the days a photo spends in review.
+    private var profileBlock: some View {
+        let notice = photoNotice
+        return HStack(alignment: .top, spacing: 14) {
+            photo
+            VStack(alignment: .leading, spacing: 6) {
+                if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
+                    Text(name)
+                        .font(.title3.bold())
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                // Tall enough to stand shoulder to shoulder with the text rows
-                // beside it, not a thumbnail; width capped so the text keeps room.
-                .frame(width: 138, height: 92)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                if let number = snapshot.card.displayNumber {
+                    Text(number)
+                        .font(.system(.subheadline, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
 
-                // Two full-width rows instead of a stack of narrow ones: each
-                // pairs a left-aligned fact with a right-aligned one, so the
-                // space between them is spanned rather than left blank.
-                VStack(spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        if let number = snapshot.card.displayNumber {
-                            Text(number)
-                                .font(.system(.subheadline, design: .monospaced))
+                HStack(alignment: .top, spacing: 8) {
+                    Group {
+                        if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
+                            CachedRemoteImage(url: url) { cardArtPlaceholder }
+                        } else {
+                            // No artwork from the provider (the demo has none):
+                            // a neutral card stands in where the real one would be.
+                            cardArtPlaceholder
                         }
-                        Spacer()
+                    }
+                    .frame(width: 84, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                    VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(L(String.LocalizationValue(snapshot.card.status.name.capitalized)))
                                 .font(.caption)
@@ -566,14 +680,12 @@ struct CardSummary: View {
                                     .foregroundStyle(.yellow)
                             }
                         }
-                    }
-
-                    HStack(alignment: .firstTextBaseline) {
                         if let plan = snapshot.card.planName {
                             Text(plan)
                                 .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
-                        Spacer()
                         if let validUntil {
                             Text(validUntil)
                                 .font(.caption)
@@ -581,43 +693,7 @@ struct CardSummary: View {
                         }
                     }
                 }
-                .frame(maxWidth: .infinity)
-            }
 
-            // Under the block and centred: tenure is about the person, not the
-            // plastic, so it reads better as a caption to the whole card than
-            // as a cell in its grid.
-            if let memberSince {
-                Text(memberSince)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// The photo, the name, and - when the server has something to say about
-    /// the photo - what that is, all on one row.
-    ///
-    /// One shape in every state, tinted or not. The notice used to be a
-    /// full-width banner above the code, so the QR moved down the screen for
-    /// the days a photo spends in review and back up again afterwards; drawing
-    /// the row identically whether or not there is a notice is what keeps the
-    /// rest of the screen still. It also puts the two things a person at a desk
-    /// reads together - the face and the name - side by side.
-    private var photoBlock: some View {
-        let notice = photoNotice
-        return HStack(spacing: 14) {
-            photo
-            VStack(alignment: .leading, spacing: 5) {
-                if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
-                    Text(name)
-                        .font(.title3.bold())
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 if let notice {
                     Text(notice.text)
                         .font(.subheadline.weight(.medium))
@@ -642,7 +718,7 @@ struct CardSummary: View {
 
     private var photo: some View {
         avatar
-            .frame(width: 132, height: 132)
+            .frame(width: 110, height: 110)
             .clipShape(Circle())
             .overlay(Circle().strokeBorder(.quaternary, lineWidth: 1))
             .overlay(alignment: .bottomTrailing) {

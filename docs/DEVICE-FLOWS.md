@@ -6,7 +6,7 @@
 
 ## PART 1 — FLOWS (state machines)
 
-Two device identities matter throughout. The official app keeps a **local per-install GUID** (`AppInstallationInfo.GetInstallationId()`, Preferences key `AppInstallationId`) and reads the account's **remote registered GUID** (`CardData.CurrentVAPhoneInstallationId`, from `Card/GetUserCardDetails`). Almost every state below is `local == remote ?`. The clone has no local install GUID in that role — it *impersonates* the registered device by seeding its check-in code from the remote `currentVAPhoneInstallationId` directly.
+Two device identities matter throughout. The official app keeps a **local per-install GUID** (`AppInstallationInfo.GetInstallationId()`, Preferences key `AppInstallationId`) and reads the account's **remote registered GUID** (`CardData.CurrentVAPhoneInstallationId`, from `Card/GetUserCardDetails`). Almost every state below is `local == remote ?`. In copy mode the clone has no local install GUID in that role — it *impersonates* the registered device by seeding its check-in code from the remote `currentVAPhoneInstallationId` directly. In generate mode (the default) the clone's local GUID is `DeviceIdentity` in the shared core, kept in the keystore rather than preferences, and it **moves to the watch with the card**: after a transfer the phone holds only its SHA-256 and compares that against the remote GUID. See [WATCH.md, "The id goes with the card"](WATCH.md).
 
 ### (a) Login → device-match decision → card vs setup
 

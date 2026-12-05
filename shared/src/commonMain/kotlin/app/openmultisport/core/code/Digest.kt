@@ -139,3 +139,14 @@ internal object Sha256 : Digest {
         return out
     }
 }
+
+/** Lowercase hex of [bytes]. Here because the digests' callers all want it, and Kotlin/Native has no `%02x`. */
+internal fun hexOf(bytes: ByteArray): String = buildString(bytes.size * 2) {
+    for (byte in bytes) {
+        val value = byte.toInt() and 0xFF
+        append(HEX_DIGITS[value ushr 4])
+        append(HEX_DIGITS[value and 0x0F])
+    }
+}
+
+private const val HEX_DIGITS = "0123456789abcdef"

@@ -136,7 +136,10 @@ final class WatchCardModel: ObservableObject {
         // document, the official app - a wrist at a turnstile has none of that,
         // and a code the desk then queries is worse than no code at all.
         if isPhotoUnvalidated { return false }
-        if isTransferred { return true }
+        // A transferred watch holds the id and could mint codes for ever; the
+        // lease is what makes it stop and ask whether the registration is
+        // still its own. See `WatchLease` in the shared core.
+        if isTransferred { return isLeaseValid }
         if phonePresence == .present { return true }
         // Still checking. Entitled to keep the code only when the phone was
         // not known to be away: a wake from "away" showed the code under the
@@ -173,6 +176,18 @@ final class WatchCardModel: ObservableObject {
     /// rejects, with nothing on screen admitting it.
     @Published private(set) var isCardElsewhere = false
 
+    /// Whether the 48-hour lease on a transferred card is still running:
+    /// someone - the phone, or this watch against the server - confirmed the
+    /// registration within the window. Re-read on every tick, since it
+    /// expires on its own. True for a mirror, which has no lease.
+    @Published private(set) var isLeaseValid = true
+
+    /// When the lease runs out. Nil for a mirror.
+    @Published private(set) var leaseExpiresAt: Date?
+
+    /// The card is this watch's, but nobody has confirmed that for 48 hours.
+    var isLeaseExpired: Bool { isTransferred && !isLeaseValid }
+
     /// Drives the refresh glyph's spin.
     ///
     /// Held for at least one full turn even when the work finishes instantly -
@@ -180,6 +195,11 @@ final class WatchCardModel: ObservableObject {
     /// refresh is fire-and-forget anyway, so there is no completion to wait for
     /// and nothing honest to report beyond "asked".
     @Published private(set) var isRefreshing = false
+    /// The phone's developer mode, as last sent: the gate for the wrist's
+    /// own diagnostics page.
+    @Published private(set) var isDeveloper = WatchDeveloper.isOn
+    /// The developer page's last look at the server, in a sentence.
+    @Published private(set) var serverTest: String?
 
     /// Once per run, and on the model so the language-switch rebuild (the
     /// tree is keyed on the language revision) cannot re-present the sheet.
@@ -201,6 +221,7 @@ final class WatchCardModel: ObservableObject {
             return L("Card removed")
         }
         if isCardElsewhere { return L("Card is on another device") }
+        if isLeaseExpired { return L("Confirm the card") }
         // The phone being out of reach outranks the photo states: a
         // disconnected wrist showed "Pending photo validation" over a blurred
         // code, which reads as "almost usable" when the honest answer is that
@@ -226,6 +247,9 @@ final class WatchCardModel: ObservableObject {
         }
         if isCardElsewhere {
             return L("The card was activated on a different device, so a code from this watch would be refused. Set it up again from your iPhone.")
+        }
+        if isLeaseExpired {
+            return L("Nothing has confirmed for 48 hours that this card is still yours. Bring your iPhone nearby, or refresh here with an internet connection, and the code comes back.")
         }
         if !isTransferred, phonePresence == .away {
             return L("Only available when your iPhone is nearby. Transfer the card to this watch to use it on its own.")
@@ -331,6 +355,9 @@ final class WatchCardModel: ObservableObject {
         }
         // Reachability must not depend on the ticker: it decides whether the
         // code may be shown at all, and a stalled ticker would freeze it.
+        receiver.onDeveloperChange = { [weak self] on in
+            self?.isDeveloper = on
+        }
         receiver.onReachabilityChange = { [weak self] reachable, ready in
             guard let self else { return }
             self.isPhoneReachable = reachable
@@ -422,6 +449,10 @@ final class WatchCardModel: ObservableObject {
             // where every other unavailable state shows the card behind a blur.
             isCardElsewhere = false
         }
+        // A reclaim or a revoke rewrites the cached card without its id; a
+        // transfer or an attestation moves the lease. Re-read both.
+        if let cached = receiver.cachedSnapshot() { snapshot = cached }
+        refreshLease()
         // `canShowCode` and the spinner both hang off custody.
         updatePresence()
     }
@@ -564,6 +595,42 @@ final class WatchCardModel: ObservableObject {
         }
     }
 
+    /// The developer's own look at the server: the request a refresh makes,
+    /// timed, with the answer in a sentence - and applied, when it is a card.
+    func testServer() {
+        // A mirror asks the iPhone, not the server: with the card on the
+        // phone this watch has no session of its own to ask with.
+        guard isTransferred else {
+            serverTest = "Card is on the iPhone, so this watch asks the iPhone rather than the server. Asked it for a fresh card now; the code page shows the answer."
+            receiver.requestRefresh()
+            return
+        }
+        serverTest = "Testing…"
+        Task {
+            let started = Date()
+            func elapsed() -> Int { Int(Date().timeIntervalSince(started) * 1000) }
+            guard let credsJson = receiver.storedCredentials(), let client = makeWatchClient(credentialsJson: credsJson) else {
+                serverTest = "No credentials on this watch although the card is here: the hand-off did not carry them. Return the card and hand it over again."
+                return
+            }
+            do {
+                let result = try await client.reloadSnapshot()
+                if let snapshot = result.snapshot {
+                    apply(snapshot, source: .api)
+                    serverTest = "OK in \(elapsed()) ms · card \(snapshot.card.displayNumber ?? "?") · \(snapshot.card.status.name)"
+                } else {
+                    // The reason, not the object: an instant refusal is the
+                    // client finding no usable session, which is a different
+                    // problem from the server saying no.
+                    serverTest = "Refused after \(elapsed()) ms: \(result.failureReason?.name ?? "unknown") · \(result.failureMessage ?? "no message")"
+                        + (result.requiresSignIn ? " — no session on this watch. Return the card and hand it over again; the hand-off now carries one." : "")
+                }
+            } catch {
+                serverTest = "Failed after \(elapsed()) ms: \(error.localizedDescription)"
+            }
+        }
+    }
+
     private func refreshFromAPI() async {
         guard let credsJson = receiver.storedCredentials() else { return }
         guard let client = makeWatchClient(credentialsJson: credsJson) else { return }
@@ -598,7 +665,7 @@ final class WatchCardModel: ObservableObject {
             // The watch never mints an install id of its own: it renders the
             // credential the phone hands it, and the phone has already decided
             // whether that credential is this pair's to show.
-            localInstallationId: nil,
+            identityMode: .theCopy, // COPY, as Kotlin/Native exports it
             deviceInfo: CoreEnvironment.deviceInfo
         )
     }
@@ -677,7 +744,33 @@ final class WatchCardModel: ObservableObject {
         // Case-insensitive: a GUID's spelling is not part of its identity,
         // and the two sides of this comparison are written by different
         // platforms.
-        isCardElsewhere = held.caseInsensitiveCompare(current) != .orderedSame
+        let elsewhere = held.caseInsensitiveCompare(current) != .orderedSame
+        // This watch's own check against the server is a verification in its
+        // own right: a match renews the lease, a mismatch is the drift the
+        // lease exists to catch.
+        if source == .api {
+            if !elsewhere { receiver.renewLease(verifiedAt: Date()) }
+            receiver.setDrift(elsewhere)
+        }
+        isCardElsewhere = elsewhere || receiver.storedDrift()
+    }
+
+    /// The lease, re-read from disk: the receiver renews it when the phone's
+    /// attestation lands, and it expires on its own, so nothing here caches
+    /// a verdict.
+    private func refreshLease() {
+        guard isTransferred else {
+            isLeaseValid = true
+            leaseExpiresAt = nil
+            return
+        }
+        let verifiedAt = receiver.storedLastVerifiedAt()
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        isLeaseValid = WatchLease.shared.isValid(lastVerifiedMillis: verifiedAt.map { KotlinLong(value: $0) }, nowMillis: now)
+            && !receiver.storedDrift()
+        leaseExpiresAt = verifiedAt.map {
+            Date(timeIntervalSince1970: Double(WatchLease.shared.expiresAtMillis(lastVerifiedMillis: $0)) / 1000)
+        }
     }
 
     private func recompute() {
@@ -688,6 +781,7 @@ final class WatchCardModel: ObservableObject {
             serverTime: false
         )
         nextCodeRefreshAt = Date().addingTimeInterval(codeRefreshInterval)
+        refreshLease()
         // Re-checked on every refresh, not only when the delegate fires. The
         // custody rule is what decides whether this code may be on screen at
         // all, so it is worth confirming each time the code is redrawn rather

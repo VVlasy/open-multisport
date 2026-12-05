@@ -177,7 +177,69 @@ sealed interface CheckInCredential {
         val installationId: String,
         val countryCode: String,
         val countryWindId: Int,
-    ) : CheckInCredential
+    ) : CheckInCredential {
+        /** SHA-256 of [installationId] - see [DeviceFingerprint]. */
+        val fingerprint: String get() = DeviceFingerprint.of(installationId)
+
+        /** The same card with the id withheld: what a phone keeps once a watch holds the id. */
+        fun withheld(): MultisportFingerprint = MultisportFingerprint(
+            symbology = symbology,
+            cardServiceId = cardServiceId,
+            fingerprint = fingerprint,
+            countryCode = countryCode,
+            countryWindId = countryWindId,
+        )
+    }
+
+    /**
+     * A [Multisport] credential with its installation id replaced by the id's
+     * fingerprint.
+     *
+     * This is the shape the phone caches while the id is on the watch. Every
+     * public field of the card is kept, so the credential can be rebuilt on
+     * the spot - with no network - the moment the watch hands the id back;
+     * but no code can be drawn from it, because the id is the code. The
+     * fingerprint is what the drift check compares the server's answer to.
+     */
+    @Serializable
+    @SerialName("multisport_fingerprint")
+    data class MultisportFingerprint(
+        override val symbology: Symbology = Symbology.QR,
+        val cardServiceId: Int,
+        val fingerprint: String,
+        val countryCode: String,
+        val countryWindId: Int,
+    ) : CheckInCredential {
+        /**
+         * The full credential again, given the id the watch returned - or null
+         * when that id is not the one this fingerprint was taken from, in
+         * which case the caller has been handed somebody else's id.
+         */
+        fun restored(installationId: String): Multisport? {
+            if (!DeviceFingerprint.matches(fingerprint, installationId)) return null
+            return Multisport(
+                symbology = symbology,
+                cardServiceId = cardServiceId,
+                installationId = DeviceFingerprint.canonical(installationId),
+                countryCode = countryCode,
+                countryWindId = countryWindId,
+            )
+        }
+    }
+
+    companion object {
+        /**
+         * The fingerprint of the device a credential is bound to, for the two
+         * shapes that have one. The comparison every drift check makes is
+         * between fingerprints, so a credential that still carries its id in
+         * clear and one that does not can be compared with each other.
+         */
+        fun fingerprintOf(credential: CheckInCredential): String? = when (credential) {
+            is Multisport -> credential.fingerprint
+            is MultisportFingerprint -> credential.fingerprint
+            else -> null
+        }
+    }
 }
 
 /** A credential resolved against a point in time - this is what gets drawn. */

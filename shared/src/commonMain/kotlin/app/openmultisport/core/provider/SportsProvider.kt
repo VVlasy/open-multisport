@@ -19,6 +19,9 @@ import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.Session
 import app.openmultisport.core.model.UsageSummary
 import app.openmultisport.core.model.Visit
+import app.openmultisport.core.model.WatchVerificationRequest
+import app.openmultisport.core.model.WatchSignInRequest
+import app.openmultisport.core.model.StoredCredentials
 
 /**
  * The seam between the app and whatever backend it is talking to.
@@ -125,6 +128,21 @@ interface SportsProvider {
         deviceInfo: DeviceInfo = DeviceInfo(),
     ): DeviceRegistrationInfo? = null
     suspend fun currentInstallation(session: Session): DeviceInstallationInfo? = null
+
+    /**
+     * The request a watch without this core can make itself to learn which
+     * installation id the server reports - see [WatchVerificationRequest].
+     * Null for a provider with no such request, and the watch then relies
+     * on the phone's attestation alone.
+     */
+    fun watchVerification(session: Session): WatchVerificationRequest? = null
+
+    /**
+     * The sign-in a watch without this core can make itself when the token
+     * in its [WatchVerificationRequest] expires - see [WatchSignInRequest].
+     * Null for a provider with no such request.
+     */
+    fun watchSignIn(credentials: StoredCredentials): WatchSignInRequest? = null
     suspend fun isSmsViaEmailAllowed(session: Session): Boolean? = null
 
     // ── Notifications ───────────────────────────────────────────────

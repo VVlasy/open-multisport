@@ -33,6 +33,8 @@
     <string name="watch_revoked_not_set_up_detail">Karta zatím není aktivována na žádném zařízení. Dokončete aktivaci na telefonu a vrátí se sem.</string>
     <string name="watch_revoked_title">Karta odebrána</string>
     <string name="watch_revoked_detail">Karta už na těchto hodinkách není aktivní. Pošlete ji z telefonu a bude tu znovu.</string>
+    <string name="watch_lease_expired_title">Potvrďte kartu</string>
+    <string name="watch_lease_expired_detail">Už 48 hodin nic nepotvrdilo, že je karta stále vaše. Přibližte telefon, nebo zde obnovte s připojením k internetu, a kód se vrátí.</string>
     <string name="watch_phone_away_title">telefon není poblíž</string>
     <string name="watch_photo_rejected_title">Fotografie zamítnuta</string>
     <string name="watch_photo_rejected_detail">Fotografie na kartě byla zamítnuta. Změňte ji na telefonu a kód se sem vrátí, jakmile bude nová nahrána.</string>

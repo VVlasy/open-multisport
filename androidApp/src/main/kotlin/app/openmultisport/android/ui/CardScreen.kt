@@ -83,6 +83,8 @@ import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.model.UsageSummary
 import kotlinx.coroutines.delay
+import app.openmultisport.android.WatchChoice
+import app.openmultisport.core.sync.WatchKind
 
 /** How much room the check-in code takes. Whatever stands in for it uses the same. */
 private val codeSlotHeight = 260.dp
@@ -101,6 +103,11 @@ fun CardScreen(viewModel: CardViewModel) {
     val lastContact by viewModel.link.lastWatchContactAt.collectAsStateWithLifecycle()
     val isTransferPending by viewModel.link.isTransferPending.collectAsStateWithLifecycle()
     val isReclaimPending by viewModel.link.isReclaimPending.collectAsStateWithLifecycle()
+    val garminReturning by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
+    // No code while a return is under way, whatever the identity mode: in copy
+    // mode the phone has no id of its own to miss, so the client's own test
+    // says nothing, and the links' pending flags say the watch has not let go.
+    val awaitingReturn = facts.isAwaitingInstallationReturn || isReclaimPending || garminReturning
     val failedVisit by viewModel.failedVisit.collectAsStateWithLifecycle()
 
     var showTransferSheet by remember { mutableStateOf(false) }
@@ -195,6 +202,7 @@ fun CardScreen(viewModel: CardViewModel) {
             val currentSnapshot = snapshot
             if (facts.isCardOnWatch && !facts.needsCardSetup) {
                 CardOnWatchView(
+                    holderKind = facts.holderWatchKind?.let { if (it == WatchKind.GARMIN) WatchChoice.Kind.GARMIN else WatchChoice.Kind.WEAR },
                     snapshot = currentSnapshot,
                     providerId = facts.providerId,
                     accountId = facts.accountId,
@@ -227,6 +235,11 @@ fun CardScreen(viewModel: CardViewModel) {
                     Box(Modifier.fillMaxWidth().heightIn(min = codeSlotHeight), contentAlignment = Alignment.Center) {
                         val currentCode = code
                         when {
+                            // The card is back, the id is not yet: the watch
+                            // hands it over when it next connects, and there is
+                            // nothing to draw until then - by construction, not
+                            // by policy.
+                            awaitingReturn -> AwaitingReturnPanel()
                             // Registered elsewhere is checked first: there *is*
                             // a code, it just is not this device's to use, so it
                             // is shown blurred rather than replaced.
@@ -243,6 +256,7 @@ fun CardScreen(viewModel: CardViewModel) {
                     }
                     val currentCode = code
                     when {
+                        awaitingReturn -> Unit
                         facts.needsCardSetup -> SetupLabel(facts.isRegisteredElsewhere)
                         // No countdown: the blur says the code is not usable,
                         // and timing its next redraw says the opposite.
@@ -295,19 +309,24 @@ fun CardScreen(viewModel: CardViewModel) {
         )
     }
     if (showTransferSheet) {
+        val garminPending by viewModel.garmin.isTransferPending.collectAsStateWithLifecycle()
         CustodyProgressSheet(
             handoff = Handoff.TO_WATCH,
             blocked = transferBlock(viewModel),
-            isPending = isTransferPending,
-            onConfirm = viewModel::transferToWatch,
+            isPending = isTransferPending || garminPending,
+            viewModel = viewModel,
+            onConfirm = { target -> viewModel.transferToWatch(target ?: CardViewModel.TransferTarget.Wear) },
+            onCancel = { target -> viewModel.cancelTransfer(target) },
             onDismiss = { showTransferSheet = false },
         )
     }
     if (showReclaimSheet) {
+        val garminReclaimPending by viewModel.garmin.isReclaimPending.collectAsStateWithLifecycle()
         CustodyProgressSheet(
             handoff = Handoff.TO_PHONE,
+            onCancelReturn = viewModel::cancelReclaim, onForceRemove = viewModel::forceRemoveFromWatch,
             blocked = null,
-            isPending = isReclaimPending,
+            isPending = isReclaimPending || garminReclaimPending,
             onConfirm = viewModel::reclaimToPhone,
             onDismiss = { showReclaimSheet = false },
         )
@@ -330,6 +349,25 @@ fun CardScreen(viewModel: CardViewModel) {
  * device. One calm invitation for both ways in: this is the normal state for
  * anyone on a new phone, not a fault to be flagged in red.
  */
+/** The slot while the watch still holds the id after a reclaim. */
+@Composable
+private fun AwaitingReturnPanel() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(16.dp),
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+        Text(stringResource(R.string.awaiting_return_title), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        Text(
+            stringResource(R.string.awaiting_return_detail),
+            style = MaterialTheme.typography.bodySmall,
+            color = Tone.secondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 @Composable
 private fun SetupPanel(registeredElsewhere: Boolean, onSetUp: () -> Unit) {
     Column(
@@ -450,6 +488,7 @@ private fun CardOnWatchView(
     onReturn: () -> Unit,
     onChangePhoto: () -> Unit,
     onLocalPhoto: (android.graphics.Bitmap) -> Unit,
+    holderKind: WatchChoice.Kind? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(
@@ -462,7 +501,10 @@ private fun CardOnWatchView(
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .padding(16.dp),
         ) {
-            Icon(Icons.Default.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
+            // The mark of the watch that holds the card: the same one the
+            // hand-off sheet offered - Garmin's wordmark, or the Wear mark.
+            if (holderKind != null) WatchMark(holderKind)
+            else Icon(Icons.Default.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
             Text(stringResource(R.string.card_on_watch_title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Text(stringResource(R.string.card_on_watch_detail), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, textAlign = TextAlign.Center)
             // The action lives where the state is described.
@@ -542,11 +584,15 @@ fun CardSummary(
     val stored = remember(providerId, accountId, avatarRevision) { AvatarStore.load(context, providerId, accountId) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-        // One shape in every state, tinted or not, so the rest of the screen
-        // stays still for the days a photo spends in review.
+        // The profile as the watches draw it: the photo on the left - it is
+        // the thing a person at a desk checks, so it gets the stature - and
+        // one column beside it with the name, the number, and the card's art
+        // beside its status and plan. One shape in every state, tinted or
+        // not, so the rest of the screen stays still for the days a photo
+        // spends in review.
         Row(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
@@ -557,7 +603,7 @@ fun CardSummary(
             Box(contentAlignment = Alignment.BottomEnd) {
                 Box(
                     Modifier
-                        .size(132.dp)
+                        .size(110.dp)
                         .clip(CircleShape)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                 ) {
@@ -580,52 +626,45 @@ fun CardSummary(
                         Icons.Default.CheckCircle,
                         contentDescription = null,
                         tint = Tone.green,
-                        modifier = Modifier.size(34.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
+                        modifier = Modifier.size(30.dp).background(MaterialTheme.colorScheme.surface, CircleShape),
                     )
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 (snapshot.card.holderName ?: snapshot.member?.displayName)?.let {
                     Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+                }
+                snapshot.card.displayNumber?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = Tone.secondary)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.width(84.dp).height(54.dp).clip(RoundedCornerShape(6.dp))) {
+                        val art = snapshot.card.imageUrl
+                        if (art != null) {
+                            CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { CardArtPlaceholder() }
+                        } else {
+                            CardArtPlaceholder()
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StatusPill(statusLabel(snapshot.card.status), statusColor(snapshot.card.status))
+                            if (snapshot.card.isVirtualOnly == true) StatusPill(stringResource(R.string.card_virtual), Tone.purple)
+                            if (snapshot.card.loyaltyEnabled == true) {
+                                Icon(Icons.Default.Star, contentDescription = null, tint = Tone.yellow, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        snapshot.card.planName?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
+                        }
+                        snapshot.card.validUntilMillis?.let {
+                            Text(stringResource(R.string.card_valid_until, formatDate(it)), style = MaterialTheme.typography.labelSmall, color = Tone.secondary)
+                        }
+                    }
                 }
                 if (notice != null) {
                     Text(notice.text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = notice.color)
                     Text(notice.detail, style = MaterialTheme.typography.bodySmall, color = Tone.secondary)
-                }
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(138.dp).height(92.dp).clip(RoundedCornerShape(8.dp))) {
-                val art = snapshot.card.imageUrl
-                if (art != null) {
-                    CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { CardArtPlaceholder() }
-                } else {
-                    CardArtPlaceholder()
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    snapshot.card.displayNumber?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StatusPill(statusLabel(snapshot.card.status), statusColor(snapshot.card.status))
-                        if (snapshot.card.isVirtualOnly == true) StatusPill(stringResource(R.string.card_virtual), Tone.purple)
-                        if (snapshot.card.loyaltyEnabled == true) {
-                            Icon(Icons.Default.Star, contentDescription = null, tint = Tone.yellow, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    snapshot.card.planName?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    snapshot.card.validUntilMillis?.let {
-                        Text(stringResource(R.string.card_valid_until, formatDate(it)), style = MaterialTheme.typography.labelSmall, color = Tone.secondary)
-                    }
                 }
             }
         }

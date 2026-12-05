@@ -25,6 +25,13 @@ settings:
     "EXCLUDED_ARCHS[sdk=watchsimulator*]": x86_64
     "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 
+packages:
+  # Garmin's Connect IQ Mobile SDK: the phone's side of talking to the Garmin
+  # watch app through Garmin Connect Mobile. Binary XCFramework.
+  ConnectIQ:
+    url: https://github.com/garmin/connectiq-companion-app-sdk-ios
+    from: "1.8.0"
+
 targets:
   # --------------------------------------------------------------- iPhone app
   OpenMultisport:
@@ -47,6 +54,11 @@ targets:
         FRAMEWORK_SEARCH_PATHS:
           - $(inherited)
           - $(SRCROOT)/Frameworks
+        # The Connect IQ SDK is Objective-C with categories; without -ObjC
+        # the linker drops them and the SDK fails at runtime.
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - -ObjC
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
@@ -66,6 +78,13 @@ targets:
         NSCameraUsageDescription: >-
           To take the photo shown on your card. It is kept on this device and
           on your watch, and is never uploaded.
+        # Garmin's Connect IQ SDK reaches the watch over Bluetooth LE itself;
+        # Garmin Connect Mobile only names the watch. Without this key iOS
+        # terminates the app the moment the SDK touches CoreBluetooth - on
+        # registering a picked watch, and at every launch after that.
+        NSBluetoothAlwaysUsageDescription: >-
+          To reach your Garmin watch and put your card on it. Nothing else
+          uses Bluetooth.
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo
@@ -77,8 +96,24 @@ targets:
         # in step with AppDelegate.refreshTaskIdentifier.
         UIBackgroundModes:
           - fetch
+          # The Connect IQ SDK talks to a Garmin over Bluetooth LE itself.
+          # With this mode, and the SDK's state-restoration identifier, the
+          # link survives the app going to the background: the refresh task's
+          # attestation reaches the watch, and a watch that speaks up can
+          # relaunch the app. Without it the watch is reachable only while
+          # the app is in front.
+          - bluetooth-central
         BGTaskSchedulerPermittedIdentifiers:
           - app.openmultisport.ios.refresh
+        # Garmin: the Connect IQ SDK opens Garmin Connect Mobile through this
+        # scheme, and GCM calls back on ours with the chosen watches. See
+        # GarminConnectivity.swift and docs/GARMIN.md.
+        LSApplicationQueriesSchemes:
+          - gcm-ciq
+        CFBundleURLTypes:
+          - CFBundleURLName: app.openmultisport.ios.connectiq
+            CFBundleURLSchemes:
+              - openmultisport-ciq
     dependencies:
       # Static framework: linked, not embedded, so there is nothing to re-sign.
       - framework: Frameworks/Shared.xcframework
@@ -88,6 +123,8 @@ targets:
         copy:
           destination: wrapper
           subpath: Watch
+      # The Connect IQ Mobile SDK, an XCFramework. Needs -ObjC (below).
+      - package: ConnectIQ
 
   # ----------------------------------------------------------- Apple Watch app
   OpenMultisportWatch:

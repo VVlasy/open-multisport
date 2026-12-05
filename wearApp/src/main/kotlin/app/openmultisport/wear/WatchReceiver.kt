@@ -38,6 +38,8 @@ class WatchReceiver(context: Context) {
     /** One payload, live or retained, through the same door. */
     fun handle(map: DataMap) {
         adoptLanguage(map)
+        // The phone's developer mode rides with every item.
+        if (map.containsKey(WearKeys.DEVELOPER)) store.writeDeveloper(map.getBoolean(WearKeys.DEVELOPER))
 
         // A hand-off addressed to another watch is not this watch's business,
         // snapshot included: applying its card would be exactly the duplicate
@@ -46,6 +48,16 @@ class WatchReceiver(context: Context) {
         if (target != null && !target.equals(deviceId, ignoreCase = true) &&
             map.getString(WatchSync.TRANSFER_KEY) == CardLocation.WATCH.name
         ) {
+            return
+        }
+
+        // The phone vouching for the registration, fingerprint only. Not a
+        // custody instruction - it carries the stored stamp, so the guard
+        // below rightly ignores it - and not a card either. Handled on its
+        // own, before anything else is read into it.
+        if (WatchSync.isAttest(map.toPayload())) {
+            applyVerification(map)
+            WearState.changed()
             return
         }
 
@@ -96,12 +108,44 @@ class WatchReceiver(context: Context) {
 
         // The phone is the authority on which device the card is registered
         // to, so anything it sends re-baselines an independent watch's check.
-        (snapshot.credential as? CheckInCredential.Multisport)
-            ?.installationId?.let(store::writeCardDeviceId)
+        val credential = snapshot.credential as? CheckInCredential.Multisport
+        credential?.installationId?.let(store::writeCardDeviceId)
+        // A card arriving whole with custody on the phone is the phone saying
+        // it holds the id again: the copy kept for the reclaim answer can go.
+        if (credential != null && map.getString(WatchSync.CUSTODY_KEY) == CardLocation.PHONE.name) {
+            store.deleteReturnOutbox()
+        }
 
         store.writeSnapshot(text)
         WearState.changed()
         publishFace()
+    }
+
+    /**
+     * What the phone's fingerprint says about the id this watch holds. A
+     * match renews the 48-hour lease from the phone's verification time -
+     * not from now, which only says when the payload happened to arrive. A
+     * mismatch means the registration moved on without this watch.
+     */
+    private fun applyVerification(map: DataMap) {
+        val held = store.readCardDeviceId() ?: return
+        val payload = map.toPayload()
+        when (WatchSync.verifies(payload, held)) {
+            true -> {
+                val verifiedAt = WatchSync.verifiedAt(payload) ?: System.currentTimeMillis()
+                // Forward only: a replayed older attestation must not shorten
+                // a lease a newer one has already extended.
+                if (verifiedAt > (store.readLastVerifiedAt() ?: 0L)) store.writeLastVerifiedAt(verifiedAt)
+                store.writeDrift(false)
+            }
+            false -> store.writeDrift(true)
+            null -> Unit
+        }
+    }
+
+    /** The keys the shared `WatchSync` reads, out of a `DataMap`. */
+    private fun DataMap.toPayload(): Map<String, Any?> = buildMap {
+        for (key in keySet()) put(key, get(key))
     }
 
     /**
@@ -122,7 +166,15 @@ class WatchReceiver(context: Context) {
         val next: WearStore.Flags = when (custody) {
             CardLocation.WATCH.name -> {
                 map.getString(WatchSync.CREDENTIALS_KEY)?.takeIf { it.isNotEmpty() }?.let(store::writeCredentials)
+                map.getString(WearKeys.WATCH_SESSION)?.takeIf { it.isNotEmpty() }?.let(store::writeSession)
                 map.getString(WatchSync.REGION_KEY)?.takeIf { it.isNotEmpty() }?.let(store::writeRegion)
+                // The hand-off itself is the first verification: the phone
+                // confirmed the registration when it built the card it is
+                // handing over. The lease runs from that snapshot's time.
+                val verifiedAt = map.getString(WatchSync.SNAPSHOT_KEY)?.let(SnapshotCodec::decode)?.generatedAtMillis ?: stamp
+                store.writeLastVerifiedAt(verifiedAt)
+                store.writeDrift(false)
+                store.deleteReturnOutbox()
                 WearStore.Flags(transferred = true)
             }
             WatchSync.SIGNED_OUT -> {
@@ -134,6 +186,8 @@ class WatchReceiver(context: Context) {
                 store.deleteSnapshot()
                 store.deleteRegion()
                 store.deleteCardDeviceId()
+                store.deleteLastVerifiedAt()
+                store.deleteReturnOutbox()
                 store.deleteAvatar()
                 store.deleteCardArt()
                 CardFaceStore.clear(app)
@@ -147,9 +201,15 @@ class WatchReceiver(context: Context) {
                 val reason = map.getString(WatchSync.REASON_KEY)
                 // Credentials go - a revoked watch must not reach the API on its
                 // own. The card itself stays, so the screen can explain itself.
+                // The id goes too: a revoke is the phone giving up on this
+                // watch, and the id it held is lost with it - the phone mints
+                // a new one at its next setup.
                 store.deleteCredentials()
                 store.deleteRegion()
                 store.deleteCardDeviceId()
+                store.deleteLastVerifiedAt()
+                store.deleteReturnOutbox()
+                withholdCachedCard()
                 WearStore.Flags(
                     revoked = true,
                     acknowledged = acknowledged,
@@ -164,6 +224,17 @@ class WatchReceiver(context: Context) {
                     return true
                 }
                 store.deleteCredentials()
+                if (current.transferred) {
+                    // The reclaim. The id this watch held goes back to the
+                    // phone - into the outbox first, so a death between here
+                    // and the acknowledgement loses nothing - and the cached
+                    // card is left with the fingerprint only: from this moment
+                    // the watch is a mirror with nothing of its own to draw.
+                    store.readCardDeviceId()?.let(store::writeReturnOutbox)
+                    store.deleteCardDeviceId()
+                    store.deleteLastVerifiedAt()
+                    withholdCachedCard()
+                }
                 WearStore.Flags()
             }
         }
@@ -178,9 +249,21 @@ class WatchReceiver(context: Context) {
     }
 
     /**
+     * Replaces the installation id in the cached card with its fingerprint.
+     * The card stays - number, plan, face - so the screen can still say what
+     * it is; only what draws a code leaves.
+     */
+    private fun withholdCachedCard() {
+        val snapshot = store.readSnapshot() ?: return
+        val credential = snapshot.credential as? CheckInCredential.Multisport ?: return
+        store.writeSnapshot(SnapshotCodec.encode(snapshot.copy(credential = credential.withheld())))
+    }
+
+    /**
      * Tells the phone this instruction landed. For a transfer this is the
      * moment the phone lets go of the card; for a reclaim, the moment its
-     * sheet can say the watch stopped showing the code.
+     * sheet can say the watch stopped showing the code - and the answer
+     * carries the id home, from the outbox.
      */
     private fun acknowledge(custody: String, stamp: Long, flags: WearStore.Flags) {
         runBlocking {

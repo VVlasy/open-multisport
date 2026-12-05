@@ -11,6 +11,7 @@ import app.openmultisport.core.code.CheckInCodeEngine
 import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CheckInCredential
+import app.openmultisport.core.model.DeviceIdentityMode
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.RenderedCode
@@ -18,6 +19,7 @@ import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.multisport.MultisportEndpoints
 import app.openmultisport.core.provider.multisport.MultisportProvider
+import app.openmultisport.core.sync.WatchLease
 import app.openmultisport.core.sync.WatchSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,7 +48,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
     enum class SnapshotSource { PHONE, API, CACHE }
 
     enum class Unavailable {
-        SIGNED_OUT, REVOKED_ELSEWHERE, REVOKED_NOT_SET_UP, REVOKED, CARD_ELSEWHERE,
+        SIGNED_OUT, REVOKED_ELSEWHERE, REVOKED_NOT_SET_UP, REVOKED, CARD_ELSEWHERE, LEASE_EXPIRED,
         PHONE_AWAY, PHOTO_REJECTED, PHOTO_PENDING, ON_PHONE,
     }
 
@@ -60,11 +62,24 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
         val flags: WearStore.Flags = WearStore.Flags(),
         /** This watch's own refresh found the card registered to a different device than the one it holds. */
         val isCardElsewhere: Boolean = false,
+        /**
+         * Whether the 48-hour lease on a transferred card is still running:
+         * someone - the phone, or this watch against the server - confirmed
+         * the registration within the window. Re-read on every tick, since it
+         * expires on its own. True for a mirror, which has no lease.
+         */
+        val isLeaseValid: Boolean = true,
+        /** When the lease runs out, for the screen to say so ahead of time. Null for a mirror. */
+        val leaseExpiresAtMillis: Long? = null,
         val phonePresence: PhonePresence = PhonePresence.CHECKING,
         /** True once the doubt has lasted long enough to be worth admitting to. */
         val isPhoneUncertain: Boolean = false,
         val isRefreshing: Boolean = false,
         val nextCodeRefreshAtMillis: Long? = null,
+        /** The phone's developer mode, as last sent: the gate for the developer page. */
+        val isDeveloper: Boolean = false,
+        /** The developer page's last look at the server, in a sentence. */
+        val serverTest: String? = null,
     ) {
         val isTransferred: Boolean get() = flags.transferred
         val isRevoked: Boolean get() = flags.revoked
@@ -103,12 +118,18 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
                 // Stricter than the phone, deliberately: a wrist at a turnstile
                 // has no face to show and nothing to argue with.
                 if (isPhotoUnvalidated) return false
-                if (isTransferred) return true
+                // A transferred watch holds the id and could mint codes for
+                // ever; the lease is what makes it stop and ask whether the
+                // registration is still its own.
+                if (isTransferred) return isLeaseValid
                 if (phonePresence == PhonePresence.PRESENT) return true
                 // Still checking: entitled to keep the code only when the phone
                 // was not known to be away.
                 return phonePresence == PhonePresence.CHECKING && !isPhoneUncertain
             }
+
+        /** The card is this watch's, but nobody has confirmed that for 48 hours. */
+        val isLeaseExpired: Boolean get() = isTransferred && !isLeaseValid
 
         /** Red for the states needing action; yellow for the ones that resolve on their own. */
         val unavailableIsSerious: Boolean get() = isRevoked || isCardElsewhere || isPhotoRejected || isSignedOut
@@ -130,6 +151,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
                     else -> Unavailable.REVOKED
                 }
                 isCardElsewhere -> Unavailable.CARD_ELSEWHERE
+                isLeaseExpired -> Unavailable.LEASE_EXPIRED
                 // The phone being out of reach outranks the photo states.
                 !isTransferred && phonePresence == PhonePresence.AWAY -> Unavailable.PHONE_AWAY
                 isPhotoRejected -> Unavailable.PHOTO_REJECTED
@@ -181,7 +203,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
     init {
         // Custody before the card, not after: the device-binding check only
         // compares while transferred, so it has to know that first.
-        _state.update { it.copy(flags = store.readFlags(), avatar = store.readAvatar(), cardArt = store.readCardArt()) }
+        _state.update { it.copy(flags = store.readFlags(), isDeveloper = store.readDeveloper(), avatar = store.readAvatar(), cardArt = store.readCardArt()) }
         store.readSnapshot()?.let { apply(it, SnapshotSource.CACHE) }
         viewModelScope.launch { WearState.revision.drop(1).collect { reloadFromStore() } }
         viewModelScope.launch { WearState.phoneConnected.collect { connected -> if (connected != null) onReachability(connected) } }
@@ -214,7 +236,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
     fun acknowledgeRevoke() {
         val flags = store.readFlags().copy(acknowledged = true)
         store.writeFlags(flags)
-        _state.update { it.copy(flags = flags) }
+        _state.update { it.copy(isDeveloper = store.readDeveloper(), flags = flags) }
     }
 
     fun refresh() {
@@ -249,7 +271,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
     private fun syncCustody() {
         val flags = store.readFlags()
         val becameRevoked = flags.revoked && !_state.value.flags.revoked
-        _state.update { it.copy(flags = flags) }
+        _state.update { it.copy(isDeveloper = store.readDeveloper(), flags = flags) }
         if (flags.signedOut) {
             // Nothing survives a sign-out. The receiver has already deleted the
             // files; this drops what is still in memory.
@@ -305,6 +327,47 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
 
     // ── Independence ──────────────────────────────────────────────────
 
+    /**
+     * The developer's own look at the server: the request a refresh makes,
+     * timed, with the answer in a sentence - and applied, when it is a card.
+     * English only; it is a tool, not a screen.
+     */
+    fun testServer() {
+        // A mirror asks the phone, not the server: with the card on the phone
+        // this watch has no session of its own to ask with.
+        if (!_state.value.isTransferred) {
+            _state.update { it.copy(serverTest = "Card is on the phone, so this watch asks the phone rather than the server. Asked it for a fresh card now; the code page shows the answer.") }
+            viewModelScope.launch { link.requestSnapshotNow() }
+            return
+        }
+        _state.update { it.copy(serverTest = "Testing…") }
+        viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            fun elapsed() = System.currentTimeMillis() - started
+            val credentials = store.readCredentials()
+            val text = if (credentials == null) {
+                "No credentials on this watch although the card is here: the hand-off did not carry them. Return the card and hand it over again."
+            } else try {
+                val result = makeWatchClient(credentials).reloadSnapshot()
+                val snapshot = result.snapshot
+                if (snapshot != null) {
+                    store.writeSnapshot(SnapshotCodec.encode(snapshot))
+                    apply(snapshot, SnapshotSource.API)
+                    "OK in ${elapsed()} ms · card ${snapshot.card.displayNumber ?: "?"} · ${snapshot.card.status}"
+                } else {
+                    // The reason, not the object: an instant refusal is the
+                    // client finding no usable session, a different problem
+                    // from the server saying no.
+                    "Refused after ${elapsed()} ms: ${result.failureReason?.name ?: "unknown"} · ${result.failureMessage ?: "no message"}" +
+                        if (result.requiresSignIn) " — no session on this watch. Return the card and hand it over again; the hand-off now carries one." else ""
+                }
+            } catch (e: Exception) {
+                "Failed after ${elapsed()} ms: ${e.message ?: e}"
+            }
+            _state.update { it.copy(serverTest = text) }
+        }
+    }
+
     private suspend fun refreshFromApi() {
         val credentials = store.readCredentials() ?: return
         val client = makeWatchClient(credentials)
@@ -313,6 +376,18 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
         store.writeSnapshot(SnapshotCodec.encode(snapshot))
         apply(snapshot, SnapshotSource.API)
         WatchReceiver(app).publishFace()
+    }
+
+    /**
+     * The lease, re-read from disk: the listener service renews it when the
+     * phone's attestation lands, and it expires on its own, so the model
+     * never caches a verdict.
+     */
+    private fun readLease(): Pair<Boolean, Long?> {
+        if (!_state.value.isTransferred) return true to null
+        val verifiedAt = store.readLastVerifiedAt()
+        val valid = WatchLease.isValid(verifiedAt, System.currentTimeMillis()) && !store.readDrift()
+        return valid to verifiedAt?.let(WatchLease::expiresAtMillis)
     }
 
     private fun makeWatchClient(credentialsJson: String): OpenMultisportClient {
@@ -333,7 +408,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
             clock = SystemClock,
             // The watch never mints an install id of its own: it renders the
             // credential the phone hands it.
-            localInstallationId = null,
+            identityMode = DeviceIdentityMode.COPY,
             deviceInfo = DeviceInfo(
                 phoneName = Build.MODEL ?: "Wear OS",
                 osVersionNumber = Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString(),
@@ -371,17 +446,28 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(isCardElsewhere = false) }
             return
         }
-        _state.update { it.copy(isCardElsewhere = !held.equals(current, ignoreCase = true)) }
+        val elsewhere = !held.equals(current, ignoreCase = true)
+        // This watch's own check against the server is a verification in its
+        // own right: a match renews the lease, a mismatch is the drift the
+        // lease exists to catch.
+        if (source == SnapshotSource.API) {
+            if (!elsewhere) store.writeLastVerifiedAt(System.currentTimeMillis())
+            store.writeDrift(elsewhere)
+        }
+        _state.update { it.copy(isCardElsewhere = elsewhere || store.readDrift()) }
     }
 
     /** Recomputes the displayed code from the clock. No network, no I/O. */
     private fun recompute() {
         val snapshot = _state.value.snapshot ?: return
         val now = System.currentTimeMillis()
+        val (leaseValid, leaseExpiresAt) = readLease()
         _state.update {
             it.copy(
                 code = CheckInCodeEngine.render(snapshot.credential, now, serverTime = false),
                 nextCodeRefreshAtMillis = now + it.codeRefreshIntervalMillis,
+                isLeaseValid = leaseValid,
+                leaseExpiresAtMillis = leaseExpiresAt,
             )
         }
     }

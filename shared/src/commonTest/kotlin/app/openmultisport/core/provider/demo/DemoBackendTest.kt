@@ -5,6 +5,7 @@ import app.openmultisport.core.FixedClock
 import app.openmultisport.core.model.AssignAccessResult
 import app.openmultisport.core.model.CardSetupOutcome
 import app.openmultisport.core.model.CardLocation
+import app.openmultisport.core.model.DeviceIdentityMode
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.SmsCodeResult
@@ -266,7 +267,8 @@ class DemoBackendTest {
     }
 
     private fun generateModeClient() =
-        OpenMultisportClient(provider(), InMemorySecureStore(), FixedClock(1), thisDevice)
+        OpenMultisportClient(provider(), InMemorySecureStore(), FixedClock(1), DeviceIdentityMode.GENERATE)
+            .also { it.adoptInstallationId(thisDevice) }
 
     /** Walks the SMS half of setup so the card is claimable by this device. */
     private suspend fun registerThisDevice(client: OpenMultisportClient) {

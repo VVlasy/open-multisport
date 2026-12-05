@@ -12,6 +12,9 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
+        <!-- Garmin Connect Mobile: the Connect IQ companion SDK binds to it,
+             and on Android 11+ an app cannot see a package it does not query. -->
+        <package android:name="com.garmin.android.apps.connectmobile" />
     </queries>
 
     <application

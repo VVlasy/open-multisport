@@ -1,6 +1,7 @@
 package app.openmultisport.wear.ui
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -113,6 +114,17 @@ import app.openmultisport.wear.R
 import app.openmultisport.wear.WatchCardModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.graphics.Bitmap
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 
 private val codeHeight = 150.dp
 /** The straight status row's height, which its slot keeps on a round screen. */
@@ -135,6 +147,21 @@ fun WatchCardScreen(model: WatchCardModel) {
     // wherever the column last was, profile page included.
     LaunchedEffect(Unit) { scrollState.scrollTo(0) }
     var showUnavailable by remember { mutableStateOf(false) }
+    // The photo filling the screen: opened by a tap on the avatar, closed by
+    // a tap anywhere or by itself after five seconds.
+    var showPhoto by remember { mutableStateOf(false) }
+    // The overlay outlives the request by its closing animation, and the
+    // circle's place in the profile is where the picture grows from.
+    var photoOverlayUp by remember { mutableStateOf(false) }
+    var avatarBounds by remember { mutableStateOf<Rect?>(null) }
+    // The developer page, behind the phone's developer mode; the system's
+    // back gesture closes it rather than the app.
+    var showDeveloper by remember { mutableStateOf(false) }
+    if (showDeveloper) {
+        BackHandler { showDeveloper = false }
+        DeveloperScreen(model, state, onBack = { showDeveloper = false })
+        return
+    }
 
     // Every unavailable reason wears the same clothes - banner, blurred code,
     // one sheet - announced once per arrival at the state, and re-announced
@@ -255,7 +282,7 @@ fun WatchCardScreen(model: WatchCardModel) {
                         }
                     }
 
-                    Profile(state)
+                    Profile(state, onAvatarTap = { showPhoto = true }, onAvatarPlaced = { avatarBounds = it })
 
                     state.snapshot?.usage?.let { usage ->
                         val remaining = usage.visitsRemaining
@@ -265,6 +292,12 @@ fun WatchCardScreen(model: WatchCardModel) {
                             fontSize = 11.sp,
                             color = Secondary,
                         )
+                    }
+
+                    if (state.isDeveloper) {
+                        Button(onClick = { showDeveloper = true }, modifier = Modifier.padding(top = 4.dp)) {
+                            Text("Developer", fontSize = 12.sp)
+                        }
                     }
 
                     state.photoWarning?.let { warning ->
@@ -315,6 +348,14 @@ fun WatchCardScreen(model: WatchCardModel) {
                     .align(Alignment.TopStart)
                     .padding(start = configuration.screenWidthDp.dp * 0.2f, top = configuration.screenHeightDp.dp * 0.02f),
             )
+
+            // Over the lot, the refresh glyph included: the photo, as big as
+            // the screen, for the person checking it.
+            val avatar = state.avatar
+            if (showPhoto && avatar != null) photoOverlayUp = true
+            if (photoOverlayUp && avatar != null) {
+                FullScreenPhoto(avatar, from = avatarBounds, visible = showPhoto, onDismiss = { showPhoto = false }, onGone = { photoOverlayUp = false })
+            }
             }
         }
     }
@@ -664,16 +705,76 @@ private fun DrawScope.drawPiece(piece: LinePiece) {
 }
 
 /**
- * The photo spans the block's full height on the left - it is the thing a
- * human checks, so it gets the stature - and the right half stacks name,
- * number, then the card image with its status.
+ * The photo, the screen's own size and shape, over everything. It leaves on
+ * a tap - its own, which it consumes, so the screen's tap zones stay out of
+ * it - or on its own after five seconds; the timer is the composable's, so a
+ * tap that removes it cancels it.
  */
 @Composable
-private fun Profile(state: WatchCardModel.UiState) {
+private fun FullScreenPhoto(avatar: Bitmap, from: Rect?, visible: Boolean, onDismiss: () -> Unit, onGone: () -> Unit) {
+    // 0 is the circle in the profile, 1 the whole screen: the picture grows
+    // out of its place and shrinks back into it, the way a window docks, and
+    // the backdrop fades with it.
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            progress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow))
+            delay(5_000)
+            onDismiss()
+        } else {
+            progress.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium))
+            onGone()
+        }
+    }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val p = progress.value
+        val start = from?.translate(-origin.x, -origin.y) ?: Rect(w / 2f - 30f, h / 2f - 30f, w / 2f + 30f, h / 2f + 30f)
+        val sx = lerp(start.width / w, 1f, p)
+        val sy = lerp(start.height / h, 1f, p)
+        val tx = lerp(start.center.x - w / 2f, 0f, p)
+        val ty = lerp(start.center.y - h / 2f, 0f, p)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = p))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+        )
+        Image(
+            avatar.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = sx
+                    scaleY = sy
+                    translationX = tx
+                    translationY = ty
+                    clip = true
+                    shape = RoundedCornerShape(percent = ((1f - p) * 50f).roundToInt())
+                },
+        )
+    }
+}
+
+/**
+ * The photo spans the block's full height on the left - it is the thing a
+ * human checks, so it gets the stature - and the right half stacks name,
+ * number, then the card image with its status. A tap on the photo shows it
+ * the size of the screen; the placeholder has nothing to enlarge.
+ */
+@Composable
+private fun Profile(state: WatchCardModel.UiState, onAvatarTap: () -> Unit, onAvatarPlaced: (Rect) -> Unit) {
     val snapshot = state.snapshot ?: return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
         val avatar = state.avatar
-        Box(Modifier.size(60.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(60.dp).onGloballyPositioned { onAvatarPlaced(it.boundsInRoot()) }.clip(CircleShape).then(if (avatar != null) Modifier.clickable(onClick = onAvatarTap) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
             if (avatar != null) {
                 Image(avatar.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
@@ -776,6 +877,7 @@ private fun unavailableTitle(reason: WatchCardModel.Unavailable): Int = when (re
     WatchCardModel.Unavailable.REVOKED_NOT_SET_UP -> R.string.watch_revoked_not_set_up_title
     WatchCardModel.Unavailable.REVOKED -> R.string.watch_revoked_title
     WatchCardModel.Unavailable.CARD_ELSEWHERE -> R.string.watch_card_elsewhere_title
+    WatchCardModel.Unavailable.LEASE_EXPIRED -> R.string.watch_lease_expired_title
     WatchCardModel.Unavailable.PHONE_AWAY -> R.string.watch_phone_away_title
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_title
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_title
@@ -788,6 +890,7 @@ private fun unavailableDetail(reason: WatchCardModel.Unavailable): Int = when (r
     WatchCardModel.Unavailable.REVOKED_NOT_SET_UP -> R.string.watch_revoked_not_set_up_detail
     WatchCardModel.Unavailable.REVOKED -> R.string.watch_revoked_detail
     WatchCardModel.Unavailable.CARD_ELSEWHERE -> R.string.watch_card_elsewhere_detail
+    WatchCardModel.Unavailable.LEASE_EXPIRED -> R.string.watch_lease_expired_detail
     WatchCardModel.Unavailable.PHONE_AWAY -> R.string.watch_on_phone_detail
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_detail
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_detail

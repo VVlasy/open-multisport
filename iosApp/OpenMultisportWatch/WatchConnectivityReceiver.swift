@@ -57,6 +57,8 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     var onCardIdentityChanged: (() -> Void)?
     /// Called with (isPhoneReachable, isSessionReady) whenever either changes.
     var onReachabilityChange: ((Bool, Bool) -> Void)?
+    /// The phone's developer mode changed, as last sent.
+    var onDeveloperChange: ((Bool) -> Void)?
 
     /// The watch holds one card at a time, so it does not need to key the photo
     /// by provider the way the phone does.
@@ -152,6 +154,79 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     private var stateURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("transfer_state.json")
+    }
+
+    /// When the registration was last confirmed to be this watch's - by the
+    /// transfer itself, by the phone's attestation, or by this watch's own
+    /// refresh against the server. The 48-hour lease runs from here; see
+    /// `WatchLease` in the shared core.
+    private var leaseURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("lease_verified_at.txt")
+    }
+
+    /// Set once a verification found the server pointing at some other device
+    /// than the id this watch holds.
+    private var driftURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("lease_drift.txt")
+    }
+
+    /// The id on its way back to the phone after a reclaim. Moved here out of
+    /// `card_device.txt` the moment the reclaim lands, so this watch no longer
+    /// holds a usable card while the answer is in flight, and kept until a
+    /// phone payload shows the card whole again - the phone saying it has the
+    /// id. Re-queued on every activation until then, so a process death on
+    /// either side loses nothing.
+    private var returnOutboxURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("return_outbox.txt")
+    }
+
+    func storedLastVerifiedAt() -> Int64? {
+        (try? String(contentsOf: leaseURL, encoding: .utf8)).flatMap { Int64($0) }
+    }
+
+    /// Forward only: a replayed older attestation must not shorten a lease a
+    /// newer one has already extended.
+    func renewLease(verifiedAt: Date) {
+        renewLease(verifiedAtMillis: Int64(verifiedAt.timeIntervalSince1970 * 1000))
+    }
+
+    private func renewLease(verifiedAtMillis: Int64) {
+        guard verifiedAtMillis > (storedLastVerifiedAt() ?? 0) else { return }
+        try? String(verifiedAtMillis).write(to: leaseURL, atomically: true, encoding: .utf8)
+    }
+
+    func storedDrift() -> Bool {
+        (try? String(contentsOf: driftURL, encoding: .utf8)) == "1"
+    }
+
+    func setDrift(_ drifted: Bool) {
+        try? (drifted ? "1" : "0").write(to: driftURL, atomically: true, encoding: .utf8)
+    }
+
+    private func storedReturnOutbox() -> String? {
+        try? String(contentsOf: returnOutboxURL, encoding: .utf8)
+    }
+
+    /// Replaces the installation id in the cached card with its fingerprint.
+    /// The card stays - number, plan, face - so the screen can still say what
+    /// it is; only what draws a code leaves.
+    private func withholdCachedCard() {
+        guard let cached = cachedSnapshot(),
+              let credential = cached.credential as? CheckInCredentialMultisport else { return }
+        let withheld = cached.doCopy(
+            version: cached.version,
+            generatedAtMillis: cached.generatedAtMillis,
+            member: cached.member,
+            card: cached.card,
+            credential: credential.withheld(),
+            usage: cached.usage,
+            recentVisits: cached.recentVisits,
+            photoVerificationStatus: cached.photoVerificationStatus
+        )
+        try? SnapshotCodec.shared.encode(snapshot: withheld).write(to: cacheURL, atomically: true, encoding: .utf8)
     }
 
     /// Safe to call more than once - the app delegate calls it at launch, and
@@ -302,7 +377,24 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     /// snapshot gate - the transport does not change the rules.
 
     private func processOnMain(_ payload: [String: Any]) {
+        // The phone's developer mode rides with every payload; the wrist's
+        // own diagnostics page sits behind the same gate.
+        if let developer = payload[WatchDeveloper.key] as? Bool, developer != WatchDeveloper.isOn {
+            WatchDeveloper.isOn = developer
+            onDeveloperChange?(developer)
+        }
         adoptLanguage(from: payload)
+
+        // The phone vouching for the registration, fingerprint only. Not a
+        // custody instruction - it carries the stored stamp, so the guard in
+        // `applyCustody` rightly ignores it - and not a card either. Handled
+        // on its own, before anything else is read into it.
+        if WatchSync.shared.isAttest(payload: payload) {
+            applyVerification(from: payload)
+            drainHeldTasks()
+            return
+        }
+
         let custodyAccepted = applyCustody(from: payload)
 
 
@@ -368,9 +460,47 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             onCardIdentityChanged?()
         }
 
+        // A card arriving whole with custody on the phone is the phone saying
+        // it holds the id again: the copy kept for the reclaim answer can go.
+        if snapshot.credential is CheckInCredentialMultisport,
+           WatchSync.shared.custody(payload: payload) == CardLocation.phone.name {
+            try? FileManager.default.removeItem(at: returnOutboxURL)
+        }
+
         try? text.write(to: cacheURL, atomically: true, encoding: .utf8)
         onSnapshot?(snapshot)
         drainHeldTasks()
+    }
+
+    /// What the phone's fingerprint says about the id this watch holds. A
+    /// match renews the 48-hour lease from the phone's verification time -
+    /// not from now, which only says when the payload happened to arrive. A
+    /// mismatch means the registration moved on without this watch.
+    private func applyVerification(from payload: [String: Any]) {
+        guard let held = storedCardDeviceId() else { return }
+        guard let verdict = WatchSync.shared.verifies(payload: payload, heldInstallationId: held) else { return }
+        if verdict.boolValue {
+            let verifiedAt = WatchSync.shared.verifiedAt(payload: payload)?.int64Value
+                ?? Int64(Date().timeIntervalSince1970 * 1000)
+            renewLease(verifiedAtMillis: verifiedAt)
+            setDrift(false)
+        } else {
+            setDrift(true)
+        }
+        onCustodyChange?()
+    }
+
+    /// Hands the id back to the phone, if one is waiting in the outbox.
+    ///
+    /// Queued rather than live, so it lands with the phone app closed - and
+    /// at most once in flight. Called on every activation as well as from
+    /// the reclaim itself, so a return the system dropped is tried again.
+    private func sendReturnIfPending() {
+        guard let session, session.activationState == .activated,
+              let returning = storedReturnOutbox(), !returning.isEmpty else { return }
+        var payload = WatchRequest.payload(WatchRequest.returnId, deviceId: deviceId)
+        payload[WatchSync.shared.RETURNED_ID_KEY] = returning
+        queue(payload, on: session)
     }
 
     /// Applies the custody instruction a payload carries, if it is newer than
@@ -400,9 +530,23 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             if let creds = WatchSync.shared.credentials(payload: payload), !creds.isEmpty {
                 try? creds.write(to: credentialsURL, atomically: true, encoding: .utf8)
             }
+            // The phone's session, where WatchFileStore looks for one: the
+            // client renews it from the credentials once it expires, but
+            // will not make one from nothing.
+            if let session = payload[WatchSession.key] as? String, !session.isEmpty {
+                try? session.write(to: Self.sessionURL, atomically: true, encoding: .utf8)
+            }
             if let region = WatchSync.shared.region(payload: payload), !region.isEmpty {
                 try? region.write(to: regionURL, atomically: true, encoding: .utf8)
             }
+            // The hand-off itself is the first verification: the phone
+            // confirmed the registration when it built the card it is
+            // handing over. The lease runs from that snapshot's time.
+            let verifiedAt = (payload[WatchSync.shared.SNAPSHOT_KEY] as? String)
+                .flatMap { SnapshotCodec.shared.decode(text: $0) }?.generatedAtMillis ?? stamp
+            try? String(verifiedAt).write(to: leaseURL, atomically: true, encoding: .utf8)
+            setDrift(false)
+            try? FileManager.default.removeItem(at: returnOutboxURL)
             persistState(transferred: true, revoked: false, acknowledged: false, signedOut: false, cardElsewhere: false, notSetUp: false)
             isTransferred = true
             isRevoked = false
@@ -418,6 +562,8 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: cacheURL)
             try? FileManager.default.removeItem(at: regionURL)
             try? FileManager.default.removeItem(at: cardDeviceURL)
+            try? FileManager.default.removeItem(at: leaseURL)
+            try? FileManager.default.removeItem(at: returnOutboxURL)
             WatchAvatar.Cache.delete(for: avatarProviderId)
             WatchAvatar.Cache.delete(for: WatchCardArt.cacheKey)
             persistState(transferred: false, revoked: false, acknowledged: false, signedOut: true, cardElsewhere: false, notSetUp: false)
@@ -451,9 +597,15 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
             // own. The card itself stays: `canShowCode` refuses to draw a
             // usable code while revoked, and keeping the photo and number
             // means the screen can explain itself instead of going blank.
+            // The id goes too: a revoke is the phone giving up on this watch,
+            // and the id it held is lost with it - the phone mints a new one
+            // at its next setup.
             clearCredentials()
             try? FileManager.default.removeItem(at: regionURL)
             try? FileManager.default.removeItem(at: cardDeviceURL)
+            try? FileManager.default.removeItem(at: leaseURL)
+            try? FileManager.default.removeItem(at: returnOutboxURL)
+            withholdCachedCard()
             isTransferred = false
             isRevoked = true
             isRevokeAcknowledged = acknowledged
@@ -466,6 +618,20 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         default: // PHONE - the card is a mirror again, and stays on disk.
             guard isTransferred || isRevoked || isSignedOut else { return true }
             clearCredentials()
+            if isTransferred {
+                // The reclaim. The id this watch held goes back to the phone
+                // - into the outbox first, so a death between here and the
+                // acknowledgement loses nothing - and the cached card is left
+                // with the fingerprint only: from this moment the watch is a
+                // mirror with nothing of its own to draw.
+                if let held = storedCardDeviceId(), !held.isEmpty {
+                    try? held.write(to: returnOutboxURL, atomically: true, encoding: .utf8)
+                }
+                try? FileManager.default.removeItem(at: cardDeviceURL)
+                try? FileManager.default.removeItem(at: leaseURL)
+                withholdCachedCard()
+                sendReturnIfPending()
+            }
             persistState(transferred: false, revoked: false, acknowledged: false, signedOut: false, cardElsewhere: false, notSetUp: false)
             isTransferred = false
             isRevoked = false
@@ -546,6 +712,13 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
 
     private func clearCredentials() {
         try? FileManager.default.removeItem(at: credentialsURL)
+        try? FileManager.default.removeItem(at: Self.sessionURL)
+    }
+
+    /// The session file WatchFileStore reads and writes.
+    static var sessionURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("watch_session.json")
     }
 }
 
@@ -562,6 +735,8 @@ extension WatchConnectivityReceiver: WCSessionDelegate {
             if self.pendingRefresh { self.requestRefresh() }
             // Every launch of the watch app is a contact worth recording.
             self.sendCheckIn()
+            // And an id still owed to the phone is owed again.
+            self.sendReturnIfPending()
             self.drainHeldTasks()
         }
         handle(payload: session.receivedApplicationContext)
@@ -576,6 +751,14 @@ extension WatchConnectivityReceiver: WCSessionDelegate {
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
         handle(payload: userInfo)
+        DispatchQueue.main.async { self.drainHeldTasks() }
+    }
+
+    /// The live copy of an instruction, sent while this app is reachable: the
+    /// same pipeline, and the stamp guard drops it if the queued copy got in
+    /// first.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        handle(payload: message)
         DispatchQueue.main.async { self.drainHeldTasks() }
     }
 

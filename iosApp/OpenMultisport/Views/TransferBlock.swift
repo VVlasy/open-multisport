@@ -12,29 +12,19 @@ struct TransferBlock {
     let detail: String
     let symbol: String
     let tint: Color
+    /// A Garmin's absence, which Garmin Connect's picker can mend.
+    var isGarmin: Bool = false
+    /// Bluetooth refused or off: what mends it is the Settings app.
+    var opensSettings: Bool = false
+    /// The watch app missing from the Garmin: what mends it is the Connect IQ store.
+    var opensStore: Bool = false
 
+    /// Why the card itself cannot be handed over, whatever the watch: no card
+    /// loaded, not set up here, the photo not accepted. Nil when the card is
+    /// ready; which watch then takes it is the sheet's question, and each
+    /// kind has its own block below.
     @MainActor
     static func current(model: CardModel, connectivity: PhoneConnectivity) -> TransferBlock? {
-        if !connectivity.isWatchAppInstalled {
-            // "Paired but no app" and "no watch at all" had one sentence between
-            // them, which told half the audience to install an app on a watch
-            // they do not own. `isWatchPaired` was published and rendered
-            // nowhere.
-            guard connectivity.hasActivatedSession, connectivity.isWatchPaired else {
-                return TransferBlock(
-                    title: L("No Apple Watch found"),
-                    detail: L("No Apple Watch is paired with this iPhone. Pair one and install OpenMultisport on it to check in from your wrist."),
-                    symbol: "applewatch.slash",
-                    tint: .secondary
-                )
-            }
-            return TransferBlock(
-                title: L("Watch app not installed"),
-                detail: L("Install the watch app first: open the Watch app on this iPhone and turn on OpenMultisport."),
-                symbol: "applewatch.slash",
-                tint: .orange
-            )
-        }
         // Deliberately no reachability requirement. The hand-off is queued and
         // guaranteed, and custody only moves when the watch confirms - so
         // starting it with the watch asleep is safe, and the progress sheet is
@@ -79,5 +69,110 @@ struct TransferBlock {
                 tint: .orange)
         }
         return nil
+    }
+
+    /// Why the Apple Watch cannot take the card, or nil when it can.
+    @MainActor
+    static func apple(connectivity: PhoneConnectivity) -> TransferBlock? {
+        guard connectivity.hasActivatedSession, connectivity.isWatchPaired else {
+            return TransferBlock(
+                title: L("No Apple Watch found"),
+                detail: L("No Apple Watch is paired with this iPhone. Pair one and install Open Multisport on it to check in from your wrist."),
+                symbol: "applewatch.slash",
+                tint: .secondary
+            )
+        }
+        guard connectivity.isWatchAppInstalled else {
+            return TransferBlock(
+                title: L("Watch app not installed"),
+                detail: L("Install the watch app first: open the Watch app on this iPhone and turn on OpenMultisport."),
+                symbol: "applewatch.slash",
+                tint: .orange
+            )
+        }
+        return nil
+    }
+
+    /// Why no Garmin can take the card, or nil when one can. Nil too while a
+    /// watch's app status is still being asked for: not known is not no.
+    @MainActor
+    static func garmin(_ garmin: GarminConnectivity) -> TransferBlock? {
+        if garmin.hasWatchWithApp || garmin.probing > 0 { return nil }
+        if garmin.bluetoothDenied {
+            return TransferBlock(
+                title: L("Bluetooth is off for Open Multisport"),
+                detail: L("The card reaches your Garmin over Bluetooth. Allow Bluetooth for Open Multisport in the iPhone's Settings, then try again."),
+                symbol: "antenna.radiowaves.left.and.right.slash",
+                tint: .orange,
+                isGarmin: true,
+                opensSettings: true
+            )
+        }
+        if garmin.bluetoothOff {
+            return TransferBlock(
+                title: L("Bluetooth is off"),
+                detail: L("The card reaches your Garmin over Bluetooth. Turn Bluetooth on in this iPhone's Settings, then try again."),
+                symbol: "antenna.radiowaves.left.and.right.slash",
+                tint: .orange,
+                isGarmin: true,
+                opensSettings: true
+            )
+        }
+        if garmin.devices.isEmpty {
+            return TransferBlock(
+                title: L("No Garmin chosen yet"),
+                detail: L("Pick your watch in Garmin Connect first. It needs the Open Multisport app installed, from the Connect IQ store."),
+                symbol: "applewatch.slash",
+                tint: .secondary,
+                isGarmin: true
+            )
+        }
+        // Not reachable and not answered are each their own sentence: a
+        // watch out of Garmin Connect's reach, or one it has not answered
+        // for, is not a watch without the app.
+        if !garmin.devices.contains(where: { $0.connected }) {
+            return TransferBlock(
+                title: L("Garmin not connected"),
+                detail: L("Garmin Connect can't reach your watch right now. Check that it is on, near this iPhone and connected in Garmin Connect, then try again."),
+                symbol: "applewatch.slash",
+                tint: .orange,
+                isGarmin: true
+            )
+        }
+        if !garmin.devices.contains(where: { $0.appChecked }) {
+            return TransferBlock(
+                title: L("Can't see the watch app"),
+                detail: L("Garmin Connect didn't say whether Open Multisport is on your watch. Open the app on the watch once near this iPhone, then try again."),
+                symbol: "applewatch.slash",
+                tint: .orange,
+                isGarmin: true
+            )
+        }
+        return TransferBlock(
+            title: L("Watch app not on your Garmin"),
+            detail: L("Install Open Multisport on the watch from the Connect IQ store, then open it once near this iPhone."),
+            symbol: "applewatch.slash",
+            tint: .orange,
+            isGarmin: true,
+            opensStore: true
+        )
+    }
+
+    /// The block for one kind of watch, for Settings' status line.
+    @MainActor
+    static func forKind(_ kind: WatchChoice?, connectivity: PhoneConnectivity, garmin: GarminConnectivity) -> TransferBlock? {
+        switch kind {
+        case .apple?: return apple(connectivity: connectivity)
+        case .garmin?: return self.garmin(garmin)
+        case nil:
+            // No choice yet: blocked only with no watch of any kind to hand to.
+            if apple(connectivity: connectivity) == nil || self.garmin(garmin) == nil { return nil }
+            return TransferBlock(
+                title: L("No watch found"),
+                detail: L("No Apple Watch is paired with this iPhone, and no Garmin has been chosen in Garmin Connect. Pair an Apple Watch and install Open Multisport on it, or pick a Garmin that has the app, to check in from your wrist."),
+                symbol: "applewatch.slash",
+                tint: .secondary
+            )
+        }
     }
 }

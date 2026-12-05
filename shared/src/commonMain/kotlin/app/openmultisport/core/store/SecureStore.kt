@@ -55,6 +55,14 @@ object StoreKeys {
     const val DEVICE_BINDING = "device_binding.v1"
 
     /**
+     * The installation id this phone minted, and whether it is here or on
+     * the watch. See `DeviceIdentity`. In the keystore, where the official
+     * app's `AppInstallationId` is not: the id is the whole credential.
+     * Goes with the session on sign-out.
+     */
+    const val DEVICE_IDENTITY = "device_identity.v1"
+
+    /**
      * The developer override of the photo verification status, by enum name.
      * A setting, not account data: it survives sign-out like the login mode
      * does, and only the factory reset clears it.
