@@ -41,7 +41,7 @@ struct CardScreen: View {
                         // This is the provider's card, so the masthead is
                         // the provider's name alone - no picture: the card
                         // art is right below, and twice is once too many.
-                        Text(verbatim: CoreEnvironment.provider.displayName)
+                        Text(verbatim: CardTypes.account.name)
                             .font(.largeTitle.bold())
                         Spacer()
                     }

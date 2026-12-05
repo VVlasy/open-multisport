@@ -76,9 +76,18 @@ final class WatchCardModel: ObservableObject {
     /// to say. Signed out, the slot is simply empty.
     var hasMembership: Bool { !isSignedOut && snapshot != nil }
 
+    /// The account card's type, as the phone named it. Before the phone has
+    /// said, the type of this watch's own provider setting.
+    @Published private(set) var accountType: CardType = CardTypes.account
+
+    /// The wallet's ids in the phone's order: the account card, then the rest.
+    var entryIds: [String] {
+        (hasMembership ? [accountType.id] : []) + localCards.map(\.id)
+    }
+
     /// The card to open on launch, among the cards there are.
     var resolvedDefaultCard: String? {
-        DefaultCard.resolve(stored: defaultCardId, hasMembership: hasMembership, localIds: localCards.map(\.id))
+        DefaultCard.resolve(stored: defaultCardId, entryIds: entryIds)
     }
 
     /// When the code on screen will next be re-derived. Display-only: the
@@ -328,6 +337,9 @@ final class WatchCardModel: ObservableObject {
         let wallet = receiver.cachedWallet()
         localCards = wallet.cards
         defaultCardId = wallet.defaultCard
+        if let id = wallet.accountType, let type = CardTypes.type(id: id) {
+            accountType = type
+        }
     }
 
     /// Nothing worth drawing while the screen is off.

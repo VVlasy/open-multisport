@@ -1,5 +1,7 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.cards.CardTypes
+import app.openmultisport.android.cards.CardType
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -120,14 +122,18 @@ fun WalletScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val tiles = buildList {
+                // Account cards first, then the static ones - each typed by
+                // the card registry (CardTypes), so the wallet draws tiles
+                // without knowing which services exist.
                 if (isSignedIn) {
                     val card = snapshot?.card
-                    val providerName = facts.providerChoice.displayName
+                    val type = CardTypes.account(facts.providerChoice)
+                    val providerName = type.name()
                     add(
                         WalletTile(
-                            key = MEMBERSHIP_TILE,
+                            key = type.id,
                             colour = MaterialTheme.colorScheme.primary,
-                            icon = Icons.Default.CreditCard,
+                            icon = type.icon,
                             // The provider's own card art, downloaded with the
                             // card: the tile wears the card it opens.
                             artUrl = card?.imageUrl,
@@ -237,13 +243,15 @@ fun WelcomeScreen(onAdd: () -> Unit, onOpenSettings: () -> Unit) {
  */
 @Composable
 fun AddCardChooser(
-    providerName: String,
-    offerMembership: Boolean,
+    types: List<CardType>,
+    /** Whether that type's card is already in the wallet: one account per service. */
+    isInWallet: (CardType) -> Boolean,
     onChoose: (AddCardChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // The kinds of card the app knows by name, each with its own way in,
-    // then "Other" for any card with a fixed code on it - one step further.
+    // The kinds of card the registry knows, by name - see CardTypes - each
+    // with its own way in. The static type ("Other card") leads one step
+    // further, to reading the code off a photo or typing it in.
     var showOther by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -262,27 +270,29 @@ fun AddCardChooser(
                         stringResource(R.string.add_card_manual_detail),
                     ) { onChoose(AddCardChoice.MANUAL) }
                 } else {
-                    // A placeholder icon until the card types have their own.
-                    ChoiceCard(
-                        Icons.Default.DirectionsRun,
-                        providerName,
-                        stringResource(
-                            if (offerMembership) R.string.add_card_membership_detail else R.string.add_card_already_added,
-                            providerName,
-                        ),
-                        enabled = offerMembership,
-                    ) { onChoose(AddCardChoice.MEMBERSHIP) }
-                    ChoiceCard(
-                        Icons.Default.QrCode2,
-                        stringResource(R.string.add_card_other),
-                        stringResource(R.string.add_card_other_detail),
-                    ) { showOther = true }
-                    Text(
-                        stringResource(R.string.add_card_membership_disclaimer, stringResource(R.string.app_title), providerName),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Tone.secondary,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    types.forEach { type ->
+                        val name = type.name()
+                        if (type.isAccount) {
+                            val added = isInWallet(type)
+                            ChoiceCard(
+                                type.icon,
+                                name,
+                                if (added) stringResource(R.string.add_card_already_added)
+                                else stringResource(R.string.add_card_membership_detail, name),
+                                enabled = !added,
+                            ) { onChoose(AddCardChoice.MEMBERSHIP) }
+                        } else {
+                            ChoiceCard(type.icon, name, stringResource(R.string.add_card_other_detail)) { showOther = true }
+                        }
+                    }
+                    types.filter { it.isAccount }.forEach { type ->
+                        Text(
+                            stringResource(R.string.add_card_membership_disclaimer, stringResource(R.string.app_title), type.name()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Tone.secondary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         },
@@ -313,8 +323,6 @@ private fun ChoiceCard(icon: ImageVector, title: String, detail: String, enabled
         }
     }
 }
-
-private const val MEMBERSHIP_TILE = "membership"
 
 /** One card in the stack. */
 private data class WalletTile(

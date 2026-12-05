@@ -17,12 +17,16 @@ enum WatchWallet {
     static let cardsKey = "walletCards"
     static let defaultKey = "walletDefault"
     static let stampKey = "walletAt"
+    /// The account card's type id - see `CardTypes` - so the watch names the
+    /// card, and matches the default, by the same id the phone uses.
+    static let accountKey = "walletAccount"
 
     /// The fields to add to a payload for the watch.
     static func fields(cards: [LocalCard], defaultCard: String?) -> [String: Any] {
         [
             cardsKey: encode(cards),
             defaultKey: defaultCard ?? "",
+            accountKey: CardTypes.account.id,
             stampKey: Int64(Date().timeIntervalSince1970 * 1000),
         ]
     }
@@ -65,26 +69,21 @@ enum WatchWallet {
 
 /// Which card opens first: in the app on launch, and on the watch.
 ///
-/// Chosen on the phone in Settings. The watch keeps the copy the phone last
-/// sent. Unset, or pointing at a card that has since gone, it falls back to
-/// the membership card when there is one, then to the first card of the
-/// person's own.
+/// Chosen on the phone in Settings, as a wallet entry's id - an account
+/// card's type id (see `CardTypes`) or a static card's own id. The watch keeps
+/// the copy the phone last sent. Unset, or pointing at a card that has since
+/// gone, it falls back to the first card in the wallet.
 enum DefaultCard {
     static let key = "defaultCard"
-    /// The id that stands for the provider's card; own cards use their own id.
-    static let membership = "membership"
 
     static var stored: String? {
         get { UserDefaults.standard.string(forKey: key).flatMap { $0.isEmpty ? nil : $0 } }
         set { UserDefaults.standard.set(newValue ?? "", forKey: key) }
     }
 
-    static func resolve(stored: String?, hasMembership: Bool, localIds: [String]) -> String? {
-        if let stored {
-            if stored == membership, hasMembership { return membership }
-            if localIds.contains(stored) { return stored }
-        }
-        if hasMembership { return membership }
-        return localIds.first
+    /// - Parameter entryIds: the wallet's entries, in wallet order.
+    static func resolve(stored: String?, entryIds: [String]) -> String? {
+        if let stored, entryIds.contains(stored) { return stored }
+        return entryIds.first
     }
 }

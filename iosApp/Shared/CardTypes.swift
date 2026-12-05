@@ -1,0 +1,170 @@
+import Foundation
+import Shared
+import SwiftUI
+
+/// How a kind of card gets into the wallet, and so what it can do there.
+enum CardOrigin: Equatable {
+    /// An account with a service: signed in to, its card comes from the
+    /// service's server with a live code, a photo and a plan, and the watch
+    /// mirrors it. Backed by a `SportsProvider` in the shared Kotlin core;
+    /// the choice says which one.
+    case account(ProviderChoice)
+    /// A code printed on a card, added by the person - read off a photo or
+    /// typed in - and kept on the device. Fixed, so it never needs a network.
+    case staticCode
+}
+
+/// One kind of card the wallet knows.
+///
+/// The card system's single list of what it can hold. The wallet, Add a card,
+/// the default-card setting and the watch's list ask this registry what
+/// exists and how to show it, rather than knowing about MultiSport by name -
+/// so another service is another `CardType` here (and, for an account, its
+/// `SportsProvider` adapter in the shared core), not edits across screens.
+struct CardType: Identifiable, Equatable {
+    /// Stable: it is what the default-card setting stores and what the watch
+    /// is sent, so it must not change once shipped.
+    let id: String
+    let name: String
+    /// The type's icon in the asset catalogue, once it has one. Until then,
+    /// `symbol` stands in.
+    let iconAsset: String?
+    let symbol: String
+    let origin: CardOrigin
+
+    /// What Add a card says under the name.
+    var addDetail: String {
+        isAccount
+            ? L("Sign in with your \(name) account. The card then works on your watch too.")
+            : L("Any card with a QR code or barcode on it.")
+    }
+
+    var isAccount: Bool {
+        if case .account = origin { return true }
+        return false
+    }
+
+    /// The icon, from the asset catalogue when the type has one.
+    var icon: Image {
+        if let iconAsset { return Image(iconAsset) }
+        return Image(systemName: symbol)
+    }
+}
+
+enum CardTypes {
+
+    static var multisport: CardType { CardType(
+        id: "multisport",
+        name: "MultiSport",
+        iconAsset: nil,
+        symbol: "figure.run",
+        origin: .account(.multisport)
+    ) }
+
+    /// The developer backend, standing in for an account service.
+    static var demo: CardType { CardType(
+        id: "demo",
+        name: "Demo",
+        iconAsset: nil,
+        symbol: "testtube.2",
+        origin: .account(.demo)
+    ) }
+
+    /// Any card with a fixed QR code or barcode on it. Computed, like the
+    /// others, so its name follows a change of the app's language.
+    static var other: CardType { CardType(
+        id: "other",
+        name: L("Other card"),
+        iconAsset: nil,
+        symbol: "qrcode",
+        origin: .staticCode
+    ) }
+
+    /// What Add a card offers, in order: the services by name, then Other.
+    /// One account at a time for now, so only the selected backend's type.
+    static var addable: [CardType] { [account, other] }
+
+    /// The account type behind the provider in use.
+    static var account: CardType { type(for: CoreEnvironment.provider) }
+
+    /// A type by its id, as stored for the default card or sent to the watch.
+    static func type(id: String) -> CardType? {
+        [multisport, demo, other].first { $0.id == id }
+    }
+
+    static func type(for provider: ProviderChoice) -> CardType {
+        switch provider {
+        case .multisport: return multisport
+        case .demo: return demo
+        }
+    }
+}
+
+/// One card in the wallet, whatever its type: what every screen that lists
+/// cards draws from.
+struct WalletEntry: Identifiable {
+    /// An account card's type id; a static card's own id.
+    let id: String
+    let type: CardType
+    let title: String
+    let subtitle: String
+    /// A short state worth showing beside the plan - active, suspended.
+    let status: String?
+    /// The service's own picture of the card, when it supplies one.
+    let art: URL?
+    /// The tile colour, as `RRGGBB`, for a card with no art.
+    let colorHex: String?
+    /// The card itself, for a static one.
+    let local: LocalCard?
+}
+
+extension CardModel {
+
+    /// Every card on this phone, account cards first, in the order the
+    /// wallet stacks them.
+    var walletEntries: [WalletEntry] {
+        var entries: [WalletEntry] = []
+        if isSignedIn {
+            let type = CardTypes.account
+            let card = snapshot?.card
+            let holder = card?.holderName ?? ""
+            entries.append(
+                WalletEntry(
+                    id: type.id,
+                    type: type,
+                    title: holder.isEmpty ? L("Membership card") : holder,
+                    subtitle: [type.name, card?.planName ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+                    status: accountStatus,
+                    art: card?.imageUrl.flatMap(URL.init(string:)),
+                    colorHex: nil,
+                    local: nil
+                )
+            )
+        }
+        for card in localCards {
+            entries.append(
+                WalletEntry(
+                    id: card.id,
+                    type: CardTypes.other,
+                    title: card.name,
+                    subtitle: card.note,
+                    status: nil,
+                    art: nil,
+                    colorHex: card.colorHex,
+                    local: card
+                )
+            )
+        }
+        return entries
+    }
+
+    private var accountStatus: String? {
+        if needsCardSetup { return L("Not set up") }
+        switch snapshot?.card.status.name {
+        case "ACTIVE": return L("Active")
+        case "SUSPENDED": return L("Suspended")
+        case "EXPIRED": return L("Expired")
+        default: return nil
+        }
+    }
+}

@@ -73,11 +73,12 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     /// The person's own cards and the default card, as the phone last sent
     /// them. Kept on disk so the list is there with no phone nearby. Not
     /// touched by a sign-out: these cards belong to no account.
-    func cachedWallet() -> (cards: [LocalCard], defaultCard: String?) {
+    func cachedWallet() -> (cards: [LocalCard], defaultCard: String?, accountType: String?) {
         let defaults = UserDefaults.standard
         let cards = WatchWallet.decode(defaults.array(forKey: WatchWallet.cardsKey)) ?? []
         let defaultCard = defaults.string(forKey: WatchWallet.defaultKey).flatMap { $0.isEmpty ? nil : $0 }
-        return (cards, defaultCard)
+        let accountType = defaults.string(forKey: WatchWallet.accountKey).flatMap { $0.isEmpty ? nil : $0 }
+        return (cards, defaultCard, accountType)
     }
 
     private var session: WCSession?
@@ -492,6 +493,7 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         guard stamp >= held else { return }
         defaults.set(rows, forKey: WatchWallet.cardsKey)
         defaults.set(payload[WatchWallet.defaultKey] as? String ?? "", forKey: WatchWallet.defaultKey)
+        defaults.set(payload[WatchWallet.accountKey] as? String ?? "", forKey: WatchWallet.accountKey)
         defaults.set(NSNumber(value: stamp), forKey: WatchWallet.stampKey)
         onWallet?()
     }
