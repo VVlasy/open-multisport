@@ -1,5 +1,7 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.cards.CardTypes
+import app.openmultisport.android.cards.DefaultCard
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.clickable
@@ -125,6 +127,14 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     var showThemePicker by remember { mutableStateOf(false) }
     var showRegionPicker by remember { mutableStateOf(false) }
     var showProviderPicker by remember { mutableStateOf(false) }
+    var showDefaultCardPicker by remember { mutableStateOf(false) }
+    var defaultCard by remember { mutableStateOf(DefaultCard.stored(context)) }
+    val localCards by viewModel.localCards.collectAsStateWithLifecycle()
+    // Every card in the wallet, by the id the default is stored as.
+    val accountType = CardTypes.account(facts.providerChoice)
+    val cardChoices: List<Pair<String, String>> =
+        (if (isSignedIn) listOf(accountType.id to accountType.name()) else emptyList()) +
+            localCards.map { it.id to it.name }
     var showDeviceModePicker by remember { mutableStateOf(false) }
     var showPhotoOverridePicker by remember { mutableStateOf(false) }
     var photoOverride by remember { mutableStateOf(viewModel.photoStatusOverrideName) }
@@ -214,6 +224,16 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                         label = stringResource(R.string.region),
                         value = CoreEnvironment.currentRegion(context)?.displayName ?: "—",
                     ) { showRegionPicker = true }
+                }
+            }
+
+            // Which card opens first, once there is more than one to choose from.
+            if (cardChoices.size > 1) {
+                SettingsSection(title = stringResource(R.string.tab_card), footer = stringResource(R.string.settings_default_card_footer)) {
+                    PickerRow(
+                        label = stringResource(R.string.settings_default_card),
+                        value = cardChoices.firstOrNull { it.first == DefaultCard.resolve(defaultCard, cardChoices.map { c -> c.first }) }?.second ?: "—",
+                    ) { showDefaultCardPicker = true }
                 }
             }
 
@@ -525,6 +545,19 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
         ) { code ->
             showRegionPicker = false
             if (code != null && code != CoreEnvironment.region(context)) viewModel.changeRegion(code)
+        }
+    }
+    if (showDefaultCardPicker) {
+        ChoiceDialog(
+            title = stringResource(R.string.settings_default_card),
+            options = cardChoices.map { (id, name) -> id to name },
+            selected = DefaultCard.resolve(defaultCard, cardChoices.map { it.first }),
+            onDismiss = { showDefaultCardPicker = false },
+        ) { id ->
+            showDefaultCardPicker = false
+            DefaultCard.set(context, id)
+            defaultCard = id
+            link.sendWallet()
         }
     }
     if (showProviderPicker) {

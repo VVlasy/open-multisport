@@ -331,4 +331,6 @@
     <string name="settings_photo_override_footer">Vynucený stav fotografie platí pro všechny obrazovky i hodinky, dokud ho nevrátíte na odpověď serveru.</string>
     <string name="demo_refuse_next_visit">Odmítnout příští vstup</string>
     <string name="failed_visit_title_fallback">Vstup odmítnut</string>
+    <string name="settings_default_card">Výchozí karta</string>
+    <string name="settings_default_card_footer">Otevře se jako první v aplikaci i na hodinkách. Hodinky za ní zobrazí seznam ostatních karet.</string>
 </resources>

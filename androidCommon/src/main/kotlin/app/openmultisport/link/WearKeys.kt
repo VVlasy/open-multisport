@@ -56,6 +56,31 @@ object WearKeys {
      */
     const val PREFERENCES_PATH: String = "/open-multisport/preferences"
 
+    /**
+     * Phone → watch: the person's own cards, which card opens first and the
+     * account card's type, on a retained item of their own - the watch lists
+     * the whole wallet, not only the account card. Latest value wins: it is
+     * always the whole wallet, so a card deleted on the phone goes from the
+     * wrist with the next item. No custody in it; safe to write at any time.
+     */
+    const val WALLET_PATH: String = "/open-multisport/wallet"
+
+    /** The cards, a `DataMap` list; each with the [CARD_ID]… fields below. */
+    const val WALLET_CARDS: String = "walletCards"
+
+    /** The default card's id - an account type id or a card's own id - or empty. */
+    const val WALLET_DEFAULT: String = "walletDefault"
+
+    /** The account card's type id (`multisport`, `demo`), so the wrist can name it. */
+    const val WALLET_ACCOUNT: String = "walletAccount"
+
+    const val CARD_ID: String = "id"
+    const val CARD_NAME: String = "name"
+    const val CARD_PAYLOAD: String = "payload"
+    const val CARD_SYMBOLOGY: String = "symbology"
+    const val CARD_NOTE: String = "note"
+    const val CARD_COLOR: String = "color"
+
     /** Holder photo, as a Data Layer `Asset` (JPEG, see [WatchImages]). */
     const val AVATAR: String = "avatar"
 

@@ -164,6 +164,16 @@ class WatchReceiver(context: Context) {
         }
     }
 
+    /**
+     * The phone's wallet: its own cards, the default card, the account's
+     * type. Always the whole wallet, and the Data Layer keeps only the latest
+     * item, so it replaces what is on disk outright.
+     */
+    fun adoptWallet(map: DataMap) {
+        store.writeWallet(map)
+        WearState.changed()
+    }
+
     /** The phone's language and look, adopted as this watch's own. Last in wins; nothing is stamped. */
     fun adoptPreferences(map: DataMap) {
         adoptLanguage(map)

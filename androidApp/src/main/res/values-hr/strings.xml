@@ -331,4 +331,6 @@
     <string name="settings_photo_override_footer">Prisilni status fotografije vrijedi za sve zaslone i sat dok ga ne vratite na odgovor poslužitelja.</string>
     <string name="demo_refuse_next_visit">Odbij sljedeći ulaz</string>
     <string name="failed_visit_title_fallback">Ulaz odbijen</string>
+    <string name="settings_default_card">Zadana kartica</string>
+    <string name="settings_default_card_footer">Otvara se prva u aplikaciji i na satu. Sat iza nje prikazuje popis ostalih kartica.</string>
 </resources>

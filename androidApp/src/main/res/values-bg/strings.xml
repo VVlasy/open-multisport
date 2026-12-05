@@ -331,4 +331,6 @@
     <string name="settings_photo_override_footer">Принудителният статус на снимката важи за всички екрани и часовника, докато не го върнете към отговора на сървъра.</string>
     <string name="demo_refuse_next_visit">Откажи следващия вход</string>
     <string name="failed_visit_title_fallback">Отказан вход</string>
+    <string name="settings_default_card">Карта по подразбиране</string>
+    <string name="settings_default_card_footer">Отваря се първа в приложението и на часовника. Часовникът показва останалите карти в списък зад нея.</string>
 </resources>

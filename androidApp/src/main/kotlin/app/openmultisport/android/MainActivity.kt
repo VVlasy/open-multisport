@@ -1,5 +1,6 @@
 package app.openmultisport.android
 
+import app.openmultisport.android.cards.DefaultCard
 import app.openmultisport.android.cards.CardTypes
 import android.content.Context
 import android.os.Bundle
@@ -146,8 +147,25 @@ private fun AppRoot(viewModel: CardViewModel) {
 
     val hasCards = isSignedIn || localCards.isNotEmpty()
 
+    // Once per launch the default card opens - the one chosen in Settings,
+    // else the first in the wallet. Saved, so a recreation does not reopen it.
+    var openedDefault by rememberSaveable { mutableStateOf(false) }
     // A new account lands on its card: that is what signing in was for.
     LaunchedEffect(isSignedIn) {
+        if (!openedDefault) {
+            openedDefault = true
+            val accountId = CardTypes.account(facts.providerChoice).id
+            val ids = (if (isSignedIn) listOf(accountId) else emptyList()) + localCards.map { it.id }
+            val stored = DefaultCard.stored(context)
+            val first = DefaultCard.resolve(stored, ids)
+            // With no choice made and no account, the wallet itself greets.
+            if (first != null && (isSignedIn || stored == first)) {
+                selectedTab = Tab.CARDS.ordinal
+                openCard = if (first == accountId) OPEN_MEMBERSHIP else first
+            }
+            if (isSignedIn) viewModel.refreshUnseenCount()
+            return@LaunchedEffect
+        }
         if (isSignedIn) {
             membershipStep = null
             selectedTab = Tab.CARDS.ordinal

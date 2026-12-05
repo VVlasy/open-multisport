@@ -357,4 +357,6 @@
     <string name="settings_photo_override_footer">The photo status override applies to every screen and the watch until it is set back to the server\'s answer.</string>
     <string name="demo_refuse_next_visit">Refuse the next visit</string>
     <string name="failed_visit_title_fallback">Check-in refused</string>
+    <string name="settings_default_card">Default card</string>
+    <string name="settings_default_card_footer">Opens first in the app and on the watch. The watch lists the other cards behind it.</string>
 </resources>

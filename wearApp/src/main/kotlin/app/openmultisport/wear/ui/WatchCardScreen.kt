@@ -392,7 +392,7 @@ private fun RefreshButton(isRefreshing: Boolean, onClick: () -> Unit, modifier: 
 }
 
 @Composable
-private fun WearCode(code: RenderedCode) {
+internal fun WearCode(code: RenderedCode) {
     val linear = BarcodeRenderer.isLinear(code.symbology)
     val bitmap = remember(code.payload, code.symbology) {
         BarcodeRenderer.bitmap(code, if (linear) 400 else 300, if (linear) 160 else 300)
