@@ -34,7 +34,12 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 STORE = ROOT / "build" / "store"
 ICON = ROOT / "iosApp/OpenMultisport/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
-NAME = "Open Multisport"
+# The name, from brand.properties - see that file.
+NAME = next(
+    line.split("=", 1)[1].strip()
+    for line in (ROOT / "brand.properties").read_text().splitlines()
+    if line.startswith("brand.displayName=")
+)
 LANGS = ["en", "cs", "sk", "bg", "hr", "tr"]
 
 # The line under the name. Not the store subtitle, which has 30 characters

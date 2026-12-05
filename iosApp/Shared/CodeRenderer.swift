@@ -13,8 +13,9 @@ import SwiftUI
 /// and a watch that cannot draw the code has no reason to exist. Drawing it
 /// ourselves on the phone too means both screens show the same modules.
 ///
-/// The remaining symbologies still go through Core Image, so they render on the
-/// phone and fall back to the payload as text on the watch. See docs/WATCH.md.
+/// The remaining symbologies still go through Core Image on the phone. On the
+/// watch Code 128 (and EAN-13, drawn as Code 128 as on the phone) comes from
+/// `Code128`; the rest fall back to the payload as text. See docs/WATCH.md.
 ///
 /// The symbology is matched on the Kotlin enum's `name` rather than on the
 /// bridged Swift case, because Kotlin/Native's enum-name mangling is one more
@@ -51,7 +52,43 @@ enum CodeRenderer {
             guard let code = QRCode.encode(payload, correction: .medium) else { return nil }
             return bitmap(code)
         }
+        #if canImport(CoreImage)
         return coreImage(payload: payload, symbology: symbology, scale: scale)
+        #else
+        // No Core Image on the watch: Code 128 from our own encoder, so a
+        // barcode card is a barcode on the wrist too. EAN-13 goes the same
+        // way it does on the phone, as Code 128 of its digits.
+        if symbology == "CODE_128" || symbology == "EAN_13",
+           let modules = Code128.modules(for: payload) {
+            return bitmap(bars: modules)
+        }
+        return nil
+        #endif
+    }
+
+    /// A linear code, one pixel per module across and a third of its width
+    /// tall, which the view scales up with nearest-neighbour like the QR.
+    private static func bitmap(bars: [Bool]) -> CGImage? {
+        let width = bars.count
+        let height = max(24, width / 3)
+        var row = [UInt8](repeating: 255, count: width)
+        for (x, isBar) in bars.enumerated() where isBar { row[x] = 0 }
+        let pixels = [UInt8]((0..<height).flatMap { _ in row })
+        guard let data = CFDataCreate(nil, pixels, pixels.count),
+              let provider = CGDataProvider(data: data) else { return nil }
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 8,
+            bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
     }
 
     /// One byte per module plus the four-module quiet zone the spec asks for.

@@ -1,1 +1,1 @@
-posilňovňa,vstup,karta,apple watch,fitnes,peňaženka,qr,čip,cvičenie,členstvo
+posilňovňa,karta,peňaženka,čiarový kód,qr,vstup,apple watch,fitness,členstvo

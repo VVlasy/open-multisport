@@ -1,5 +1,7 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.cards.CardType
+import app.openmultisport.android.cards.CardTypeBadge
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -9,6 +11,7 @@ import android.graphics.Bitmap
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import app.openmultisport.android.CachedRemoteImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -110,10 +113,23 @@ fun Context.findActivity(): Activity? {
  * scroll away.
  */
 @Composable
-fun Masthead() {
+fun Masthead(title: String? = null, artUrl: String? = null, type: CardType? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AppMark(size = 34.dp)
-        Text(stringResource(R.string.app_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        // A provider's card wears the provider's masthead: its card art and
+        // its name. The app's own mark stands in until the art has downloaded.
+        if (type != null) {
+            CardTypeBadge(type, 34.dp)
+        } else if (artUrl != null) {
+            CachedRemoteImage(
+                artUrl,
+                contentDescription = null,
+                modifier = Modifier.width(53.dp).height(34.dp).clip(RoundedCornerShape(6.dp)),
+                contentScale = ContentScale.Crop,
+            ) { AppMark(size = 34.dp) }
+        } else {
+            AppMark(size = 34.dp)
+        }
+        Text(title ?: stringResource(R.string.app_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
     }
 }
 

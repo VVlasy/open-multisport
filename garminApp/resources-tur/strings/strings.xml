@@ -1,0 +1,31 @@
+<strings>
+    <string id="AppName" scope="glance">Fitnesska</string>
+    <string id="NoCard" scope="glance">Kart yok</string>
+    <string id="NoCardDetail">Telefonunuzda Fitnesska'ya giriş yapın, kart buraya kendiliğinden gelir.</string>
+    <string id="CardElsewhere">Kart başka bir cihazda</string>
+    <string id="CardElsewhereDetail">Kart başka bir cihazda etkinleştirildi, bu yüzden bu saatten bir kod reddedilir. Telefonunuzdan yeniden kurun.</string>
+    <string id="NotSetUp">Kart henüz kurulmadı</string>
+    <string id="NotSetUpDetail">Kart henüz hiçbir cihazda kurulmadı. Kurulumu telefonunuzda tamamlayın.</string>
+    <string id="CardRemoved" scope="glance">Kart kaldırıldı</string>
+    <string id="CardRemovedDetail">Bu kart artık bu saatte etkin değil. Geri getirmek için telefonunuzda Fitnesska'yı açın.</string>
+    <string id="CodeTooLong">Kod çizilemiyor</string>
+    <string id="PreparingCode">Kodunuz hazırlanıyor…</string>
+    <string id="Inactive">Kart etkin değil</string>
+    <string id="CodeHere">Etkin · kod bu saatte</string>
+    <string id="CodeWithheld">Kod bekletiliyor · kod sayfasına bakın</string>
+    <string id="StatusActive">Etkin</string>
+    <string id="StatusSuspended">Askıda</string>
+    <string id="StatusExpired">Süresi dolmuş</string>
+    <string id="StatusUnknown">Durum bilinmiyor</string>
+    <string id="LeftThisPeriod" scope="glance">Bu dönemde $1$ kaldı</string>
+    <string id="VisitsUsed">$1$ ziyaret</string>
+    <string id="PhotoRejected">Fotoğraf reddedildi</string>
+    <string id="PhotoRejectedDetail">Kartınızdaki fotoğraf reddedildi. Telefonunuzda değiştirin; yenisi kabul edilir edilmez kod buraya geri gelir.</string>
+    <string id="PhotoPending">Fotoğraf doğrulama bekliyor</string>
+    <string id="PhotoPendingDetail">Fotoğrafınız henüz kontrol edilmedi. O zamana kadar kartı telefonunuzda kullanın.</string>
+    <string id="PhotoRejectedLine">Fotoğraf reddedildi · telefonda düzeltin</string>
+    <string id="PhotoPendingLine">Fotoğraf doğrulama bekliyor</string>
+    <string id="WaitingForCard">Kart bekleniyor</string>
+    <string id="WaitingForCardDetail">Kartı buraya göndermek için Garmin Connect açıkken telefonunuzda Fitnesska'yı açın.</string>
+    <string id="CardReady" scope="glance">Kart hazır</string>
+</strings>

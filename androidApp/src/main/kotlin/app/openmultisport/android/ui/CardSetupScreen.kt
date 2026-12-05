@@ -363,7 +363,7 @@ fun CardSetupScreen(viewModel: CardViewModel, onDismiss: () -> Unit) {
                             ) {
                                 Icon(Icons.Default.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(12.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.about_terms), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.setup_terms), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                         ToggleRow(stringResource(R.string.setup_marketing), marketingAccepted, muted = true) { marketingAccepted = it }

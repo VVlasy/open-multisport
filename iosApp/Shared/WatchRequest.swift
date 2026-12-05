@@ -12,21 +12,16 @@ enum WatchRequest {
     static let key = "request"
 
     /// Which Apple Watch is speaking. An iPhone can be paired with several, and
-    /// WatchConnectivity does not say which one a payload came from.
+    /// WatchConnectivity does not say which one a payload came from. Sent for
+    /// diagnostics; every watch is a mirror, so the phone treats them alike.
     static let deviceKey = "device"
 
     /// "Send me a fresh snapshot."
     static let snapshot = "snapshot"
 
-    /// "I am still here, and I still have the card." Carries no data - the
-    /// phone only needs to know the watch spoke, so that `recordWatchContact`
-    /// keeps the 48-hour revoke window honest.
+    /// "I am still here." Carries no data - the phone only needs to know the
+    /// watch spoke, for the "last checked in" line in Settings.
     static let checkIn = "checkin"
-
-    /// Phone to watch. Its only job is to be delivered: the completion callback
-    /// on the transfer is proof the watch received something, which is contact
-    /// evidence that needs nobody to open an app.
-    static let ping = "ping"
 
     static func isSnapshotRequest(_ payload: [String: Any]) -> Bool {
         payload[key] as? String == snapshot
@@ -34,10 +29,6 @@ enum WatchRequest {
 
     static func isCheckIn(_ payload: [String: Any]) -> Bool {
         payload[key] as? String == checkIn
-    }
-
-    static func deviceId(_ payload: [String: Any]) -> String? {
-        payload[deviceKey] as? String
     }
 
     static func payload(_ kind: String, deviceId: String? = nil) -> [String: Any] {

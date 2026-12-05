@@ -1,54 +1,141 @@
 import Shared
 import SwiftUI
 
+/// The phone app's root: the wallet, with the cards behind it.
+///
+/// The wallet is the home screen whenever there is anything in it - a
+/// provider account, or a card of the person's own - and a welcome screen
+/// stands in until then. A provider account is one more way to add a card,
+/// so the region pick and the sign-in are steps of "add a card" and not a
+/// gate in front of the app. Signing out empties one slot, not the wallet.
 struct RootView: View {
     @EnvironmentObject private var model: CardModel
+    @EnvironmentObject private var connectivity: PhoneConnectivity
+    /// Once per launch: backing out to the wallet has to stay at the wallet.
+    @State private var didOpenDefault = false
     @State private var unseenCount: Int = 0
     @State private var selectedTab = 0
-    @State private var needsRegion = !CoreEnvironment.hasSelectedRegion
+    /// Which card is open on the Cards tab: nil for the wallet,
+    /// the account type's id for the account card, else a local card's id -
+    /// the ids `walletEntries` uses.
+    @State private var openCard: String?
+    @State private var membershipStep: MembershipStep?
+    @State private var showAddChooser = false
+    @State private var editor: EditorRequest?
+    @State private var showSettings = false
     @State private var showsLanguageOffer = false
     @State private var offeredLanguage: AppLanguage?
     @AppStorage("languageRevision") private var languageRevision = 0
 
+    private static var membershipCard: String { CardTypes.account.id }
+
+    /// Adding a membership card: the region first, then the account.
+    private enum MembershipStep: Identifiable {
+        case region, signIn
+        var id: Self { self }
+    }
+
+    private struct EditorRequest: Identifiable {
+        let id = UUID()
+        let initial: LocalCard?
+        let scanFirst: Bool
+    }
+
     var body: some View {
         Group {
-            if model.isSignedIn {
+            if model.hasCards {
                 TabView(selection: tabSelection) {
-                    CardScreen()
-                        .tabItem { Label("Card", systemImage: "qrcode") }
+                    cardsTab
+                        .tabItem { Label("Cards", systemImage: "creditcard") }
                         .tag(0)
-                    NotificationsScreen(unseenCount: $unseenCount)
-                        .tabItem { Label("Alerts", systemImage: "bell") }
-                        .badge(unseenCount)
-                        .tag(1)
-                    SettingsScreen()
+                    if model.isSignedIn {
+                        NotificationsScreen(unseenCount: $unseenCount)
+                            .tabItem { Label("Alerts", systemImage: "bell") }
+                            .badge(unseenCount)
+                            .tag(1)
+                    }
+                    SettingsScreen(onAddMembership: { startMembership() })
                         .tabItem { Label("Settings", systemImage: "gearshape") }
                         .tag(2)
                 }
-                .task { await refreshUnseenCount() }
+                .task(id: model.isSignedIn) { await refreshUnseenCount() }
             } else {
-                SignInScreen()
+                WelcomeScreen(
+                    onAdd: { showAddChooser = true },
+                    onOpenSettings: { showSettings = true }
+                )
             }
         }
-        // A new session starts on the card. Remembering the tab across a launch
-        // is right; resuming "wherever I was when I signed out" is not, and it
-        // landed a fresh sign-in on Settings or Alerts rather than on the one
-        // screen the app exists for.
-        .onChange(of: model.isSignedIn) { _, signedIn in
-            if signedIn { selectedTab = 0 }
+        // The default card opens first, chosen in Settings - the same card
+        // the watch opens on. With one card there is nothing to choose
+        // between, and the wallet shows as it always has.
+        .onAppear {
+            guard !didOpenDefault else { return }
+            didOpenDefault = true
+            let ids = model.walletEntries.map(\.id)
+            guard ids.count > 1 else { return }
+            openCard = DefaultCard.resolve(stored: DefaultCard.stored, entryIds: ids)
         }
-        // First launch: choose a region before anything else. Picking one
-        // selects the MultiSport backend for that country.
-        .fullScreenCover(isPresented: $needsRegion) {
-            RegionPickerScreen(onSelect: { code in
-                CoreEnvironment.region = code
-                CoreEnvironment.provider = .multisport
-                model.replaceClient(CoreEnvironment.rebuildClient())
-                needsRegion = false
-                offerRegionLanguage(for: code)
-                Task { await model.load() }
+        // The watch lists the person's own cards too, so every change to
+        // them goes to the wrist.
+        .onChange(of: model.localCards) { _, _ in connectivity.sendPreferences() }
+        // A new account opens on its card; a sign-out that empties the wallet
+        // falls back to the welcome screen on its own, and one that does not
+        // falls back to the wallet, where the remaining cards are.
+        .onChange(of: model.isSignedIn) { _, signedIn in
+            if signedIn {
+                membershipStep = nil
+                selectedTab = 0
+                openCard = Self.membershipCard
+            } else if openCard == Self.membershipCard {
+                openCard = nil
+                if selectedTab == 1 { selectedTab = 0 }
+            }
+        }
+        .sheet(isPresented: $showAddChooser) {
+            AddCardChooser(
+                isInWallet: { type in model.walletEntries.contains { $0.type.id == type.id } }
+            ) { choice in
+                showAddChooser = false
+                // A beat after the dismissal: two sheets presented from the
+                // same view in one runloop turn and the second is swallowed.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    switch choice {
+                    case .scan: editor = EditorRequest(initial: nil, scanFirst: true)
+                    case .manual: editor = EditorRequest(initial: nil, scanFirst: false)
+                    case .membership: startMembership()
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $editor) { request in
+            LocalCardEditor(initial: request.initial, scanFirst: request.scanFirst) { saved in
+                selectedTab = 0
+                openCard = saved.id
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsScreen(onClose: { showSettings = false }, onAddMembership: {
+                showSettings = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { startMembership() }
             })
-            .interactiveDismissDisabled()
+        }
+        // The region, then the account. Picking a region selects the
+        // provider's backend for that country.
+        .fullScreenCover(item: $membershipStep) { step in
+            switch step {
+            case .region:
+                RegionPickerScreen(onSelect: { code in
+                    CoreEnvironment.region = code
+                    CoreEnvironment.provider = .multisport
+                    model.replaceClient(CoreEnvironment.rebuildClient())
+                    offerRegionLanguage(for: code)
+                    membershipStep = .signIn
+                }, showsCancel: true)
+            case .signIn:
+                SignInScreen(onCancel: { membershipStep = nil })
+            }
         }
         // Asked rather than done: somebody with a Czech card and an English
         // phone has chosen English on purpose, and a first launch that silently
@@ -67,6 +154,26 @@ struct RootView: View {
         }
     }
 
+    /// The Cards tab: the wallet, or the one card that is open over it.
+    @ViewBuilder
+    private var cardsTab: some View {
+        if openCard == Self.membershipCard, model.isSignedIn {
+            CardScreen(onBack: { openCard = nil })
+        } else if let id = openCard, let card = model.localCards.first(where: { $0.id == id }) {
+            LocalCardScreen(card: card, onBack: { openCard = nil })
+        } else {
+            WalletScreen(
+                onOpenMembership: { openCard = Self.membershipCard },
+                onOpenLocal: { openCard = $0.id },
+                onAdd: { showAddChooser = true }
+            )
+        }
+    }
+
+    private func startMembership() {
+        membershipStep = .region
+    }
+
     /// Refuses tab changes while the card belongs to another phone.
     ///
     /// The bar stays on screen - hiding it moved the layout and told the user
@@ -82,7 +189,7 @@ struct RootView: View {
         Binding(
             get: { selectedTab },
             set: { newValue in
-                guard !model.isRegisteredElsewhere else { return }
+                guard !(model.isRegisteredElsewhere && openCard == Self.membershipCard) else { return }
                 selectedTab = newValue
             }
         )
@@ -99,18 +206,27 @@ struct RootView: View {
     }
 
     private func refreshUnseenCount() async {
+        guard model.isSignedIn else {
+            unseenCount = 0
+            return
+        }
         let count = (try? await model.client.fetchUnseenCount()) ?? 0
         unseenCount = Int(count)
     }
 }
 
+/// Signing in to a provider account, as the last step of adding its card.
 struct SignInScreen: View {
     @EnvironmentObject private var model: CardModel
+    var onCancel: (() -> Void)?
     @State private var identifier = ""
     @State private var secret = ""
     @State private var error: String?
     @State private var isWorking = false
     @State private var showSettings = false
+
+    private var providerName: String { CoreEnvironment.provider.displayName }
+
     /// This region's own sign-up page, when its address is known.
     private var signUpURL: URL? {
         guard let code = CoreEnvironment.region,
@@ -131,11 +247,12 @@ struct SignInScreen: View {
                             .resizable()
                             .scaledToFit()
                             .frame(width: 76, height: 76)
-                        Text("OpenMultisport")
+                        Text("Membership card")
                             .font(.title2.weight(.semibold))
-                        Text("Your MultiSport code, on your wrist.")
+                        Text("Sign in with your \(providerName) account to add its card.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -149,7 +266,7 @@ struct SignInScreen: View {
                     // tap away. Matching a *particular* site's saved login
                     // would need the Associated Domains entitlement plus an
                     // apple-app-site-association file on that site naming this
-                    // app - which only MultiSport could publish.
+                    // app - which only the provider could publish.
                     TextField("Email", text: $identifier)
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
@@ -174,7 +291,7 @@ struct SignInScreen: View {
                             Spacer()
                             Link(destination: url) {
                                 HStack(spacing: 3) {
-                                    Text("Don't have a MultiSport account?")
+                                    Text("Don't have an account yet?")
                                     Image(systemName: "arrow.up.right")
                                 }
                                 .font(.footnote)
@@ -202,36 +319,47 @@ struct SignInScreen: View {
                     .listRowBackground(Color.red.opacity(0.09))
                 }
 
-                Button {
-                    Task { await submit() }
-                } label: {
-                    // An explicit image + text, not a Label: a Label inside a
-                    // width-filling prominent button drops its icon under
-                    // layout pressure on some devices, which is where the
-                    // arrow went missing.
-                    HStack(spacing: 6) {
-                        if isWorking {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "arrow.right.circle.fill")
-                            Text("Sign in")
+                Section {
+                    Button {
+                        Task { await submit() }
+                    } label: {
+                        // An explicit image + text, not a Label: a Label inside a
+                        // width-filling prominent button drops its icon under
+                        // layout pressure on some devices, which is where the
+                        // arrow went missing.
+                        HStack(spacing: 6) {
+                            if isWorking {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "arrow.right.circle.fill")
+                                Text("Sign in")
+                            }
                         }
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
                     }
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
+                    .buttonStyle(.borderedProminent)
+                    // Empty fields are answered here rather than by the server,
+                    // which replies to them with `invalid_request` and a link to
+                    // OpenIddict's documentation.
+                    .disabled(isWorking || identifier.isEmpty || secret.isEmpty)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                } footer: {
+                    // Said here, where the credentials are typed: whose server
+                    // they go to, and whose app this is not.
+                    Text("\(Brand.name) is an independent app, not affiliated with or endorsed by \(providerName). \(providerName) is a trademark of its owner. Your credentials go only to \(providerName)'s own server.")
+                        .padding(.top, 8)
                 }
-                .buttonStyle(.borderedProminent)
-                // Empty fields are answered here rather than by the server,
-                // which replies to them with `invalid_request` and a link to
-                // OpenIddict's documentation.
-                .disabled(isWorking || identifier.isEmpty || secret.isEmpty)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-                .disabled(identifier.isEmpty || isWorking)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let onCancel {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", action: onCancel)
+                    }
+                }
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 6) {
                         Image("AppMark")
@@ -239,18 +367,18 @@ struct SignInScreen: View {
                             .scaledToFit()
                             .frame(width: 22, height: 22)
                             .clipShape(RoundedRectangle(cornerRadius: 5))
-                        Text("OpenMultisport")
+                        Text(verbatim: Brand.name)
                             .font(.headline)
                     }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: {
                         Image(systemName: "gearshape")
                     }
                 }
             }
             .sheet(isPresented: $showSettings) {
-                SettingsScreen()
+                SettingsScreen(onClose: { showSettings = false })
             }
         }
     }
@@ -282,8 +410,8 @@ struct SignInScreen: View {
             return L("Enter your email and password.")
         case "Too many attempts. Wait a moment and try again.":
             return L("Too many attempts. Wait a moment and try again.")
-        case "MultiSport's server had a problem. Try again shortly.":
-            return L("MultiSport's server had a problem. Try again shortly.")
+        case "The provider's server had a problem. Try again shortly.":
+            return L("The provider's server had a problem. Try again shortly.")
         default: return message
         }
     }

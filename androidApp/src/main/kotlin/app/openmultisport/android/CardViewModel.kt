@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.openmultisport.core.OpenMultisportClient
-import app.openmultisport.core.model.CardLocation
+import app.openmultisport.core.cards.LocalCard
 import app.openmultisport.core.model.CardSetupOutcome
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CheckInCredential
@@ -17,7 +17,6 @@ import app.openmultisport.core.model.Outcome
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.provider.demo.DemoBackend
-import app.openmultisport.core.sync.WatchSync
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,8 +31,8 @@ import kotlinx.coroutines.launch
  * It keeps two things apart on purpose: the snapshot, which changes when the
  * network says so, and the rendered code, which changes with the clock alone.
  * Everything a screen branches on beyond those two is published as [Facts],
- * recomputed whenever anything that feeds it changes - custody, the device
- * binding and the photo status are all computed reads on the client, and a
+ * recomputed whenever anything that feeds it changes - the device binding
+ * and the photo status are all computed reads on the client, and a
  * stored copy would sit there being wrong.
  */
 class CardViewModel(application: Application) : AndroidViewModel(application) {
@@ -48,7 +47,6 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     data class Facts(
-        val cardLocation: CardLocation = CardLocation.PHONE,
         /** True once the card has been activated on some other device, which retires this phone and its watch together. */
         val isDeviceSuperseded: Boolean = false,
         val supersededByDeviceId: String? = null,
@@ -61,7 +59,6 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         val isPhotoRejected: Boolean = false,
         /** Pending, re-verification or rejected: the watch refuses to draw a code in any of these. */
         val isPhotoUnvalidated: Boolean = false,
-        val canRevokeFromWatch: Boolean = false,
         /** Which install the card is registered to, as far as this device knows without asking. */
         val registeredInstallationId: String? = null,
         val bindingInstallationId: String? = null,
@@ -75,9 +72,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         val installationId: String = "",
         val isReviewMode: Boolean = false,
         val providerChoice: ProviderChoice = ProviderChoice.MULTISPORT,
-    ) {
-        val isCardOnWatch: Boolean get() = cardLocation == CardLocation.WATCH
-    }
+    )
 
     companion object {
         /**
@@ -93,6 +88,9 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     private val app: Application get() = getApplication()
     private var client: OpenMultisportClient = CoreEnvironment.client(application)
     val link: WearLink = WearLink.get(application)
+
+    /** Garmin watches: mirrors like the Wear OS watch, reached through Garmin Connect. */
+    val garmin: GarminLink = GarminLink.get(application)
 
     private val _snapshot = MutableStateFlow<CardSnapshot?>(null)
     val snapshot: StateFlow<CardSnapshot?> = _snapshot.asStateFlow()
@@ -132,6 +130,14 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     val avatarRevision: StateFlow<Int> = _avatarRevision.asStateFlow()
 
     /**
+     * The person's own cards - scanned or typed in, no account behind them.
+     * Read from the store on every change rather than cached, because the
+     * store is the truth and the list is tiny.
+     */
+    private val _localCards = MutableStateFlow(CoreEnvironment.localCards(application).list())
+    val localCards: StateFlow<List<LocalCard>> = _localCards.asStateFlow()
+
+    /**
      * Once-per-run UI flags. On the model rather than in screen state,
      * because the language switch recreates the Activity - and flags that die
      * with it meant every switch re-announced the "card is elsewhere" sheet.
@@ -155,7 +161,6 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         }
         publishFacts()
         viewModelScope.launch { link.snapshotEvents.collect { apply(it, syncWatch = false) } }
-        viewModelScope.launch { link.custodyRevision.collect { publishFacts() } }
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────
@@ -338,55 +343,6 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         publishFacts()
     }
 
-    // ── Custody ───────────────────────────────────────────────────────
-
-    /**
-     * Custody is not flipped here. The link moves it only when the watch
-     * confirms delivery - until then the card stays usable on this phone, so
-     * a hand-off that never lands cannot strand it.
-     */
-    fun transferToWatch() {
-        val snapshot = _snapshot.value ?: return
-        if (_facts.value.needsCardSetup) return
-        link.sendTransfer(snapshot, client.storedCredentialsJson() ?: "")
-        publishFacts()
-    }
-
-    /**
-     * Local custody flips at once - the phone is the authority, and making it
-     * wait on a watch that might be in a drawer is how someone ends up with a
-     * card they cannot use anywhere. The sheet then waits for the watch to
-     * confirm it has let go.
-     */
-    fun reclaimToPhone() {
-        client.reclaimToPhone()
-        link.sendReclaim(client.custodyChangedAtMillis)
-        publishFacts()
-        _snapshot.value?.let { link.reconcile(it) }
-    }
-
-    /**
-     * The 48-hour rule: a watch that has not spoken for two days can have its
-     * card withdrawn, and the code comes back here.
-     */
-    fun revokeFromWatch() {
-        client.revokeFromWatch()
-        link.sendRevoke(WatchSync.REASON_WITHDRAWN, stamp = client.custodyChangedAtMillis)
-        publishFacts()
-    }
-
-    /**
-     * From REVOKED (or an unclear state) back to the phone. Deliberately not
-     * the same as [reclaimToPhone]: the watch has already been sent the
-     * revoke, so there is nothing to wait for and a second instruction would
-     * contradict it. The next sync makes the watch a mirror again.
-     */
-    fun useCardHereAgain() {
-        client.reclaimToPhone()
-        publishFacts()
-        _snapshot.value?.let { link.reconcile(it) }
-    }
-
     // ── Photo ─────────────────────────────────────────────────────────
 
     suspend fun photoChangeLimit(): String = client.fetchPhotoChangeLimit()
@@ -461,6 +417,18 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             loadNow(forceRefresh = true)
         }
         return outcome
+    }
+
+    // ── Local cards ───────────────────────────────────────────────────
+
+    fun saveLocalCard(card: LocalCard) {
+        CoreEnvironment.localCards(app).save(card)
+        _localCards.value = CoreEnvironment.localCards(app).list()
+    }
+
+    fun deleteLocalCard(id: String) {
+        CoreEnvironment.localCards(app).delete(id)
+        _localCards.value = CoreEnvironment.localCards(app).list()
     }
 
     // ── Notifications ─────────────────────────────────────────────────
@@ -568,7 +536,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
                 delay(OpenMultisportClient.FAILED_VISIT_POLL_MILLIS)
                 // Only while there is a code here a reader could have refused.
                 val facts = _facts.value
-                if (!client.isSignedIn || facts.needsCardSetup || facts.isCardOnWatch || _code.value == null) continue
+                if (!client.isSignedIn || facts.needsCardSetup || _code.value == null) continue
                 val refused = client.fetchFailedVisit() ?: continue
                 _failedVisit.value = refused
                 break
@@ -630,7 +598,6 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         val photo = snapshot?.photoVerificationStatus
         val credential = snapshot?.credential
         _facts.value = Facts(
-            cardLocation = client.cardLocation,
             isDeviceSuperseded = superseded,
             supersededByDeviceId = client.readDeviceBinding().supersededByInstallationId,
             needsCardSetup = needsSetup,
@@ -640,7 +607,6 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             isPhotoUnvalidated = photo == PhotoVerificationStatus.REJECTED ||
                 photo == PhotoVerificationStatus.UNVERIFIED ||
                 photo == PhotoVerificationStatus.REVERIFICATION,
-            canRevokeFromWatch = client.canRevokeAfterDisconnect(),
             registeredInstallationId = credential?.let { client.credentialDeviceId(it) }
                 ?: client.readDeviceBinding().installationId,
             bindingInstallationId = client.readDeviceBinding().installationId,

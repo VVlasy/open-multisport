@@ -1,25 +1,22 @@
 package app.openmultisport.android
 
 import android.content.Context
-import android.net.Uri
 import app.openmultisport.core.OpenMultisportClient
 import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.DeviceBindingChange
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.sync.WatchSync
+import app.openmultisport.link.Appearance
 import app.openmultisport.link.Localization
 import app.openmultisport.link.WatchImages
 import app.openmultisport.link.WearKeys
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
-import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataMap
-import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.PutDataMapRequest
-import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,13 +42,14 @@ import kotlinx.coroutines.tasks.await
  *
  * Which transport does what:
  *   - one **data item** at `WearKeys.CARD_PATH` - the latest snapshot and the
- *     latest custody instruction, replacing whatever was there. Delivered
+ *     latest custody instruction (card here, card elsewhere, signed out),
+ *     replacing whatever was there. Every watch mirrors it; the card never
+ *     leaves the phone. Delivered
  *     whenever the watch next connects; neither app has to be open. Every
  *     custody instruction is stamped, and the watch ignores a stale one, so
  *     the item being a single retained slot is safe.
  *   - one data item **per watch** at `WearKeys.WATCH_STATE_PATH_PREFIX` - the
- *     watch's own check-in, its acknowledgement of a hand-off, and its queued
- *     snapshot request. Guaranteed the same way, in the other direction.
+ *     watch's own check-in and its queued snapshot request. Guaranteed the same way, in the other direction.
  *   - **messages** - the live fast path for a snapshot request while both are
  *     connected. Never the only route to anything.
  */
@@ -67,10 +65,11 @@ class WearLink private constructor(context: Context) {
             }
 
         private const val PREFS = "open_multisport_wear"
-        private const val KEY_LAST_WATCH = "lastWatchDeviceId"
-        private const val KEY_PENDING_TRANSFER_STAMP = "pendingTransferStamp"
-        private const val KEY_PENDING_TRANSFER_DEVICE = "pendingTransferDevice"
-        private const val KEY_PENDING_RECLAIM_STAMP = "pendingReclaimStamp"
+        // Written by 1.2, which could hand the card to one watch. Cleared on
+        // first launch; nothing reads them.
+        private val LEGACY_KEYS = listOf(
+            "lastWatchDeviceId", "pendingTransferStamp", "pendingTransferDevice", "pendingReclaimStamp",
+        )
         private const val KEY_LAST_SYNCED = "lastSyncedAt"
     }
 
@@ -82,6 +81,9 @@ class WearLink private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val client: OpenMultisportClient get() = CoreEnvironment.client(app)
+
+    /** Garmin watches get the same three messages as the Wear OS watch, over their own link. */
+    private val garmin: GarminLink get() = GarminLink.get(app)
 
     /**
      * False until the first capability query has answered. Before that "no
@@ -101,31 +103,11 @@ class WearLink private constructor(context: Context) {
     private val _isWatchReachable = MutableStateFlow(false)
     val isWatchReachable: StateFlow<Boolean> = _isWatchReachable.asStateFlow()
 
-    /** The last watch to identify itself, so a transfer can be pinned to it. */
-    private val _lastWatchDeviceId = MutableStateFlow(prefs.getString(KEY_LAST_WATCH, null))
-    val lastWatchDeviceId: StateFlow<String?> = _lastWatchDeviceId.asStateFlow()
-
-    /**
-     * True while a hand-off is sent but not yet acknowledged. Custody only
-     * moves to the watch once this clears: flipping on send would stop the
-     * phone showing the code while the watch might never have received it,
-     * leaving the card on neither device.
-     */
-    private val _isTransferPending = MutableStateFlow(prefs.contains(KEY_PENDING_TRANSFER_STAMP))
-    val isTransferPending: StateFlow<Boolean> = _isTransferPending.asStateFlow()
-
-    private val _isReclaimPending = MutableStateFlow(prefs.contains(KEY_PENDING_RECLAIM_STAMP))
-    val isReclaimPending: StateFlow<Boolean> = _isReclaimPending.asStateFlow()
-
     private val _lastSyncedAt = MutableStateFlow(prefs.getLong(KEY_LAST_SYNCED, 0L).takeIf { it > 0 })
     val lastSyncedAt: StateFlow<Long?> = _lastSyncedAt.asStateFlow()
 
     private val _lastWatchContactAt = MutableStateFlow(client.watchLastContactMillis)
     val lastWatchContactAt: StateFlow<Long?> = _lastWatchContactAt.asStateFlow()
-
-    /** Bumped whenever custody changes from a background path, so the UI re-reads it. */
-    private val _custodyRevision = MutableStateFlow(0)
-    val custodyRevision: StateFlow<Int> = _custodyRevision.asStateFlow()
 
     /** Snapshots loaded on the watch's behalf, so a screen that is up can show them too. */
     private val _snapshotEvents = MutableSharedFlow<CardSnapshot>(extraBufferCapacity = 4)
@@ -135,46 +117,15 @@ class WearLink private constructor(context: Context) {
     private var isFetchingImage = false
     private var signOutAnnounced = false
 
-    /**
-     * The watch most recently heard from, holder or not. Distinct from
-     * [lastWatchDeviceId], which only ever holds an *admitted* watch and is
-     * what transfers are addressed to.
-     */
-    private var lastSpeakingWatchDeviceId: String? = null
-
     private val capabilityListener = CapabilityClient.OnCapabilityChangedListener { onCapabilityChanged(it) }
 
     /** Safe to call more than once; only the first call does anything. */
     fun activate() {
         if (activated) return
         activated = true
+        prefs.edit().apply { LEGACY_KEYS.forEach(::remove) }.apply()
         runCatching { capabilityClient.addListener(capabilityListener, WearKeys.WEAR_CAPABILITY) }
-        scope.launch {
-            refreshWatchFacts()
-            settleFromRetainedWatchState()
-        }
-    }
-
-    /**
-     * Finishes a hand-off the watch acknowledged while nothing here was
-     * listening. The watch's state item is retained by the system, so the
-     * acknowledgement is still there to be read at the next launch - which is
-     * what keeps "watch may have the card, phone still says PHONE" from
-     * outliving a process death.
-     */
-    private suspend fun settleFromRetainedWatchState() {
-        val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).authority("*").path(WearKeys.WATCH_STATE_PATH_PREFIX).build()
-        val buffer = runCatching { dataClient.getDataItems(uri, DataClient.FILTER_PREFIX).await() }.getOrNull() ?: return
-        try {
-            for (item in buffer) {
-                val map = DataMapItem.fromDataItem(item.freeze()).dataMap
-                val device = map.getString(WearKeys.DEVICE) ?: continue
-                if (client.isForeignWatch(device)) continue
-                settlePendingHandoffs(map.getString(WatchSync.CUSTODY_KEY), map.getLong(WatchSync.CUSTODY_AT_KEY, 0L), device)
-            }
-        } finally {
-            buffer.release()
-        }
+        scope.launch { refreshWatchFacts() }
     }
 
     suspend fun refreshWatchFacts() {
@@ -213,13 +164,6 @@ class WearLink private constructor(context: Context) {
     fun reconcile(snapshot: CardSnapshot): Boolean {
         val change = client.reconcileDeviceBinding(snapshot)
         if (change == DeviceBindingChange.SUPERSEDED || client.cardNeedsSetup(snapshot)) {
-            // Only a watch that is actually holding the card can have it taken
-            // away. Recording REVOKED when custody is already on the phone
-            // invents a hand-off that never happened.
-            if (client.cardLocation == CardLocation.WATCH) {
-                client.revokeFromWatch()
-                custodyChanged()
-            }
             // Two different facts arrive here: activated on some other device,
             // or registered nowhere - which is where the phone sits for the
             // length of the setup wizard.
@@ -229,17 +173,14 @@ class WearLink private constructor(context: Context) {
             )
             return false
         }
-        if (client.cardLocation != CardLocation.PHONE) return false
-        // And not while a hand-off is in flight: the retained item must not be
-        // rewritten between sending the transfer and the watch confirming it.
-        if (_isTransferPending.value) return false
         send(snapshot)
         return true
     }
 
-    /** Pushes the snapshot to the watch (regular sync, no transfer). */
+    /** Pushes the snapshot to every watch, Garmins included. */
     fun send(snapshot: CardSnapshot) {
         scope.launch { push(snapshot) }
+        garmin.sendSync(snapshot)
     }
 
     private suspend fun push(snapshot: CardSnapshot) {
@@ -248,72 +189,27 @@ class WearLink private constructor(context: Context) {
         putItem(WearKeys.CARD_PATH) {
             putInt(WatchSync.VERSION_KEY, WatchSync.PROTOCOL_VERSION)
             putString(WatchSync.SNAPSHOT_KEY, SnapshotCodec.encode(snapshot))
-            // Says outright where the card is, rather than leaving the watch to
-            // infer it from what this payload happens to contain. Stamped with
-            // the *stored* stamp: syncs are state, instructions are news.
-            putString(WatchSync.CUSTODY_KEY, client.cardLocation.name)
+            // Says outright that the card is usable, rather than leaving the
+            // watch to infer it from what this payload happens to contain.
+            // Stamped with the *stored* stamp: syncs are state, instructions
+            // are news.
+            putString(WatchSync.CUSTODY_KEY, CardLocation.PHONE.name)
             putLong(WatchSync.CUSTODY_AT_KEY, client.custodyChangedAtMillis)
-            putString(WatchSync.REGION_KEY, CoreEnvironment.region(app) ?: "cz")
             common()
             images(snapshot)
         }
         markSynced()
     }
 
-    /** Transfers the card to the watch with credentials for independent auth. */
-    fun sendTransfer(snapshot: CardSnapshot, credentialsJson: String) {
-        val stamp = freshStamp()
-        val target = _lastWatchDeviceId.value
-        // Written down before it is sent: a process that dies between send and
-        // acknowledgement must still be able to finish the sentence.
-        prefs.edit()
-            .putLong(KEY_PENDING_TRANSFER_STAMP, stamp)
-            .putString(KEY_PENDING_TRANSFER_DEVICE, target ?: "")
-            .apply()
-        _isTransferPending.value = true
+    /**
+     * Tells every watch the card is not usable here: activated on another
+     * device, or not set up anywhere yet.
+     * @param reason which of the two, so the watch says the same as the phone.
+     */
+    fun sendRevoke(reason: String, stamp: Long = freshStamp()) {
+        garmin.sendRevoke(reason, stamp)
         scope.launch {
             putItem(WearKeys.CARD_PATH) {
-                fill(WatchSync.encodeTransfer(snapshot, credentialsJson, CoreEnvironment.region(app) ?: "cz", stamp))
-                target?.let { putString(WearKeys.TARGET_DEVICE, it) }
-                common()
-                images(snapshot)
-            }
-            markSynced()
-        }
-    }
-
-    /**
-     * Tells the watch the card has come back to the phone. The watch keeps it
-     * and goes back to being a mirror. [stamp] is the custody stamp the phone
-     * has just written, so the plain syncs that follow carry the same one and
-     * the watch's acknowledgement matches either.
-     */
-    fun sendReclaim(stamp: Long) {
-        prefs.edit()
-            .putLong(KEY_PENDING_RECLAIM_STAMP, stamp)
-            .remove(KEY_PENDING_TRANSFER_STAMP)
-            .remove(KEY_PENDING_TRANSFER_DEVICE)
-            .apply()
-        _isTransferPending.value = false
-        _isReclaimPending.value = true
-        scope.launch {
-            putItem(WearKeys.CARD_PATH) {
-                fill(WatchSync.encodeReclaim(stamp))
-                common()
-            }
-        }
-    }
-
-    /**
-     * @param reason what the watch should say about it - "moved to another
-     * device" and "taken back" are not the same sentence.
-     * @param targetDevice a single watch to address, on its own path, so the
-     * holder's item is left alone. Null broadcasts on the card item.
-     */
-    fun sendRevoke(reason: String, stamp: Long = freshStamp(), targetDevice: String? = null) {
-        val path = if (targetDevice != null) WearKeys.REVOKE_PATH_PREFIX + targetDevice else WearKeys.CARD_PATH
-        scope.launch {
-            putItem(path) {
                 fill(WatchSync.encodeRevoke(stamp, reason))
                 common()
             }
@@ -331,6 +227,7 @@ class WearLink private constructor(context: Context) {
         // The connection facts describe this account's watch; they go with it.
         forgetPersistedFacts()
         val stamp = freshStamp()
+        garmin.sendSignOut(stamp)
         scope.launch {
             putItem(WearKeys.CARD_PATH) {
                 fill(WatchSync.encodeSignOut(stamp))
@@ -340,10 +237,8 @@ class WearLink private constructor(context: Context) {
     }
 
     /**
-     * The stamp to put on a custody *instruction*: now. A transfer waits for
-     * the watch to confirm before the phone writes anything, so the stored
-     * stamp still describes the previous change and the instruction would
-     * fail the watch's `newer than what I have` test and vanish.
+     * The stamp to put on a custody *instruction*: now, so it passes the
+     * watch's `newer than what I have` test. Plain syncs carry the stored one.
      */
     private fun freshStamp(): Long = System.currentTimeMillis()
 
@@ -361,6 +256,17 @@ class WearLink private constructor(context: Context) {
         putLong(WearKeys.SYNCED_AT, System.currentTimeMillis())
         // The wrist mirrors the phone's language, not the watch's system one.
         putString(WearKeys.LANGUAGE, Localization.effective(app).code)
+        // And the phone's look, for the same reason.
+        putString(WearKeys.THEME, Appearance.theme(app).code)
+    }
+
+    /**
+     * Tells the watch the language and the look, right now, whatever custody
+     * says. The card item carries both as well, but is only rewritten when a
+     * snapshot may go to the wrist; this one may always go.
+     */
+    fun sendPreferences() {
+        scope.launch { putItem(WearKeys.PREFERENCES_PATH) { common() } }
     }
 
     private fun DataMap.fill(payload: Map<String, Any>) {
@@ -380,9 +286,8 @@ class WearLink private constructor(context: Context) {
      *
      * The download happens once and off the sync path - this never blocks on
      * the network - and the push that follows it carries the result. The
-     * completion goes back through [reconcile], never straight to [send]: it
-     * can land after a transfer commits, and an unguarded send would then
-     * rewrite the retained item under a hand-off.
+     * completion goes back through [reconcile], never straight to [send], so
+     * a card that moved elsewhere meanwhile is not pushed to the wrist.
      */
     private fun DataMap.images(snapshot: CardSnapshot) {
         avatarBytes(snapshot)?.let { putAsset(WearKeys.AVATAR, Asset.createFromBytes(it)) }
@@ -428,64 +333,10 @@ class WearLink private constructor(context: Context) {
 
     // ── Receiving ─────────────────────────────────────────────────────
 
-    /**
-     * Vets an inbound watch and records the contact. False means ignore it.
-     *
-     * A phone can be paired with more than one watch, and a data item reaches
-     * all of them. So the holder is pinned at transfer time, and any *other*
-     * watch that speaks up while the card is out has its copy revoked - on a
-     * path addressed to it alone - rather than being served. Otherwise
-     * switching watches would hand the card over silently and leave two of
-     * them believing they hold it.
-     */
-    fun admit(deviceId: String?): Boolean {
-        if (deviceId != null && client.isForeignWatch(deviceId)) {
-            println("[watch-sync] a second watch spoke up; revoking its copy")
-            // Remembered before it is refused: the contact gate asks who is
-            // speaking, and a foreign watch that was never written down looked
-            // exactly like the holder.
-            lastSpeakingWatchDeviceId = deviceId
-            sendRevoke(WatchSync.REASON_WITHDRAWN, targetDevice = deviceId)
-            return false
-        }
-        if (deviceId != null) {
-            client.recordWatchDeviceId(deviceId)
-            lastSpeakingWatchDeviceId = deviceId
-            _lastWatchDeviceId.value = deviceId
-            prefs.edit().putString(KEY_LAST_WATCH, deviceId).apply()
-        }
-        noteContact()
-        return true
-    }
-
-    /** The watch's own state item: check-in, hand-off acknowledgement, request. */
+    /** The watch's own state item: check-in and queued request. */
     fun handleWatchState(map: DataMap) {
-        val device = map.getString(WearKeys.DEVICE)
-        if (!admit(device)) return
-        settlePendingHandoffs(map.getString(WatchSync.CUSTODY_KEY), map.getLong(WatchSync.CUSTODY_AT_KEY, 0L), device)
+        noteContact()
         if (map.getBoolean(WearKeys.WANTS_SNAPSHOT, false)) serveSnapshotRequest()
-    }
-
-    /**
-     * Commits a hand-off the watch has confirmed. The watch reports the
-     * newest custody stamp it applied; a report at or past the pending one,
-     * with the matching custody, is the acknowledgement.
-     */
-    private fun settlePendingHandoffs(custody: String?, applied: Long, device: String?) {
-        val pendingTransfer = prefs.getLong(KEY_PENDING_TRANSFER_STAMP, 0L)
-        if (pendingTransfer > 0 && custody == CardLocation.WATCH.name && applied >= pendingTransfer) {
-            val target = prefs.getString(KEY_PENDING_TRANSFER_DEVICE, null)?.takeIf { it.isNotEmpty() } ?: device
-            // The watch has it. Only now does the phone let go.
-            if (client.cardLocation == CardLocation.PHONE) client.transferToWatch(target)
-            prefs.edit().remove(KEY_PENDING_TRANSFER_STAMP).remove(KEY_PENDING_TRANSFER_DEVICE).apply()
-            _isTransferPending.value = false
-            custodyChanged()
-        }
-        val pendingReclaim = prefs.getLong(KEY_PENDING_RECLAIM_STAMP, 0L)
-        if (pendingReclaim > 0 && custody == CardLocation.PHONE.name && applied >= pendingReclaim) {
-            prefs.edit().remove(KEY_PENDING_RECLAIM_STAMP).apply()
-            _isReclaimPending.value = false
-        }
     }
 
     /** The whole background round trip: the watch asked, we load, we push. */
@@ -519,39 +370,16 @@ class WearLink private constructor(context: Context) {
         return result.snapshot ?: client.cachedSnapshot()
     }
 
-    /**
-     * Whether contact evidence may be credited to the card's holder. While
-     * the card is on watch A, a wearer using watch B must not keep refreshing
-     * the stamp the 48-hour revoke window for the missing holder depends on.
-     */
-    private val contactCountsForHolder: Boolean
-        get() {
-            if (client.cardLocation != CardLocation.WATCH) return true
-            val speaking = lastSpeakingWatchDeviceId ?: return true
-            return !client.isForeignWatch(speaking)
-        }
-
-    private fun noteContact() {
-        if (!contactCountsForHolder) return
+    /** Records that a watch spoke, for the "last seen" line. Every watch is a mirror, so any watch counts. */
+    fun noteContact() {
         client.recordWatchContact()
         _lastWatchContactAt.value = client.watchLastContactMillis
     }
 
     /** Forgets them. The facts describe an account's watch relationship, so they go when the account does. */
     fun forgetPersistedFacts() {
-        prefs.edit()
-            .remove(KEY_LAST_SYNCED)
-            .remove(KEY_PENDING_TRANSFER_STAMP)
-            .remove(KEY_PENDING_TRANSFER_DEVICE)
-            .remove(KEY_PENDING_RECLAIM_STAMP)
-            .apply()
+        prefs.edit().remove(KEY_LAST_SYNCED).apply()
         _lastSyncedAt.value = null
         _lastWatchContactAt.value = null
-        _isTransferPending.value = false
-        _isReclaimPending.value = false
-    }
-
-    fun custodyChanged() {
-        _custodyRevision.value = _custodyRevision.value + 1
     }
 }

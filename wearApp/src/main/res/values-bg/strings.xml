@@ -16,9 +16,6 @@
     <string name="watch_refresh">Обнови</string>
     <string name="watch_try_again">Опитай отново</string>
     <string name="watch_expired">Изтекъл</string>
-    <string name="watch_card_on_this_watch">Карта на часовника</string>
-    <string name="watch_card_on_phone">Карта на телефона</string>
-    <string name="watch_looking_for_phone">Търси се вашият телефона</string>
     <string name="watch_left_this_period">Остават %1$d за този период</string>
     <string name="watch_visits">%1$d посещения</string>
     <string name="watch_photo_rejected_warning">Снимката е отхвърлена — оправете я на телефона</string>
@@ -27,17 +24,13 @@
     <string name="watch_no_card_signed_out">Излязохте. Влезте на телефона, за да ползвате картата тук.</string>
     <string name="watch_signed_out_title">Излязохте</string>
     <string name="watch_card_elsewhere_title">Картата е на друго устройство</string>
-    <string name="watch_card_elsewhere_detail">Картата беше активирана на друго устройство, затова код от този часовник би бил отказан. Активирайте я отново от телефона.</string>
     <string name="watch_revoked_elsewhere_detail">Картата беше активирана на друго устройство — този часовник и вашият телефона вече са старото. Активирайте я отново на телефона.</string>
     <string name="watch_revoked_not_set_up_title">Картата още не е активирана</string>
     <string name="watch_revoked_not_set_up_detail">Картата още не е активирана на никое устройство. Завършете активирането на телефона и тя ще се върне тук.</string>
     <string name="watch_revoked_title">Картата е премахната</string>
-    <string name="watch_revoked_detail">Картата вече не е активна на този часовник. Изпратете я от телефона, за да я ползвате тук отново.</string>
-    <string name="watch_phone_away_title">телефона не е наблизо</string>
+    <string name="watch_revoked_detail">Картата в момента не е активна на този часовник. Отворете приложението на телефона и тя ще се върне тук.</string>
     <string name="watch_photo_rejected_title">Снимката е отхвърлена</string>
     <string name="watch_photo_rejected_detail">Снимката на картата беше отхвърлена. Сменете я на телефона и кодът ще се върне тук веднага щом новата бъде качена.</string>
     <string name="watch_photo_pending_title">Снимката чака проверка</string>
     <string name="watch_photo_pending_detail">Снимката ви още не е проверена. Дотогава ползвайте картата на телефона.</string>
-    <string name="watch_on_phone_title">Картата е налична на телефона</string>
-    <string name="watch_on_phone_detail">Работи само когато вашият телефона е наблизо. Прехвърлете картата на часовника, за да работи самостоятелно.</string>
 </resources>

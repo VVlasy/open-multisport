@@ -50,7 +50,7 @@ LIMITS = {"title": 30, "short_description": 80, "full_description": 4000}
 # Play locale -> the language folder the capture scripts write.
 LANG = {"en-US": "en", "cs-CZ": "cs", "sk": "sk", "bg": "bg", "hr": "hr", "tr-TR": "tr"}
 # Phone screenshots in listing order: the card is the one that sells it.
-PHONE_ORDER = ["card.png", "card-on-watch.png", "alerts.png", "settings.png"]
+PHONE_ORDER = ["card.png", "alerts.png", "settings.png"]
 WEAR_ORDER = ["card.png", "face.png"]
 
 

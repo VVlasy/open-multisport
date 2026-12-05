@@ -39,7 +39,7 @@ class SignInErrorTest {
     @Test
     fun aServerProblemIsNotBlamedOnTheMember() {
         val translated = translate("server error (503) upstream unavailable", FailureReason.SERVER)
-        assertEquals("MultiSport's server had a problem. Try again shortly.", translated)
+        assertEquals("The provider's server had a problem. Try again shortly.", translated)
     }
 
     @Test

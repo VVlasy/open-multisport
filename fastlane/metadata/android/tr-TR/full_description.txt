@@ -1,13 +1,13 @@
-OpenMultisport, spor salonu giriş kodunu gerçekten ihtiyaç duyduğun yere koyar: bileğine.
+Fitnesska tüm spor salonu kartlarınızı tek bir yerde tutar — ve giriş kodunuzu gerçekten gerektiği yere koyar: bileğinize.
 
-Kartını Wear OS saatine aktar, kendi başına çalışsın — telefonun yakında olması gerekmez. Turnikede sadece bileğini kaldırırsın, kod zaten oradadır.
+Herhangi bir kartı QR kod veya barkod olarak ekleyin: fotoğrafını çekin, bir ekran görüntüsü seçin ya da üzerindeki numarayı yazın. MultiSport gibi canlı kod veren sağlayıcıların kartları mevcut hesabınızla giriş yapılarak eklenir; kod sonra kendi kendine yenilenir.
 
-• Saatte, kendi başına. Kartı Wear OS saatine devret ve tek bakışta giriş yap. Telefon çantada, hatta evde kalabilir.
-• Kadrandan tek dokunuş. Bir Kutucuk kodu gösterir, bir komplikasyon kartı doğrudan kadrana koyar.
-• Tek kart, tek yer. Kart her zaman tek bir cihazda yaşar. Antrenmandan önce saate taşı, sonra telefona geri getir — uygulama ikisini de dürüst tutar, böylece kod asla aynı anda iki yerde çalışmaz.
-• Uzaktan okunan kart. Kod ekranı doldurur ve kendini yeniler; yoğun bir resepsiyonda hızlıca taranacak boyuttadır.
-• Senin fotoğrafın, senin kartın. Kartı resepsiyonun gördüğü gibi görürsün — fotoğraf, numara, plan ve dönemde kaç ziyaret kaldığı.
-• Senin, sessizce. Kimlik bilgilerin cihazın güvenli anahtar deposunda tutulur ve yalnızca giriş yaptığın hizmete gider. Analitik yok, üçüncü taraf izleyici yok, başka hiçbir yere hiçbir şey gönderilmez.
-• Altı dil. English, Čeština, Slovenčina, Български, Hrvatski ve Türkçe, Ayarlar'dan değiştirilebilir ve saate yansıtılır.
+• Kart cüzdanı. Spor salonunuz, havuzunuz, tırmanış salonunuz, üyeliğiniz — tek bir deste, göstermek için karta dokunun.
+• Saatte, kendi başına. Üyelik kartınız Wear OS saatinizde de görünür, bir bakışla giriş yaparsınız. Telefon çantada ya da evde kalabilir.
+• Saat kadranından tek dokunuş. Bir Kutucuk kodu gösterir, bir komplikasyon kartınızı kadranın üzerine koyar.
+• Tek kart, tek yer. Üyelik kartı aynı anda tek cihazda yaşar. Antrenmandan önce saate taşıyın, sonra geri getirin — canlı bir kod asla iki yerde birden olmaz.
+• Kol boyu mesafeden okunan kart. Kod ekranı doldurur, parlak ve büyük, yoğun bir resepsiyonda hızla taranacak boyutta.
+• Sizin, sessizce. Kartlarınız ve giriş bilgileriniz cihazın güvenli deposunda tutulur ve yalnızca giriş yaptığınız hizmete gider. Analitik yok, üçüncü taraf izleyici yok, başka hiçbir yere gönderim yok.
+• Altı dil. English, Čeština, Slovenčina, Български, Hrvatski ve Türkçe; Ayarlar'dan değiştirilebilir ve saate yansıtılır.
 
-OpenMultisport bağımsız bir yardımcı uygulamadır; bağlandığı kart hizmetinin işletmecileriyle bağlantılı değildir ve onlar tarafından onaylanmamıştır. Mevcut hesabınla giriş yap.
+Fitnesska bağımsız bir uygulamadır. MultiSport veya işletmecileriyle ya da başka herhangi bir kart sağlayıcısıyla bağlantılı değildir ve onlar tarafından onaylanmamıştır. MultiSport, sahibinin ticari markasıdır. Kendi mevcut hesabınızla giriş yaparsınız.

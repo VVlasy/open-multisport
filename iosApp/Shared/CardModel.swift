@@ -30,6 +30,12 @@ final class CardModel: ObservableObject {
         case failed(String)
     }
 
+    /// The person's own cards - typed or scanned in, no account behind them.
+    /// Loaded once from the Keychain and kept here; every change is written
+    /// through. The watch does not get these yet - see the wallet screen.
+    @Published private(set) var localCards: [LocalCard] = []
+    private let localCardStore = CoreEnvironment.localCards()
+
     private(set) var client: OpenMultisportClient
     private var ticker: Timer?
 
@@ -38,6 +44,21 @@ final class CardModel: ObservableObject {
         if let cached = client.cachedSnapshot() {
             apply(cached)
         }
+        localCards = localCardStore.list()
+    }
+
+    /// True once there is anything to show: a provider account, or a card of
+    /// the person's own. Until then the welcome screen stands in for the wallet.
+    var hasCards: Bool { isSignedIn || !localCards.isEmpty }
+
+    func saveLocalCard(_ card: LocalCard) {
+        localCardStore.save(card: card)
+        localCards = localCardStore.list()
+    }
+
+    func deleteLocalCard(id: String) {
+        localCardStore.delete(id: id)
+        localCards = localCardStore.list()
     }
 
     deinit {
@@ -46,17 +67,6 @@ final class CardModel: ObservableObject {
     }
 
     var isSignedIn: Bool { client.isSignedIn }
-
-    var cardLocation: CardLocation { client.cardLocation }
-
-    var isCardOnWatch: Bool { client.cardLocation == .watch }
-
-    var canRevokeFromWatch: Bool { client.canRevokeAfterDisconnect() }
-
-    func transferToWatch(watchDeviceId: String?) {
-        client.transferToWatch(watchDeviceId: watchDeviceId)
-        objectWillChange.send()
-    }
 
     /// True once the card has been activated on some other device, which
     /// retires this phone and its watch together.
@@ -88,7 +98,7 @@ final class CardModel: ObservableObject {
 
     /// True while the server has said something unfinished about the photo -
     /// pending, re-verification, or rejected. The watch refuses to draw a code
-    /// in any of these, so they gate the hand-off too.
+    /// in any of these.
     var isPhotoUnvalidated: Bool {
         switch snapshot?.photoVerificationStatus?.name {
         case "REJECTED", "UNVERIFIED", "REVERIFICATION": return true
@@ -113,16 +123,6 @@ final class CardModel: ObservableObject {
     var isRegisteredElsewhere: Bool {
         guard let snapshot else { return isDeviceSuperseded }
         return isDeviceSuperseded && !client.cardNeedsSetup(snapshot: snapshot)
-    }
-
-    func reclaimToPhone() {
-        client.reclaimToPhone()
-        objectWillChange.send()
-    }
-
-    func revokeFromWatch() {
-        client.revokeFromWatch()
-        objectWillChange.send()
     }
 
     /// The account the current snapshot belongs to, for anything stored per
@@ -218,7 +218,7 @@ final class CardModel: ObservableObject {
         // Only while there is a code here a reader could have refused, and
         // never two requests in flight at once.
         guard !isCheckingFailedVisit, failedVisit == nil, code != nil,
-              !needsCardSetup, !isDeviceSuperseded, !isCardOnWatch else { return }
+              !needsCardSetup, !isDeviceSuperseded else { return }
         isCheckingFailedVisit = true
         defer { isCheckingFailedVisit = false }
         guard let refused = try? await client.fetchFailedVisit() else { return }

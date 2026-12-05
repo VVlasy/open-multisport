@@ -220,45 +220,39 @@ app, written against the same core:
 
 | iOS | Android | Notes |
 |---|---|---|
-| `CardModel` | `CardViewModel` | Same split: snapshot from the network, code from the clock, and a `Facts` value recomputed whenever custody, the binding or the photo status could have moved |
+| `CardModel` | `CardViewModel` | Same split: snapshot from the network, code from the clock, and a `Facts` value recomputed whenever the binding or the photo status could have moved |
 | `PhoneConnectivity` | `WearLink` | Process singleton, reached from the listener service and the background worker as well as the UI - see [WATCH.md](WATCH.md) for the Data Layer mapping |
 | `AppDelegate` + `BGAppRefreshTask` | `OpenMultisportApp` + `RefreshWorker` (WorkManager, 6h) | Keeps the watch's copy fresh while the phone app sits unopened |
-| `CardScreen`, `CardSummary`, `UsageRow` | `CardScreen.kt` | Masthead, transfer link, code slot with the blurred / setup / rejected states, photo block with the verification notice, art + number + status + plan + valid until, member since, pull to refresh, "Updated hh:mm", full brightness |
+| `CardScreen`, `CardSummary`, `UsageRow` | `CardScreen.kt` | Masthead, code slot with the blurred / setup / rejected states, photo block with the verification notice, art + number + status + plan + valid until, member since, pull to refresh, "Updated hh:mm", full brightness |
 | `CardSetupScreen` | `CardSetupScreen.kt` | The one-screen wizard: hero, checklist, callouts, pinned button, the same cancel semantics |
 | `PhotoChangeScreen` + `FaceCheck` | `PhotoChangeScreen.kt` + `FaceCheck` | The face check uses the platform's own `android.media.FaceDetector`, so no ML Kit; advisory only, as on iOS |
 | `NotificationsScreen` | `NotificationsScreen.kt` | List, unseen badge derived from the list, mark-read on appearance, consents in Settings |
-| `SettingsScreen` | `SettingsScreen.kt` | General, notifications, photo, watch (status panel, actions, connection details), device registration (verdict pill, ten-tap door, diagnostics), developer, demo backend, about, sign out |
+| `SettingsScreen` | `SettingsScreen.kt` | General, notifications, photo, watch (status panel, connection details), device registration (verdict pill, ten-tap door, diagnostics), developer, demo backend, about, sign out |
 | `RegionPickerScreen` | `RegionPickerScreen.kt` | First launch, and again from Settings; `MultisportEndpoints.forCountry` instead of the hardcoded `CZ` |
 | `Localization` | `androidCommon/.../Localization.kt` | The same six languages, switchable at runtime, generated from the iOS tables by `scripts/android-strings.py`; the watch mirrors the phone's choice |
 | App Review door | `CoreEnvironment.isReviewLogin` | Same credentials, same behaviour |
 
-**The Wear app** (`wearApp/`) is now a peer rather than a mirror-only
-receiver. Every `WatchSync` key is read:
+**The Wear app** (`wearApp/`) mirrors the phone, like the Apple Watch app
+(1.3 dropped the 1.2 transfer/reclaim/revoke custody model; see
+[WATCH.md](WATCH.md#every-watch-mirrors-the-phone)). Every `WatchSync` key is
+read:
 
 - **Custody stamp.** `WatchReceiver.applyCustody` drops anything older than
   the stamp on disk, and reads the stamp before the flags so a crash between
   the two cannot reopen the door.
-- **Transfer, reclaim, revoke, sign-out.** The four instructions and the
-  three revoke reasons, each with the same on-screen sentence the Apple watch
-  uses. Credentials and region land in `WearStore`; a transferred watch
-  refreshes against the API on its own through `WatchFileStore`.
-- **Acknowledged hand-offs.** The watch writes its own state item; the phone
-  commits `transferToWatch` only when that item confirms the stamp. Both
+- **Mirror, revoke, sign-out.** The three instructions and the two revoke
+  reasons, each with the same on-screen sentence the Apple watch uses. A
+  `WATCH` instruction from a 1.2 phone is taken as `PHONE`; what a 1.2 watch
+  kept to run on its own (credentials, region, card device) is deleted.
+- **Check-ins.** The watch writes its own state item and the phone records
+  contact through `recordWatchContact` for the "last checked in" line. Both
   sides read the retained items at launch, so a process death on either end
   loses nothing.
-- **One watch.** The watch names itself with a per-install id in every
-  message and state item; a transfer carries the target; a second watch that
-  speaks up while the card is out is refused and revoked on a path addressed
-  to it alone, so the holder's item is untouched.
-- **48-hour rule.** Every check-in and every acknowledgement records contact
-  through `recordWatchContact`, and Settings offers the revoke once
-  `canRevokeAfterDisconnect` says so.
 - **The face on the wrist.** Photo and card art travel as Data Layer assets,
   downscaled by `WatchImages`, cached on disk, and dropped when the card's
   identity changes.
-- **Phone presence.** A connected node with the phone app's capability means
-  the phone is in range; the same grace-then-spinner-then-away sequence as
-  watchOS, and the same phone-gone slot.
+- **No presence gate.** The code shows with or without the phone in range;
+  `WatchCardModel.canShowCode` is the one place a freshness rule would go.
 - **Tile and complication.** `CardTileService` and `CardComplicationService`
   render from `CardFaceStore` - art, plan, masked number, active - and never
   the code. Redrawn on request when the card changes.
@@ -267,15 +261,13 @@ receiver. Every `WatchSync` key is read:
 
 ### What is still open
 
-- [ ] **Run the custody matrix on a real pair.** The same on-wrist checklist
+- [ ] **Run the watch matrix on a real pair.** The same on-wrist checklist
       as [NEXT.md §2](NEXT.md), on a Wear OS watch paired to an Android phone.
       Emulators need pairing through Android Studio's Device Manager first
       (`scripts/android-emulators.sh` boots and provisions both, but cannot
       pair them); the Data Layer does not connect two unpaired AVDs.
-- [ ] **A watch that speaks before any transfer.** The phone pins the holder
-      from `lastWatchDeviceId` at transfer time; with two watches paired and
-      neither having spoken yet, the first to acknowledge wins and the other
-      is revoked on contact. Confirm the sentence it shows reads right.
+- [ ] **Two watches, one phone.** Both should mirror the same code; a revoke
+      or sign-out should reach both. Confirm on a real pair.
 - [ ] **Translations.** The five non-English tables are generated from the
       iOS ones with the brand words swapped mechanically (iPhone → phone,
       Apple Watch → watch); the declensions need a native reader, and the

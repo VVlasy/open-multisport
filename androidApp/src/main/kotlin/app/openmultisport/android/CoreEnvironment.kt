@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import app.openmultisport.core.OpenMultisportClient
 import app.openmultisport.core.SystemClock
+import app.openmultisport.core.cards.LocalCardStore
 import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.SportsProvider
@@ -13,7 +14,8 @@ import app.openmultisport.core.provider.multisport.MultisportEndpoints
 import app.openmultisport.core.provider.multisport.MultisportProvider
 import app.openmultisport.core.provider.multisport.MultisportRegion
 import app.openmultisport.core.store.AndroidKeystoreSecureStore
-import app.openmultisport.core.store.StoreKeys
+import app.openmultisport.core.store.ProviderStorage
+import app.openmultisport.android.cards.CardTypes
 import java.io.File
 import java.util.UUID
 
@@ -181,6 +183,14 @@ object CoreEnvironment {
     fun endpoints(context: Context): MultisportEndpoints =
         MultisportEndpoints.forCountry(region(context) ?: "cz")
 
+    /**
+     * The person's own cards, in the same keystore-backed store as the
+     * session. Cheap to build, and stateless: every screen reads the list
+     * fresh, which is right for something that changes a few times a year.
+     */
+    fun localCards(context: Context): LocalCardStore =
+        LocalCardStore(AndroidKeystoreSecureStore(context.applicationContext))
+
     @Volatile
     private var cachedClient: OpenMultisportClient? = null
 
@@ -216,10 +226,15 @@ object CoreEnvironment {
                 )
             }
         }
-        val store = AndroidKeystoreSecureStore(app)
+        val keystore = AndroidKeystoreSecureStore(app)
         // The demo's "server side" lives in the same store, attached here so a
         // demo registration survives a relaunch the way a real one does.
-        DemoBackend.attach(store)
+        DemoBackend.attach(keystore)
+        // Each provider's account under its own keys, so another service's
+        // sign-in can sit beside this one. Opening it moves the single-account
+        // layout of 1.2 and 1.3 under the selected provider, once - see
+        // ProviderStorage - before the client reads anything.
+        val store = ProviderStorage.open(keystore, CardTypes.account(providerChoice(app)).id)
         return OpenMultisportClient(
             provider = provider,
             secureStore = store,
@@ -239,14 +254,12 @@ object CoreEnvironment {
     fun resetToFactory(context: Context) {
         val app = context.applicationContext
         val store = AndroidKeystoreSecureStore(app)
-        for (key in listOf(
-            StoreKeys.SESSION, StoreKeys.SNAPSHOT, StoreKeys.CREDENTIALS, StoreKeys.TRANSFER_STATE,
-            StoreKeys.DEVICE_BINDING, StoreKeys.SETUP_PHONE, StoreKeys.WATCH_CONTACT, StoreKeys.DEMO_BACKEND,
-        )) {
+        // Both storage layouts, every provider - see ProviderStorage.
+        for (key in ProviderStorage.allKeys(CardTypes.ALL.filter { it.isAccount }.map { it.id })) {
             store.delete(key)
         }
         synchronized(this) { cachedClient = null }
-        for (name in listOf(PREFS, "open_multisport_secure", "open_multisport_wear", "open_multisport_language")) {
+        for (name in listOf(PREFS, "open_multisport_secure", "open_multisport_wear", "open_multisport_language", "open_multisport_theme")) {
             app.deleteSharedPreferences(name)
         }
         for (directory in listOf(app.filesDir, app.cacheDir)) {

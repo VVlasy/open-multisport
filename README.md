@@ -1,7 +1,18 @@
 # open-multisport
 
-This code demonstrates how to connect to the MultiSport API and how to generate
-the check-in QR codes the official app shows. The relevant files:
+**Fitnesska**: a wallet for gym cards, built around the thing the cards' own
+apps do not have: **your check-in code on your watch**.
+
+Any card goes in as a QR code or barcode, from a photo or by hand. A provider
+that issues a live, rotating code - MultiSport is the one implemented - goes in
+by signing in with the member's own account, and that card can be handed to
+the watch. The app is not affiliated with any provider; MultiSport is a
+trademark of its owner, and the only places the name appears are the store
+description and the "not affiliated" notes. The product name lives in
+`brand.properties` at the root and nowhere else, so it can change again.
+
+The MultiSport provider shows how to connect to the MultiSport API and how to
+generate the check-in QR codes its official app shows. The relevant files:
 
 | What | Where |
 |------|-------|
@@ -13,9 +24,6 @@ the check-in QR codes the official app shows. The relevant files:
 | Resolving a credential against the clock, once a second | [`CheckInCodeEngine.kt`](shared/src/commonMain/kotlin/app/openmultisport/core/code/CheckInCodeEngine.kt) |
 | Drawing the QR — Android / Wear OS, iPhone / Apple Watch | [`BarcodeRenderer.kt`](shared/src/androidMain/kotlin/app/openmultisport/core/render/BarcodeRenderer.kt), [`CodeRenderer.swift`](iosApp/Shared/CodeRenderer.swift) |
 
-Around that core it is a replacement for the MultiSport card app, built around
-the thing the original does not have: **your check-in code on your Apple Watch**.
-
 One shared Kotlin core, four native apps — iPhone, Apple Watch, Android, Wear OS.
 The watch renders the code from a locally cached snapshot and advances it from
 the clock, so it works with the phone in a locker and no signal in the building.
@@ -23,8 +31,9 @@ the clock, so it works with the phone in a locker and no signal in the building.
 > **Status.** All four apps are built: the iPhone and Apple Watch apps against
 > the live MultiSport API, and — as of September 2026 — the Android and Wear OS
 > apps at feature parity with them: the same card screen, setup wizard, photo
-> change, notifications, settings, six languages, and the same custody rules
-> between phone and wrist, plus a Wear OS Tile and a watch-face complication.
+> change, notifications, settings, six languages, and the same phone-to-wrist
+> sync (every watch mirrors the phone's code), plus a Wear OS Tile and a
+> watch-face complication.
 > The Demo backend runs the whole thing with no account. See
 > [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/DEVICE-FLOWS.md](docs/DEVICE-FLOWS.md).
 
@@ -159,8 +168,11 @@ still learn without defeating that.
 Running this on your own devices is straightforward. Putting a third-party
 client for someone else's service on the App Store is not — App Review guideline
 5.2.2 wants the service operator's permission, and the MultiSport name and logo
-are Benefit Systems' trademarks. The provider seam exists partly so a shipped
-binary can carry only providers you are entitled to distribute.
+are Benefit Systems' trademarks. That is why the shipped app is a generic card
+wallet under its own name, with the provider as one card among several, and
+why the name, the icon and the default look borrow nothing from the provider.
+The provider seam exists partly so a shipped binary can carry only providers
+you are entitled to distribute.
 
 Read [docs/APPSTORE.md](docs/APPSTORE.md) (and [docs/PLAYSTORE.md](docs/PLAYSTORE.md)
 for Google Play) before investing in store polish; the

@@ -13,8 +13,7 @@ import com.google.android.gms.wearable.WearableListenerService
  *
  * The system starts this service to deliver a message or a data item, so the
  * whole background round trip - the watch asks, the phone loads and pushes -
- * needs no Activity. Everything is handed to [WearLink], which is where the
- * custody rules live.
+ * needs no Activity. Everything is handed to [WearLink].
  */
 class WearListenerService : WearableListenerService() {
 
@@ -22,10 +21,12 @@ class WearListenerService : WearableListenerService() {
 
     /** The live fast path: a request while both are connected. */
     override fun onMessageReceived(event: MessageEvent) {
-        val device = WearKeys.deviceIdOf(event.data)
         when (event.path) {
-            WearKeys.REQUEST_PATH -> if (link.admit(device)) link.serveSnapshotRequest()
-            WearKeys.CHECKIN_PATH -> link.admit(device)
+            WearKeys.REQUEST_PATH -> {
+                link.noteContact()
+                link.serveSnapshotRequest()
+            }
+            WearKeys.CHECKIN_PATH -> link.noteContact()
         }
     }
 

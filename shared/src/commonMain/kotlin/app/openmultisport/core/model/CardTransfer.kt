@@ -2,32 +2,28 @@ package app.openmultisport.core.model
 
 import kotlinx.serialization.Serializable
 
+/**
+ * What the phone last told its watches about the card.
+ *
+ * The card always stays on the phone and every watch mirrors it. [WATCH] only
+ * exists so a 1.2 record, from when a card could be handed to one watch, still
+ * decodes; [app.openmultisport.core.OpenMultisportClient.readTransferState] migrates it to [PHONE].
+ */
 @Serializable
 enum class CardLocation { PHONE, WATCH, REVOKED }
 
+/**
+ * The stamp on the phone's custody record.
+ *
+ * The watch cannot trust arrival order: a retained sync written before a
+ * "card elsewhere" can be delivered after it. So every instruction carries the
+ * phone's stamp, and the watch ignores any stamp older than one it applied.
+ * Fields 1.2 wrote here (the transfer time, the holding watch) are ignored on
+ * decode.
+ */
 @Serializable
 data class CardTransferState(
     val location: CardLocation = CardLocation.PHONE,
-    val transferredAtMillis: Long? = null,
-    val lastWatchContactMillis: Long? = null,
-    /**
-     * Which Apple Watch is holding the card.
-     *
-     * An iPhone can be paired with several watches, and WatchConnectivity talks
-     * to whichever is active without saying which that is. Without pinning the
-     * holder, switching watches would hand the card to the new one silently and
-     * leave two watches believing they hold it.
-     */
-    val watchDeviceId: String? = null,
-    /**
-     * When custody last changed, as decided by the phone.
-     *
-     * The watch cannot trust arrival order: an application context set before a
-     * transfer can still be *delivered* after it, because the context is a
-     * single retained slot handed over whenever the watch next wakes. So every
-     * custody instruction is stamped, and the watch ignores any stamp older
-     * than the one it has already applied.
-     */
     val custodyChangedAtMillis: Long? = null,
 )
 

@@ -1,1 +1,1 @@
-Your gym check-in code on your Wear OS watch, working on its own.
+Your gym cards in one wallet, with the check-in code on your Wear OS watch.

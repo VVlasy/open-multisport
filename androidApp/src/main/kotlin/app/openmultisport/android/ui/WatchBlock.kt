@@ -17,13 +17,13 @@ import app.openmultisport.android.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
- * Why the card cannot be handed to the watch, or null when it can.
+ * Why a watch cannot show the code, or null when it can.
  *
- * One place for the precedence, shared by everything that offers the transfer:
- * Settings draws it as the section's status, the Card screen's link hands it
- * to the progress sheet, and the sheet says it out loud.
+ * Every watch with the app mirrors this phone's card, so there is nothing to
+ * hand over; this is only the precedence of the reasons it would show nothing.
+ * Settings draws it as the watch section's status.
  */
-data class TransferBlock(
+data class WatchBlock(
     val title: String,
     val detail: String,
     val icon: ImageVector,
@@ -31,7 +31,7 @@ data class TransferBlock(
 )
 
 @Composable
-fun transferBlock(viewModel: CardViewModel): TransferBlock? {
+fun watchBlock(viewModel: CardViewModel): WatchBlock? {
     val facts by viewModel.facts.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val hasActivated by viewModel.link.hasActivatedSession.collectAsStateWithLifecycle()
@@ -41,43 +41,42 @@ fun transferBlock(viewModel: CardViewModel): TransferBlock? {
     if (!isInstalled) {
         // "Paired but no app" and "no watch at all" are two sentences.
         if (!hasActivated || !isPaired) {
-            return TransferBlock(
-                stringResource(R.string.transfer_block_no_watch_title),
-                stringResource(R.string.transfer_block_no_watch_detail),
+            return WatchBlock(
+                stringResource(R.string.watch_block_no_watch_title),
+                stringResource(R.string.watch_block_no_watch_detail),
                 Icons.Default.WatchOff,
                 Tone.secondary,
             )
         }
-        return TransferBlock(
-            stringResource(R.string.transfer_block_no_app_title),
-            stringResource(R.string.transfer_block_no_app_detail),
+        return WatchBlock(
+            stringResource(R.string.watch_block_no_app_title),
+            stringResource(R.string.watch_block_no_app_detail),
             Icons.Default.WatchOff,
             Tone.orange,
         )
     }
-    // Deliberately no reachability requirement. The hand-off is delivered by
-    // the Data Layer whenever the watch next connects, and custody only moves
-    // when the watch confirms - so starting it with the watch asleep is safe.
+    // Deliberately no reachability requirement: the card reaches the watch
+    // through the Data Layer whenever it next connects.
     if (snapshot == null) {
-        return TransferBlock(
-            stringResource(R.string.transfer_block_no_card_title),
-            stringResource(R.string.transfer_block_no_card_detail),
+        return WatchBlock(
+            stringResource(R.string.watch_block_no_card_title),
+            stringResource(R.string.watch_block_no_card_detail),
             Icons.Default.CreditCard,
             Tone.orange,
         )
     }
     if (facts.needsCardSetup) {
         return if (facts.isRegisteredElsewhere) {
-            TransferBlock(
-                stringResource(R.string.transfer_block_elsewhere_title),
-                stringResource(R.string.transfer_block_elsewhere_detail),
+            WatchBlock(
+                stringResource(R.string.watch_block_elsewhere_title),
+                stringResource(R.string.watch_block_elsewhere_detail),
                 Icons.Default.PhonelinkErase,
                 Tone.red,
             )
         } else {
-            TransferBlock(
-                stringResource(R.string.transfer_block_not_set_up_title),
-                stringResource(R.string.transfer_block_not_set_up_detail),
+            WatchBlock(
+                stringResource(R.string.watch_block_not_set_up_title),
+                stringResource(R.string.watch_block_not_set_up_detail),
                 Icons.Default.CreditCard,
                 Tone.orange,
             )
@@ -87,17 +86,17 @@ fun transferBlock(viewModel: CardViewModel): TransferBlock? {
     // the photo is verified, because a wrist at a turnstile has no face to
     // show and nothing to argue with.
     if (facts.isPhotoRejected) {
-        return TransferBlock(
-            stringResource(R.string.transfer_block_photo_rejected_title),
-            stringResource(R.string.transfer_block_photo_rejected_detail),
+        return WatchBlock(
+            stringResource(R.string.watch_block_photo_rejected_title),
+            stringResource(R.string.watch_block_photo_rejected_detail),
             Icons.Default.PersonOff,
             Tone.red,
         )
     }
     if (facts.isPhotoUnvalidated) {
-        return TransferBlock(
-            stringResource(R.string.transfer_block_photo_pending_title),
-            stringResource(R.string.transfer_block_photo_pending_detail),
+        return WatchBlock(
+            stringResource(R.string.watch_block_photo_pending_title),
+            stringResource(R.string.watch_block_photo_pending_detail),
             Icons.Default.Schedule,
             Tone.orange,
         )

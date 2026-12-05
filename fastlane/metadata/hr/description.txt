@@ -1,12 +1,12 @@
-OpenMultisport stavlja vaš kod za ulazak u teretanu ondje gdje vam stvarno treba: na zapešće.
+Fitnesska drži sve kartice za teretanu na jednom mjestu — i stavlja kod za prijavu tamo gdje vam zaista treba: na zapešće.
 
-Prenesite karticu na Apple Watch i radi sama — telefon ne mora biti u blizini. Na rampi samo podignete zapešće i kod je već ondje.
+Dodajte bilo koju karticu kao QR ili crtični kod: fotografirajte je, odaberite snimku zaslona ili upišite otisnuti broj. Kartice pružatelja koji izdaju živi kod, poput MultiSporta, dodajete prijavom svojim postojećim računom; kod se zatim osvježava sam.
 
-• Na satu, samostalno. Predajte karticu Apple Watchu i prijavite se jednim pogledom. Telefon može ostati u torbi, čak i kod kuće.
-• Jedna kartica, jedno mjesto. Kartica živi samo na jednom uređaju. Premjestite je na sat prije treninga, vratite u telefon poslije — aplikacija čuva oboje, pa kod nikad ne radi na dva mjesta odjednom.
-• Kartica čitljiva iz daljine. Kod ispuni zaslon i sam se osvježava, da se brzo skenira i na užurbanoj recepciji.
-• Vaša fotografija, vaša kartica. Vidite karticu točno kao recepcija — fotografiju, broj, plan i koliko ulazaka preostaje u razdoblju.
-• Vaše, tiho. Vjerodajnice se čuvaju u Privjesku ključeva uređaja i idu samo usluzi na koju se prijavite. Bez analitike, bez pratitelja treće strane, ništa se ne šalje drugamo.
-• Šest jezika. English, Čeština, Slovenčina, Български, Hrvatski i Türkçe, promjenjivih u Postavkama i zrcaljenih na sat.
+• Novčanik kartica. Teretana, bazen, penjalište, članstvo — jedan snop, dodirnite karticu da je pokažete.
+• Na satu, samostalno. Članska kartica prikazuje se i na vašem Apple Watchu, pa se prijavljujete pogledom. Telefon može ostati u torbi ili kod kuće.
+• Jedna kartica, jedno mjesto. Članska kartica živi na jednom uređaju u isto vrijeme. Premjestite je na sat prije treninga i vratite poslije — živi kod nikad nije na dva mjesta odjednom.
+• Kartica čitljiva s dužine ruke. Kod ispunjava zaslon, svijetao i velik, da ga čitač na zauzetoj recepciji očita odmah.
+• Vaše, tiho. Kartice i podaci za prijavu čuvaju se u sigurnoj pohrani uređaja i idu samo usluzi u koju ste se prijavili. Bez analitike, bez tragača trećih strana, ništa se ne šalje drugamo.
+• Šest jezika. English, Čeština, Slovenčina, Български, Hrvatski i Türkçe, prebacivi u Postavkama i preslikani na sat.
 
-OpenMultisport je neovisna prateća aplikacija, nije povezana s operaterima kartične usluge koju koristi niti je oni podupiru. Prijavite se svojim postojećim računom.
+Fitnesska je neovisna aplikacija. Nije povezana s MultiSportom ni njegovim operaterima, ni s bilo kojim drugim pružateljem kartica, niti je od njih odobrena. MultiSport je zaštitni znak svog vlasnika. Prijavljujete se vlastitim postojećim računom.

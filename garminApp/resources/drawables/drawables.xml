@@ -1,0 +1,7 @@
+<drawables>
+    <!-- The app's mark, the same 240x240 PNG the Android app draws, on a
+         transparent ground. Every product wants a different launcher size
+         (54 to 70 px across the manifest); the SDK scales this down at build
+         time, so one source bigger than any of them is right. -->
+    <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+</drawables>

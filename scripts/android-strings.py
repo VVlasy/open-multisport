@@ -56,7 +56,7 @@ MANUAL = {
         "watch_visits": "%1$d návštěv",
         "watch_left_this_period": "V tomto období zbývá %1$d",
         "watch_refresh": "Obnovit",
-        "transfer_block_no_app_detail": "Nejprve nainstalujte aplikaci do hodinek: otevřete na hodinkách Obchod Play a nainstalujte OpenMultisport.",
+        "watch_block_no_app_detail": "Nejprve nainstalujte aplikaci do hodinek: otevřete na hodinkách Obchod Play a nainstalujte tam tuto aplikaci.",
         "setup_caption_code_required": "V dalším kroku bude potřeba ověřovací kód.",
         "setup_review_code_hint": "Zadejte ověřovací kód pro tento účet.",
         "watch_connected_now": "Hodinky právě připojeny",
@@ -69,7 +69,7 @@ MANUAL = {
         "watch_visits": "%1$d návštev",
         "watch_left_this_period": "V tomto období zostáva %1$d",
         "watch_refresh": "Obnoviť",
-        "transfer_block_no_app_detail": "Najprv nainštalujte aplikáciu do hodiniek: otvorte na hodinkách Obchod Play a nainštalujte OpenMultisport.",
+        "watch_block_no_app_detail": "Najprv nainštalujte aplikáciu do hodiniek: otvorte na hodinkách Obchod Play a nainštalujte tam túto aplikáciu.",
         "setup_caption_code_required": "V ďalšom kroku bude potrebný overovací kód.",
         "setup_review_code_hint": "Zadajte overovací kód pre tento účet.",
         "watch_connected_now": "Hodinky práve pripojené",
@@ -82,7 +82,7 @@ MANUAL = {
         "watch_visits": "%1$d посещения",
         "watch_left_this_period": "Остават %1$d за този период",
         "watch_refresh": "Обнови",
-        "transfer_block_no_app_detail": "Първо инсталирайте приложението на часовника: отворете Play Store на часовника и инсталирайте OpenMultisport.",
+        "watch_block_no_app_detail": "Първо инсталирайте приложението на часовника: отворете Play Store на часовника и инсталирайте това приложение там.",
         "setup_caption_code_required": "На следващата стъпка е необходим код за потвърждение.",
         "setup_review_code_hint": "Въведете кода за потвърждение за този акаунт.",
         "watch_connected_now": "Часовникът е свързан сега",
@@ -95,7 +95,7 @@ MANUAL = {
         "watch_visits": "%1$d posjeta",
         "watch_left_this_period": "Preostalo %1$d u ovom razdoblju",
         "watch_refresh": "Osvježi",
-        "transfer_block_no_app_detail": "Najprije instalirajte aplikaciju na sat: otvorite Trgovinu Play na satu i instalirajte OpenMultisport.",
+        "watch_block_no_app_detail": "Najprije instalirajte aplikaciju na sat: otvorite Trgovinu Play na satu i ondje instalirajte ovu aplikaciju.",
         "setup_caption_code_required": "U sljedećem koraku bit će potreban kod za provjeru.",
         "setup_review_code_hint": "Unesite kod za provjeru za ovaj račun.",
         "watch_connected_now": "Sat je trenutno povezan",
@@ -108,7 +108,7 @@ MANUAL = {
         "watch_visits": "%1$d ziyaret",
         "watch_left_this_period": "Bu dönemde %1$d kaldı",
         "watch_refresh": "Yenile",
-        "transfer_block_no_app_detail": "Önce saat uygulamasını yükleyin: saatinizde Play Store'u açıp OpenMultisport'u yükleyin.",
+        "watch_block_no_app_detail": "Önce saat uygulamasını yükleyin: saatinizde Play Store'u açıp bu uygulamayı oraya yükleyin.",
         "setup_caption_code_required": "Sonraki adımda bir doğrulama kodu gerekir.",
         "setup_review_code_hint": "Bu hesap için doğrulama kodunu girin.",
         "watch_connected_now": "Saat şu anda bağlı",
@@ -231,8 +231,6 @@ def main() -> int:
             ]
             hits = 0
             for name, text in entries:
-                if name == "app_name" or name == "app_title":
-                    continue
                 translation = None
                 for candidate in to_ios_key_forms(text):
                     if candidate in table:
@@ -254,8 +252,8 @@ def main() -> int:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text("\n".join(lines), encoding="utf-8")
             total_hits += hits
-            total += len(entries) - 2
-            print(f"{module} {lang}: {hits}/{len(entries) - 2} translated")
+            total += len(entries)
+            print(f"{module} {lang}: {hits}/{len(entries)} translated")
     print(f"total: {total_hits}/{total}")
     return 0
 
