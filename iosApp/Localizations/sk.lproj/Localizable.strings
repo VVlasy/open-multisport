@@ -347,3 +347,7 @@
 "Garmin" = "Garmin";
 "Bluetooth" = "Bluetooth";
 "Every Garmin with the app shows the same code as this iPhone. A Garmin reaches this iPhone through Garmin Connect, over Bluetooth; pick it there once and it is remembered." = "Každé hodinky Garmin s aplikáciou ukazujú rovnaký kód ako tento iPhone. Garmin sa s iPhonom spája cez Garmin Connect, Bluetoothom; vyberte ich tam raz a zostanú zapamätané.";
+
+/* Default card (Settings) */
+"Default card" = "Predvolená karta";
+"Opens first in the app and on the watch. The watch lists the other cards behind it." = "Otvorí sa ako prvá v aplikácii aj na hodinkách. Hodinky za ňou zobrazia zoznam ostatných kariet.";

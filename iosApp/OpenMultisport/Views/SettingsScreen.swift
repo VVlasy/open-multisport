@@ -33,6 +33,8 @@ struct SettingsScreen: View {
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     /// The look. See `Appearance`; the string form is what `@AppStorage` binds to.
     @AppStorage(Appearance.key) private var appTheme = AppTheme.default.rawValue
+    /// Which card opens first, in the app and on the watch. See `DefaultCard`.
+    @AppStorage(DefaultCard.key) private var defaultCard = ""
     @State private var developerTaps = 0
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var copyModeAvatarItem: PhotosPickerItem?
@@ -84,6 +86,20 @@ struct SettingsScreen: View {
                 } footer: {
                     if model.isSignedIn, provider == .multisport {
                         Text("The country your membership account belongs to. Changing it signs you out.")
+                    }
+                }
+
+                if cardChoices.count > 1 {
+                    Section {
+                        Picker("Default card", selection: defaultCardChoice) {
+                            ForEach(cardChoices, id: \.id) { choice in
+                                Text(verbatim: choice.name).tag(choice.id)
+                            }
+                        }
+                    } header: {
+                        Text("Cards")
+                    } footer: {
+                        Text("Opens first in the app and on the watch. The watch lists the other cards behind it.")
                     }
                 }
 
@@ -234,6 +250,37 @@ struct SettingsScreen: View {
             .task { await loadConsents() }
             .task { await loadDeviceInfo() }
         }
+    }
+
+    // MARK: - Default card
+
+    /// Every card that can be the default: the provider's when signed in,
+    /// then the person's own, in wallet order.
+    private var cardChoices: [(id: String, name: String)] {
+        var choices: [(id: String, name: String)] = []
+        if model.isSignedIn {
+            choices.append((DefaultCard.membership, CoreEnvironment.provider.displayName))
+        }
+        choices += model.localCards.map { ($0.id, $0.name) }
+        return choices
+    }
+
+    /// The stored choice as the picker shows it: resolved, so a card that has
+    /// gone, or no choice yet, reads as whichever card actually opens first.
+    private var defaultCardChoice: Binding<String> {
+        Binding(
+            get: {
+                DefaultCard.resolve(
+                    stored: defaultCard.isEmpty ? nil : defaultCard,
+                    hasMembership: model.isSignedIn,
+                    localIds: model.localCards.map(\.id)
+                ) ?? ""
+            },
+            set: { newValue in
+                defaultCard = newValue
+                connectivity.sendPreferences()
+            }
+        )
     }
 
     // MARK: - Apple Watch

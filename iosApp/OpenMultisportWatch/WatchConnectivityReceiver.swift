@@ -42,6 +42,9 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     var onAvatar: ((Data) -> Void)?
     /// Called when newer card artwork arrives.
     var onCardArt: ((Data) -> Void)?
+    /// Called when a newer copy of the wallet - the person's own cards and the
+    /// default card - arrives. Read it back with `cachedWallet()`.
+    var onWallet: (() -> Void)?
 
     /// The snapshot now describes a different card than the cached one did;
     /// stale identity images were dropped and the display should reload from
@@ -65,6 +68,16 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
 
     func cachedCardArt() -> Data? {
         WatchAvatar.Cache.load(for: WatchCardArt.cacheKey)
+    }
+
+    /// The person's own cards and the default card, as the phone last sent
+    /// them. Kept on disk so the list is there with no phone nearby. Not
+    /// touched by a sign-out: these cards belong to no account.
+    func cachedWallet() -> (cards: [LocalCard], defaultCard: String?) {
+        let defaults = UserDefaults.standard
+        let cards = WatchWallet.decode(defaults.array(forKey: WatchWallet.cardsKey)) ?? []
+        let defaultCard = defaults.string(forKey: WatchWallet.defaultKey).flatMap { $0.isEmpty ? nil : $0 }
+        return (cards, defaultCard)
     }
 
     private var session: WCSession?
@@ -246,6 +259,7 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
     private func processOnMain(_ payload: [String: Any]) {
         adoptLanguage(from: payload)
         adoptTheme(from: payload)
+        adoptWallet(from: payload)
         // A preferences-only payload carries neither custody nor a card, and
         // has nothing more to say.
         guard payload[WatchSync.shared.CUSTODY_KEY] != nil || payload[WatchSync.shared.SNAPSHOT_KEY] != nil else {
@@ -463,6 +477,23 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         guard let raw = payload[WatchTheme.key] as? String,
               let theme = AppTheme(rawValue: raw) else { return }
         Appearance.theme = theme
+    }
+
+    /// The phone's wallet, kept when it is newer than the copy here. Every
+    /// payload carries the wallet as of when it was written, so a retained
+    /// context replayed at launch is older than a preferences update that
+    /// followed it, and must not bring back a card deleted in between.
+    private func adoptWallet(from payload: [String: Any]) {
+        guard let rows = payload[WatchWallet.cardsKey] as? [[String: String]] else { return }
+        let stamp = (payload[WatchWallet.stampKey] as? Int64)
+            ?? (payload[WatchWallet.stampKey] as? NSNumber)?.int64Value ?? 0
+        let defaults = UserDefaults.standard
+        let held = (defaults.object(forKey: WatchWallet.stampKey) as? NSNumber)?.int64Value ?? 0
+        guard stamp >= held else { return }
+        defaults.set(rows, forKey: WatchWallet.cardsKey)
+        defaults.set(payload[WatchWallet.defaultKey] as? String ?? "", forKey: WatchWallet.defaultKey)
+        defaults.set(NSNumber(value: stamp), forKey: WatchWallet.stampKey)
+        onWallet?()
     }
 
     private func dropLegacyIndependence() {

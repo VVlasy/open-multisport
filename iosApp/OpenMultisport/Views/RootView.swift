@@ -10,6 +10,9 @@ import SwiftUI
 /// gate in front of the app. Signing out empties one slot, not the wallet.
 struct RootView: View {
     @EnvironmentObject private var model: CardModel
+    @EnvironmentObject private var connectivity: PhoneConnectivity
+    /// Once per launch: backing out to the wallet has to stay at the wallet.
+    @State private var didOpenDefault = false
     @State private var unseenCount: Int = 0
     @State private var selectedTab = 0
     /// Which card is open on the Cards tab: nil for the wallet,
@@ -62,6 +65,23 @@ struct RootView: View {
                 )
             }
         }
+        // The default card opens first, chosen in Settings - the same card
+        // the watch opens on. With one card there is nothing to choose
+        // between, and the wallet shows as it always has.
+        .onAppear {
+            guard !didOpenDefault else { return }
+            didOpenDefault = true
+            let count = (model.isSignedIn ? 1 : 0) + model.localCards.count
+            guard count > 1 else { return }
+            openCard = DefaultCard.resolve(
+                stored: DefaultCard.stored,
+                hasMembership: model.isSignedIn,
+                localIds: model.localCards.map(\.id)
+            )
+        }
+        // The watch lists the person's own cards too, so every change to
+        // them goes to the wrist.
+        .onChange(of: model.localCards) { _, _ in connectivity.sendPreferences() }
         // A new account opens on its card; a sign-out that empties the wallet
         // falls back to the welcome screen on its own, and one that does not
         // falls back to the wallet, where the remaining cards are.
