@@ -6,13 +6,12 @@ import Shared
 ///
 /// Deleting an app removes its container - UserDefaults, Documents, Application
 /// Support - but Keychain items belong to the bundle id and survive. Reinstall,
-/// and the app silently reads back the session, the credentials, the custody
-/// state and the device binding from before.
+/// and the app silently reads back the session, the credentials and the device
+/// binding from before.
 ///
-/// For a login that is merely surprising. For the rest it is wrong: a fresh
-/// install can otherwise believe its card is on an Apple Watch that no longer
-/// has the app, or that this device was superseded by one the user has since
-/// stopped using, with no way to reach either screen to fix it.
+/// For a login that is merely surprising. For the device binding it is wrong:
+/// a fresh install can otherwise believe this device was superseded by one the
+/// user has since stopped using, with no way to reach that screen to fix it.
 ///
 /// UserDefaults *is* wiped with the container, so a missing marker is exactly
 /// "this bundle id has Keychain items but has never run since being installed".

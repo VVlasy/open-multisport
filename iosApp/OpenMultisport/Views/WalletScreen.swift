@@ -103,7 +103,6 @@ struct WalletScreen: View {
     }
 
     private var membershipTrailing: String? {
-        if model.isCardOnWatch { return L("On your watch") }
         if model.needsCardSetup { return L("Not set up") }
         switch model.snapshot?.card.status.name {
         case "ACTIVE": return L("Active")

@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.PhonelinkErase
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
@@ -99,7 +98,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.IconButton
 import androidx.wear.compose.material3.MaterialTheme
@@ -230,12 +228,7 @@ fun WatchCardScreen(model: WatchCardModel) {
                     // box and pushed it down the screen.
                     Box(Modifier.fillMaxWidth().then(if (round) Modifier else Modifier.heightIn(min = codeHeight)), contentAlignment = Alignment.Center) {
                         when {
-                            state.isConfirmingPhone -> CheckingView()
                             state.canShowCode -> WearCode(code)
-                            // No blurred code here: a blur reads as "almost
-                            // usable", and with the phone gone the mirror has
-                            // nothing to almost show.
-                            state.isPhoneAwayState -> PhoneAwayView()
                             else -> BlurredCode(code, serious = state.unavailableIsSerious) { showUnavailable = true }
                         }
                     }
@@ -454,27 +447,6 @@ private fun BlurredCode(code: RenderedCode, serious: Boolean, onTap: () -> Unit)
     }
 }
 
-/** The settled "phone is gone" slot: same footprint as the code, calm glyph, no blur. */
-@Composable
-private fun PhoneAwayView() {
-    Box(Modifier.fillMaxWidth().height(codeHeight), contentAlignment = Alignment.Center) {
-        Icon(Icons.Default.PhonelinkErase, contentDescription = null, tint = Secondary, modifier = Modifier.size(40.dp))
-    }
-}
-
-/** Stands in for the code while the watch is still deciding whether the phone is around. */
-@Composable
-private fun CheckingView() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        modifier = Modifier.fillMaxWidth().height(codeHeight),
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(28.dp))
-        Text(stringResource(R.string.watch_looking_for_phone), fontSize = 11.sp, color = Secondary, textAlign = TextAlign.Center)
-    }
-}
-
 /** Yellow, not red, for a phone that is merely elsewhere: nothing has been taken away. */
 @Composable
 private fun UnavailableBanner(state: WatchCardModel.UiState) {
@@ -519,23 +491,15 @@ private fun StatusLine(state: WatchCardModel.UiState, code: RenderedCode) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(Icons.Default.Refresh, contentDescription = null, tint = Tertiary, modifier = Modifier.size(11.dp))
                 Text(stringResource(R.string.watch_seconds, remaining), fontSize = 11.sp, color = Tertiary)
-                Box(Modifier.size(4.dp).clip(CircleShape).background(Tertiary))
-                Icon(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone, contentDescription = null, tint = Tertiary, modifier = Modifier.size(11.dp))
-                Text(
-                    stringResource(if (state.isTransferred) R.string.watch_card_on_this_watch else R.string.watch_card_on_phone),
-                    fontSize = 11.sp,
-                    color = Tertiary,
-                )
             }
         }
         code.secondsRemaining != null -> Text(stringResource(R.string.watch_seconds, code.secondsRemaining ?: 0), fontSize = 11.sp, color = Tertiary)
     }
 }
 
-/** One piece of the status line, laid along the bend: a glyph, a dot or a single character. */
+/** One piece of the status line, laid along the bend: a glyph or a single character. */
 private sealed class LinePiece(val width: Float) {
     class Glyph(val painter: Painter, val tint: Color, val side: Float) : LinePiece(side)
-    class Dot(val tint: Color, val side: Float) : LinePiece(side)
     class Letter(val layout: TextLayoutResult) : LinePiece(layout.size.width.toFloat())
     class Gap(width: Float) : LinePiece(width)
 }
@@ -575,18 +539,15 @@ private fun BendingStatusLine(
     val remaining = state.nextCodeRefreshAtMillis?.let { ((it - now + 999) / 1_000).coerceAtLeast(0) } ?: 0
     val expired = stringResource(R.string.watch_expired)
     val seconds = stringResource(R.string.watch_seconds, if (state.isLiveCode) remaining else (code.secondsRemaining ?: 0))
-    val custody = stringResource(if (state.isTransferred) R.string.watch_card_on_this_watch else R.string.watch_card_on_phone)
 
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val glyphPx = with(density) { 11.dp.toPx() }
-    val dotPx = with(density) { 4.dp.toPx() }
     val gapPx = with(density) { 4.dp.toPx() }
     val lineHeightPx = with(density) { statusLineHeight.toPx() }
     val edgePadPx = with(density) { 2.dp.toPx() }
     val refresh = rememberVectorPainter(Icons.Default.Refresh)
     val error = rememberVectorPainter(Icons.Default.Error)
-    val device = rememberVectorPainter(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone)
 
     fun letters(text: String, tint: Color): List<LinePiece> {
         val style = TextStyle(fontSize = 11.sp, color = tint)
@@ -594,13 +555,11 @@ private fun BendingStatusLine(
     }
     val orange = Orange
     val tertiary = Tertiary
-    val pieces: List<LinePiece> = remember(code.isStale, state.isLiveCode, seconds, expired, custody, state.isTransferred, orange, tertiary) {
+    val pieces: List<LinePiece> = remember(code.isStale, state.isLiveCode, seconds, expired, orange, tertiary) {
         when {
             code.isStale -> listOf(LinePiece.Glyph(error, orange, glyphPx), LinePiece.Gap(gapPx)) + letters(expired, orange)
             state.isLiveCode -> listOf(LinePiece.Glyph(refresh, tertiary, glyphPx), LinePiece.Gap(gapPx)) +
-                letters(seconds, tertiary) +
-                listOf(LinePiece.Gap(gapPx), LinePiece.Dot(tertiary, dotPx), LinePiece.Gap(gapPx), LinePiece.Glyph(device, tertiary, glyphPx), LinePiece.Gap(gapPx)) +
-                letters(custody, tertiary)
+                letters(seconds, tertiary)
             code.secondsRemaining != null -> letters(seconds, tertiary)
             else -> emptyList()
         }
@@ -662,7 +621,6 @@ private fun DrawScope.drawPiece(piece: LinePiece) {
         is LinePiece.Glyph -> translate(-piece.side / 2f, -piece.side / 2f) {
             with(piece.painter) { draw(Size(piece.side, piece.side), colorFilter = ColorFilter.tint(piece.tint)) }
         }
-        is LinePiece.Dot -> drawCircle(piece.tint, radius = piece.side / 2f, center = Offset.Zero)
         is LinePiece.Gap -> Unit
     }
 }
@@ -779,11 +737,8 @@ private fun unavailableTitle(reason: WatchCardModel.Unavailable): Int = when (re
     WatchCardModel.Unavailable.REVOKED_ELSEWHERE -> R.string.watch_card_elsewhere_title
     WatchCardModel.Unavailable.REVOKED_NOT_SET_UP -> R.string.watch_revoked_not_set_up_title
     WatchCardModel.Unavailable.REVOKED -> R.string.watch_revoked_title
-    WatchCardModel.Unavailable.CARD_ELSEWHERE -> R.string.watch_card_elsewhere_title
-    WatchCardModel.Unavailable.PHONE_AWAY -> R.string.watch_phone_away_title
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_title
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_title
-    WatchCardModel.Unavailable.ON_PHONE -> R.string.watch_on_phone_title
 }
 
 private fun unavailableDetail(reason: WatchCardModel.Unavailable): Int = when (reason) {
@@ -791,11 +746,8 @@ private fun unavailableDetail(reason: WatchCardModel.Unavailable): Int = when (r
     WatchCardModel.Unavailable.REVOKED_ELSEWHERE -> R.string.watch_revoked_elsewhere_detail
     WatchCardModel.Unavailable.REVOKED_NOT_SET_UP -> R.string.watch_revoked_not_set_up_detail
     WatchCardModel.Unavailable.REVOKED -> R.string.watch_revoked_detail
-    WatchCardModel.Unavailable.CARD_ELSEWHERE -> R.string.watch_card_elsewhere_detail
-    WatchCardModel.Unavailable.PHONE_AWAY -> R.string.watch_on_phone_detail
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_detail
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_detail
-    WatchCardModel.Unavailable.ON_PHONE -> R.string.watch_on_phone_detail
 }
 
 @Suppress("unused")

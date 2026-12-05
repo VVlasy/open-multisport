@@ -3,7 +3,7 @@ Fitnesska drží všechny karty do fitka na jednom místě — a dává kód pro
 Přidejte jakoukoli kartu jako QR nebo čárový kód: vyfoťte ji, vyberte snímek obrazovky, nebo opište vytištěné číslo. Karty od poskytovatelů, kteří vydávají živý kód, například MultiSport, přidáte přihlášením svým stávajícím účtem; kód se pak obnovuje sám.
 
 • Peněženka karet. Posilovna, bazén, lezecká stěna, členství — jeden balíček, klepnutím kartu ukážete.
-• Na hodinkách, samostatně. Předejte členskou kartu na Apple Watch a odbavte se pohledem. Telefon může zůstat v tašce, nebo doma.
+• Na hodinkách, samostatně. Členská karta se zobrazí i na Apple Watch a odbavíte se pohledem. Telefon může zůstat v tašce, nebo doma.
 • Jedna karta, jedno místo. Členská karta žije vždy jen na jednom zařízení. Před tréninkem ji přesuňte na hodinky, po něm zpět — živý kód není nikdy na dvou místech najednou.
 • Karta čitelná na délku paže. Kód vyplní obrazovku, jasný a velký, aby ho čtečka na rušné recepci přečetla hned.
 • Vaše, potichu. Karty i přihlašovací údaje jsou v zabezpečeném úložišti zařízení a jdou jen službě, ke které jste se přihlásili. Žádná analytika, žádné sledovače třetích stran, nic jinam.

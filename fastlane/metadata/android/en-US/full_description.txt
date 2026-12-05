@@ -3,7 +3,7 @@ Fitnesska keeps every gym card in one place — and puts your check-in code wher
 Add any card as a QR code or barcode: photograph it, pick a screenshot, or type the number printed on it. Cards from fitness providers that issue a live code, such as MultiSport, can be added by signing in with your existing account; the code then refreshes on its own.
 
 • A wallet of cards. Your gym, your pool, your climbing hall, your membership — one stack, tap a card to show it.
-• On the watch, on its own. Hand your membership card to your Wear OS watch and check in with a glance. The phone can stay in your bag, or at home.
+• On the watch, on its own. Your membership card shows on your Wear OS watch too, so you check in with a glance. The phone can stay in your bag, or at home.
 • One tap from the watch face. A Tile shows the code, and a complication puts your card on the face itself.
 • One card, one place. The membership card lives on one device at a time. Move it to the watch before a workout, bring it back after — a live code is never in two places at once.
 • A card that reads at arm's length. The code fills the screen, bright, sized to be scanned quickly at a busy desk.

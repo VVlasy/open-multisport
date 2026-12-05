@@ -31,10 +31,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,13 +95,8 @@ fun CardScreen(viewModel: CardViewModel) {
     val lastUpdated by viewModel.lastUpdatedMillis.collectAsStateWithLifecycle()
     val nextRefreshAt by viewModel.nextCodeRefreshAtMillis.collectAsStateWithLifecycle()
     val avatarRevision by viewModel.avatarRevision.collectAsStateWithLifecycle()
-    val lastContact by viewModel.link.lastWatchContactAt.collectAsStateWithLifecycle()
-    val isTransferPending by viewModel.link.isTransferPending.collectAsStateWithLifecycle()
-    val isReclaimPending by viewModel.link.isReclaimPending.collectAsStateWithLifecycle()
     val failedVisit by viewModel.failedVisit.collectAsStateWithLifecycle()
 
-    var showTransferSheet by remember { mutableStateOf(false) }
-    var showReclaimSheet by remember { mutableStateOf(false) }
     var showElsewhereSheet by remember { mutableStateOf(false) }
     var showCardSetup by remember { mutableStateOf(false) }
     var showPhotoChange by remember { mutableStateOf(false) }
@@ -185,11 +176,8 @@ fun CardScreen(viewModel: CardViewModel) {
         lastUpdatedMillis = lastUpdated,
         nextRefreshAtMillis = nextRefreshAt,
         avatarRevision = avatarRevision,
-        lastWatchContact = lastContact,
     )
     val actions = CardActions(
-        onTransfer = { showTransferSheet = true },
-        onReturnToPhone = { showReclaimSheet = true },
         onSetUp = { showCardSetup = true },
         onChangePhoto = { showPhotoChange = true },
         onLocalPhoto = viewModel::applyLocalAvatar,
@@ -211,24 +199,6 @@ fun CardScreen(viewModel: CardViewModel) {
         CardElsewhereSheet(
             onSetUp = { showElsewhereSheet = false; showCardSetup = true },
             onSignOut = { showElsewhereSheet = false; viewModel.signOut() },
-        )
-    }
-    if (showTransferSheet) {
-        CustodyProgressSheet(
-            handoff = Handoff.TO_WATCH,
-            blocked = transferBlock(viewModel),
-            isPending = isTransferPending,
-            onConfirm = viewModel::transferToWatch,
-            onDismiss = { showTransferSheet = false },
-        )
-    }
-    if (showReclaimSheet) {
-        CustodyProgressSheet(
-            handoff = Handoff.TO_PHONE,
-            blocked = null,
-            isPending = isReclaimPending,
-            onConfirm = viewModel::reclaimToPhone,
-            onDismiss = { showReclaimSheet = false },
         )
     }
     if (showCardSetup) {
@@ -254,13 +224,10 @@ internal data class CardContent(
     val lastUpdatedMillis: Long?,
     val nextRefreshAtMillis: Long?,
     val avatarRevision: Int,
-    val lastWatchContact: Long?,
 )
 
 /** What a card layout can ask the screen to do. The sheets themselves stay with the screen. */
 internal class CardActions(
-    val onTransfer: () -> Unit,
-    val onReturnToPhone: () -> Unit,
     val onSetUp: () -> Unit,
     val onChangePhoto: () -> Unit,
     val onLocalPhoto: (android.graphics.Bitmap) -> Unit,
@@ -276,7 +243,6 @@ private fun OpenCardBody(content: CardContent, actions: CardActions) {
     val lastUpdated = content.lastUpdatedMillis
     val nextRefreshAt = content.nextRefreshAtMillis
     val avatarRevision = content.avatarRevision
-    val lastContact = content.lastWatchContact
     val showsCardDetails = !facts.needsCardSetup || facts.isRegisteredElsewhere
 
     Column(
@@ -289,33 +255,7 @@ private fun OpenCardBody(content: CardContent, actions: CardActions) {
         Masthead()
 
         val currentSnapshot = snapshot
-        if (facts.isCardOnWatch && !facts.needsCardSetup) {
-            CardOnWatchView(
-                snapshot = currentSnapshot,
-                providerId = facts.providerId,
-                accountId = facts.accountId,
-                avatarRevision = avatarRevision,
-                lastContact = lastContact,
-                loginDeviceMode = facts.loginDeviceMode,
-                onReturn = actions.onReturnToPhone,
-                onChangePhoto = actions.onChangePhoto,
-                onLocalPhoto = actions.onLocalPhoto,
-            )
-        } else if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {
-            // Second from the top by design: the hand-off is a
-            // navigation-level act, not a detail of the code below. Always
-            // live, even with no watch paired - every reason it cannot
-            // happen is one the sheet can state.
-            if (showsCardDetails) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = actions.onTransfer) {
-                        Text(stringResource(R.string.card_transfer_link), style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.width(5.dp))
-                        Icon(Icons.Default.Watch, contentDescription = null, modifier = Modifier.size(14.dp))
-                    }
-                }
-            }
-
+        if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {
             // The code and its status line are one unit. The slot keeps
             // its height whatever fills it, so withdrawing the code does
             // not drag the card details up the screen.
@@ -492,66 +432,14 @@ internal fun RejectedCode(
     }
 }
 
-/**
- * The card is on the watch, so the code is on the watch. No mirroring: the
- * phone cannot know whether the watch is nearby, and guessing produced a code
- * that came and went for no reason the user could see. Custody is a fact the
- * phone does know, so it decides.
- */
-@Composable
-private fun CardOnWatchView(
-    snapshot: CardSnapshot?,
-    providerId: String,
-    accountId: String?,
-    avatarRevision: Int,
-    lastContact: Long?,
-    loginDeviceMode: LoginDeviceMode,
-    onReturn: () -> Unit,
-    onChangePhoto: () -> Unit,
-    onLocalPhoto: (android.graphics.Bitmap) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = codeSlotHeight)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(16.dp),
-        ) {
-            Icon(Icons.Default.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
-            Text(stringResource(R.string.card_on_watch_title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            Text(stringResource(R.string.card_on_watch_detail), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, textAlign = TextAlign.Center)
-            // The action lives where the state is described.
-            OutlinedButton(onClick = onReturn) {
-                Icon(Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.return_to_phone))
-            }
-        }
-        if (lastContact != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Sync, contentDescription = null, tint = Tone.secondary, modifier = Modifier.size(14.dp))
-                Text(stringResource(R.string.watch_last_checked_in, formatRelative(lastContact)), style = MaterialTheme.typography.labelSmall, color = Tone.secondary)
-            }
-        }
-        if (snapshot != null) {
-            CardSummary(snapshot, providerId, accountId, avatarRevision, loginDeviceMode, onChangePhoto)
-            snapshot.usage?.let { UsageRow(it) }
-        }
-    }
-}
-
 @Composable
 fun CountdownLabel(code: RenderedCode, refreshesEverySecond: Boolean, nextRefreshAtMillis: Long?) {
     val secondary = Tone.secondary
     when {
         code.isStale -> IconLine(Icons.Default.Error, stringResource(R.string.code_expired_refresh), Tone.orange)
         refreshesEverySecond -> {
-            // The same line the watch shows: when the code redraws, and where
-            // the card lives. Only this row ticks each second.
+            // The same line the watch shows: when the code redraws. Only this
+            // row ticks each second.
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) {
                 while (true) {
@@ -563,9 +451,6 @@ fun CountdownLabel(code: RenderedCode, refreshesEverySecond: Boolean, nextRefres
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.Refresh, contentDescription = null, tint = secondary, modifier = Modifier.size(14.dp))
                 Text(stringResource(R.string.code_seconds, remaining), style = MaterialTheme.typography.bodySmall, color = secondary)
-                Box(Modifier.size(5.dp).clip(CircleShape).background(secondary))
-                Icon(Icons.Default.Smartphone, contentDescription = null, tint = secondary, modifier = Modifier.size(14.dp))
-                Text(stringResource(R.string.card_on_this_phone), style = MaterialTheme.typography.bodySmall, color = secondary)
             }
         }
         code.secondsRemaining != null ->

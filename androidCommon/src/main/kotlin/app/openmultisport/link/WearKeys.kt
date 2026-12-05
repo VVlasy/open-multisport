@@ -6,7 +6,7 @@ import app.openmultisport.core.sync.WatchSync
  * The Android half of the phone-to-watch contract.
  *
  * `WatchSync` in the shared core holds everything both platforms carry: the
- * snapshot, custody and its stamp, transfer credentials, the revoke reason.
+ * snapshot, custody and its stamp, the revoke reason.
  * What is here is what only the Wearable Data Layer needs - item paths, asset
  * keys, node addressing - the way `WatchRequest.swift` and `WatchAvatar.swift`
  * hold the WatchConnectivity-only half on Apple. Compiled into both Android
@@ -18,20 +18,10 @@ object WearKeys {
     val CARD_PATH: String = WatchSync.DATA_PATH
 
     /**
-     * Phone → one watch: a revoke addressed to a single device.
-     *
-     * A data item is broadcast to every node, and a phone paired to two
-     * watches must be able to cut one off without disturbing the holder's
-     * item. So a targeted revoke lives on its own path, suffixed with the
-     * watch's id, and a watch ignores the ones addressed to somebody else.
-     */
-    const val REVOKE_PATH_PREFIX: String = "/open-multisport/revoke/"
-
-    /**
      * Watch → phone: what this watch believes and that it is alive.
      *
      * One item per watch, suffixed with its id. It is the check-in, the
-     * hand-off acknowledgement and the queued snapshot request in one: the
+     * custody acknowledgement and the queued snapshot request in one: the
      * Data Layer delivers it whenever the two next meet, with no app open on
      * either side, which is what WatchConnectivity's `transferUserInfo` gave
      * the Apple pair.
@@ -59,8 +49,8 @@ object WearKeys {
     /**
      * Phone → watch: the preferences alone - language and look - on a retained
      * item of their own. They ride on every card item too, but a card item is
-     * only written when custody allows one, and a person who switches the look
-     * while the card is on the watch should not have to hand it back to see
+     * only written when there is a card the wrist may show, and a person who
+     * switches the look while the card is set up elsewhere should still see
      * the change. This item has no custody in it, so it is safe to write at
      * any moment.
      */
@@ -71,13 +61,6 @@ object WearKeys {
 
     /** Card artwork, likewise. */
     const val CARD_ART: String = "cardArt"
-
-    /**
-     * Which watch a transfer is for. Absent when no watch has identified
-     * itself yet; then the first to take it holds it, and any other that
-     * speaks up afterwards is revoked.
-     */
-    const val TARGET_DEVICE: String = "targetDevice"
 
     // ── The watch-state item ─────────────────────────────────────────
     const val DEVICE: String = "device"
@@ -91,7 +74,4 @@ object WearKeys {
 
     /** The message body both request paths carry: the sender's device id. */
     fun requestBody(deviceId: String): ByteArray = deviceId.toByteArray(Charsets.UTF_8)
-
-    fun deviceIdOf(body: ByteArray?): String? =
-        body?.takeIf { it.isNotEmpty() }?.toString(Charsets.UTF_8)?.trim()?.takeIf { it.isNotEmpty() }
 }

@@ -4,22 +4,22 @@ import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.provider.demo.DemoBackend
 import app.openmultisport.core.provider.demo.DemoProvider
 import app.openmultisport.core.store.InMemorySecureStore
+import app.openmultisport.core.store.StoreKeys
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
  * The custody stamp's whole life, pinned.
  *
- * Two shipped bugs live in this file as regression tests. A watch that had
- * heard a wall-clock-stamped sign-out ignored every later sync, because a
- * fresh sign-in answered custody questions with stamp zero. And recording a
- * watch contact used to rewrite the whole transfer state, so a contact racing
- * a transfer could put the old custody back.
+ * The card never leaves the phone; the stamp is what the phone puts on what it
+ * tells its watches. A watch that had heard a wall-clock-stamped sign-out
+ * ignored every later sync, because a fresh sign-in answered with stamp zero:
+ * that shipped once and lives here as a regression test. So does the 1.2
+ * upgrade, where a card handed to one watch has to come back to the phone.
  */
 class CustodyLifecycleTest {
 
@@ -51,7 +51,7 @@ class CustodyLifecycleTest {
         clock.millis += 60_000
         client.signIn("demo@example.test", "x")
 
-        assertEquals(CardLocation.PHONE, client.cardLocation)
+        assertEquals(CardLocation.PHONE, client.readTransferState().location)
         assertTrue(
             client.custodyChangedAtMillis > signOutMoment,
             "a sign-in must outrank the sign-out that preceded it " +
@@ -60,48 +60,50 @@ class CustodyLifecycleTest {
     }
 
     @Test
-    fun aFreshTransferClosesTheDisconnectionWindow() = runTest {
+    fun aCardHandedToAWatchIn12ComesBackToThePhone() = runTest {
         val client = client()
         client.signIn("demo@example.test", "x")
-
-        // The watch last spoke three days ago.
-        client.recordWatchContact()
-        clock.millis += 3L * 24 * 3_600_000
-
-        client.transferToWatch("watch-1")
-
-        // Handing the card over IS contact. The revoke exists for a watch that
-        // vanished after taking the card, not for one that was quiet before.
-        assertFalse(
-            client.canRevokeAfterDisconnect(),
-            "the 48h revoke must not be offered seconds after a transfer",
+        // What 1.2 wrote after a transfer, extra fields and all.
+        store.write(
+            StoreKeys.TRANSFER_STATE,
+            """{"location":"WATCH","transferredAtMillis":1,"lastWatchContactMillis":1,""" +
+                """"watchDeviceId":"watch-1","custodyChangedAtMillis":5}""",
         )
+        clock.millis += 60_000
 
-        clock.millis += 49L * 3_600_000
-        assertTrue(client.canRevokeAfterDisconnect(), "and must be offered once the watch has truly gone quiet")
+        assertEquals(CardLocation.PHONE, client.readTransferState().location)
+        // Newer than the transfer the watch applied, or the watch would ignore
+        // the phone and go on believing it holds the card alone.
+        assertEquals(clock.nowMillis(), client.custodyChangedAtMillis)
+        // Migrated once, not on every read: a stamp that moved on every sync
+        // would be news every time.
+        clock.millis += 60_000
+        assertEquals(clock.nowMillis() - 60_000, client.custodyChangedAtMillis)
     }
 
     @Test
-    fun recordingAContactNeverMovesCustody() = runTest {
+    fun aWatchCutOffIn12ComesBackToo() = runTest {
         val client = client()
         client.signIn("demo@example.test", "x")
-        client.transferToWatch("watch-1")
-        val stampAtTransfer = client.custodyChangedAtMillis
-        val stateAtTransfer = store.read(app.openmultisport.core.store.StoreKeys.TRANSFER_STATE)
+        store.write(StoreKeys.TRANSFER_STATE, """{"location":"REVOKED","custodyChangedAtMillis":5}""")
+
+        assertEquals(CardLocation.PHONE, client.readTransferState().location)
+        assertTrue(client.custodyChangedAtMillis > 5)
+    }
+
+    @Test
+    fun recordingAContactNeverTouchesCustody() = runTest {
+        val client = client()
+        client.signIn("demo@example.test", "x")
+        val stamp = client.custodyChangedAtMillis
+        val record = store.read(StoreKeys.TRANSFER_STATE)
 
         clock.millis += 5_000
         client.recordWatchContact()
 
-        assertEquals(CardLocation.WATCH, client.cardLocation, "a contact is not a custody event")
-        assertEquals(stampAtTransfer, client.custodyChangedAtMillis, "and must not touch the stamp")
-        // The regression that shipped: recording a contact rewrote the whole
-        // transfer record, and a rewrite is a race waiting for a transfer to
-        // lose. The record must be byte-identical - the stamp lives elsewhere.
-        assertEquals(
-            stateAtTransfer,
-            store.read(app.openmultisport.core.store.StoreKeys.TRANSFER_STATE),
-            "a contact must not rewrite the custody record at all",
-        )
+        assertEquals(stamp, client.custodyChangedAtMillis, "a contact is not a custody event")
+        assertEquals(record, store.read(StoreKeys.TRANSFER_STATE))
+        assertEquals(clock.nowMillis(), client.watchLastContactMillis)
     }
 
     @Test
@@ -117,9 +119,8 @@ class CustodyLifecycleTest {
         client.reconcileDeviceBinding(snapshot)
         val stamp = client.custodyChangedAtMillis
 
-        // The regression that nearly shipped: refreshing the baseline on every
-        // adopted reconcile minted stamps newer than a queued transfer's
-        // instruction, and a routine sync then outranked the hand-off itself.
+        // A stamp that moved on every adopted reconcile would make every
+        // routine sync look like news to the watch.
         clock.millis += 60_000
         client.reconcileDeviceBinding(client.reloadSnapshot().snapshot!!)
 
@@ -153,23 +154,6 @@ class CustodyLifecycleTest {
         assertTrue(
             client.custodyChangedAtMillis > revokeStamp,
             "a regain must outrank any revoke sent during the superseded spell",
-        )
-    }
-
-    @Test
-    fun theDisconnectionWindowSurvivesStatesFromBeforeTheStandaloneStamp() = runTest {
-        val client = client()
-        client.signIn("demo@example.test", "x")
-        client.transferToWatch("watch-1")
-        // An install upgraded mid-transfer: the standalone stamp does not
-        // exist yet, only the field inside the transfer record.
-        store.delete(app.openmultisport.core.store.StoreKeys.WATCH_CONTACT)
-
-        clock.millis += 49L * 3_600_000
-
-        assertTrue(
-            client.canRevokeAfterDisconnect(),
-            "the legacy in-record stamp must still open the window",
         )
     }
 }

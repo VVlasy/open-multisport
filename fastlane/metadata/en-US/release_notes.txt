@@ -3,4 +3,5 @@ Version 1.3. The app has a new name and a new icon: Fitnesska.
 • A wallet: add any gym card as a QR code or barcode, from a photo or by hand, next to your membership card
 • Cards stack like a wallet; tap one to show its code
 • The membership provider is one card among several, and the app no longer looks like the provider's own
+• Your watch now always shows the same code as your phone. No more moving the card back and forth
 • New default colours and icon

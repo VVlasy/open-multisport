@@ -8,8 +8,6 @@ struct CardScreen: View {
     /// Back to the wallet. Nil when the screen stands on its own.
     var onBack: (() -> Void)?
     @State private var previousBrightness: CGFloat?
-    @State private var showTransferSheet = false
-    @State private var showReclaimSheet = false
     @State private var showElsewhereSheet = false
     /// So the sheet announces itself once per arrival at the state, not on
     /// every return to this tab.
@@ -26,10 +24,7 @@ struct CardScreen: View {
                 // and the polling below are the same whichever look is on.
                 Group {
                 if appTheme == .multisport {
-                    MultisportCardBody(
-                        onReturnToPhone: { showReclaimSheet = true },
-                        onSetUp: { showCardSetup = true }
-                    )
+                    MultisportCardBody(onSetUp: { showCardSetup = true })
                 } else {
                 VStack(spacing: 20) {
                     // In the content rather than the navigation bar: the bar
@@ -53,32 +48,8 @@ struct CardScreen: View {
                         Spacer()
                     }
 
-                    if model.isCardOnWatch, !model.needsCardSetup {
-                        cardOnWatchView
-                    } else if let snapshot = model.snapshot,
-                              model.code != nil || model.needsCardSetup {
-                        // Second from the top by design: the hand-off is a
-                        // navigation-level act, not a detail of the code below.
-                        if showsCardDetails {
-                            HStack {
-                                Spacer()
-                                Button {
-                                    showTransferSheet = true
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Text("Transfer to Apple Watch")
-                                        TransferToWatchGlyph(size: 14)
-                                    }
-                                    .font(.footnote)
-                                }
-                                // Always live, and shown even with no watch
-                                // paired. Every reason it cannot happen - no
-                                // watch, no watch app, no card here - is one the
-                                // sheet can state, and a link that is hidden or
-                                // dead answers none of them.
-                            }
-                        }
-
+                    if let snapshot = model.snapshot,
+                       model.code != nil || model.needsCardSetup {
                         // The code and its status line are one unit, closer to
                         // each other than to anything else - the outer stack's
                         // spacing is for separating sections, not a caption
@@ -161,14 +132,6 @@ struct CardScreen: View {
                         }
                     }
                 }
-                if appTheme == .multisport, model.snapshot != nil, showsCardDetails, !model.isCardOnWatch {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showTransferSheet = true } label: {
-                            TransferToWatchGlyph(size: 18)
-                        }
-                        .accessibilityLabel(Text("Transfer to Apple Watch"))
-                    }
-                }
             }
             .sheet(isPresented: $showElsewhereSheet) {
                 CardElsewhereSheet(onSetUp: {
@@ -189,16 +152,6 @@ struct CardScreen: View {
             // The first snapshot usually lands after this screen appears, so
             // the offer cannot be made on appearance alone.
             .onChange(of: model.isCardUnregistered) { _, _ in offerSetupIfNeeded() }
-            .sheet(isPresented: $showTransferSheet) {
-                CustodyProgressSheet(
-                    handoff: .toWatch,
-                    blocked: TransferBlock.current(model: model, connectivity: connectivity),
-                    onConfirm: performTransfer
-                )
-            }
-            .sheet(isPresented: $showReclaimSheet) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
-            }
             .sheet(isPresented: $showCardSetup, onDismiss: {
                 // Cancelling setup must put the explanation back. The blurred
                 // code has no badge and no tap target, so without this the
@@ -303,78 +256,6 @@ struct CardScreen: View {
         .font(.footnote)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
-    }
-
-    /// The card is on the watch, so the code is on the watch. No mirroring.
-    ///
-    /// This used to depend on whether the watch seemed to be nearby, which the
-    /// phone turns out not to be able to know: reachability only means the
-    /// watch app is frontmost, and a check-in only arrives when someone opens
-    /// it. Guessing produced a code that came and went for no reason the user
-    /// could see. Custody is a fact the phone does know, so it decides.
-    @ViewBuilder
-    private var cardOnWatchView: some View {
-        VStack(spacing: 20) {
-            VStack(spacing: 12) {
-                Image(systemName: "applewatch")
-                    .font(.system(size: 44))
-                    .foregroundStyle(Color.accentColor)
-                Text("Card is on your Apple Watch")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                Text("Check in from your watch — it works on its own, with or without this phone.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                // The action lives where the state is described. "You can do
-                // this in Settings" was a sentence doing a button's job.
-                Button {
-                    showReclaimSheet = true
-                } label: {
-                    Label("Return to iPhone", systemImage: "iphone")
-                        .font(.footnote)
-                }
-                .buttonStyle(.bordered)
-                .padding(.top, 4)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
-            .background(.quaternary.opacity(0.4))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-
-            if let seen = connectivity.lastWatchContactAt {
-                Label(
-                    "Watch last checked in \(seen.formatted(.relative(presentation: .named)))",
-                    systemImage: "applewatch.radiowaves.left.and.right"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            if let snapshot = model.snapshot {
-                CardSummary(snapshot: snapshot, providerId: model.client.providerId)
-
-                if let usage = snapshot.usage {
-                    UsageRow(usage: usage)
-                }
-            }
-        }
-    }
-
-    /// Identical to the Settings flow on purpose - custody moves only when the
-    /// watch confirms, wherever the hand-off started from.
-    private func performTransfer() {
-        guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
-        let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
-    }
-
-    /// Identical to the Settings flow: custody flips locally at once (the
-    /// phone is the authority and must not be stranded waiting on a watch in a
-    /// drawer), and the sheet reports when the watch confirms it let go.
-    private func performReclaim() {
-        model.reclaimToPhone()
-        connectivity.sendReclaim()
     }
 
     /// Whether the photo, number and usage belong on screen.
@@ -509,20 +390,14 @@ struct CountdownLabel: View {
                 label("exclamationmark.triangle", L("Expired - refresh to get a new code"))
                     .foregroundStyle(.orange)
             } else if refreshesEverySecond {
-                // The same line the watch shows: when the code redraws, and
-                // where the card lives. A TimelineView so only this row ticks
-                // each second - the code itself stays on its 5-second cadence.
+                // The same line the watch shows: when the code redraws. A
+                // TimelineView so only this row ticks each second - the code
+                // itself stays on its 5-second cadence.
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.clockwise")
                         Text("\(String(refreshCountdown(at: context.date)))s")
                             .monospacedDigit()
-
-                        Circle()
-                            .frame(width: 5, height: 5)
-
-                        Image(systemName: "iphone")
-                        Text("Card on this iPhone")
                     }
                 }
                 .foregroundStyle(.secondary)

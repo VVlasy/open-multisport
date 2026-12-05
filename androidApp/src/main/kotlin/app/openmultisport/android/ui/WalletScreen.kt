@@ -121,7 +121,6 @@ fun WalletScreen(
                             title = card?.holderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wallet_membership_card),
                             subtitle = listOfNotNull(providerName, card?.planName?.takeIf { it.isNotBlank() }).joinToString(" · "),
                             trailing = when {
-                                facts.isCardOnWatch -> stringResource(R.string.card_on_watch_title)
                                 facts.needsCardSetup -> stringResource(R.string.setup_chip_not_set_up)
                                 card == null -> null
                                 else -> when (card.status) {

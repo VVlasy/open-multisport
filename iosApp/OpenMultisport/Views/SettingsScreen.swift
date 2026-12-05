@@ -17,9 +17,6 @@ struct SettingsScreen: View {
     @State private var consentsLoaded = false
     @State private var consentError: String?
     @State private var showPhotoChange = false
-    @State private var showRevokeConfirm = false
-    @State private var showReclaimProgress = false
-    @State private var showTransferProgress = false
     @State private var deviceMatching: String?
     @State private var smsViaEmail: String?
     @State private var showWatchDetails = false
@@ -74,7 +71,7 @@ struct SettingsScreen: View {
                                 // The session belongs to the old region's
                                 // account - and so does the watch's copy of the
                                 // card, so this has to go through the helper
-                                // that revokes it, not model.signOut() alone.
+                                // that clears it, not model.signOut() alone.
                                 await signOut()
                                 CoreEnvironment.region = newValue
                                 model.replaceClient(CoreEnvironment.rebuildClient())
@@ -218,12 +215,7 @@ struct SettingsScreen: View {
                     } header: {
                         Text("Membership card")
                     } footer: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Signed in to \(provider.displayName). Signing out removes this card from the phone and the watch.")
-                            if model.cardLocation == .watch {
-                                Text("Signing out also revokes the card on your Apple Watch.")
-                            }
-                        }
+                        Text("Signed in to \(provider.displayName). Signing out removes this card from the phone and the watch.")
                     }
                 }
             }
@@ -237,20 +229,8 @@ struct SettingsScreen: View {
             }
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
-            .sheet(isPresented: $showReclaimProgress) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
-            }
-            .sheet(isPresented: $showTransferProgress) {
-                CustodyProgressSheet(handoff: .toWatch, blocked: transferBlock, onConfirm: performTransfer)
-            }
             .task { await loadConsents() }
             .task { await loadDeviceInfo() }
-            .alert("Revoke card from Apple Watch", isPresented: $showRevokeConfirm) {
-                Button("Revoke from Watch", role: .destructive) { performRevoke() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The watch has been disconnected for over 48 hours. Revoking will block the QR code on the watch the next time it connects, and return the card to your phone.\n\nThis prevents duplicate cards on multiple devices.")
-            }
         }
     }
 
@@ -262,138 +242,44 @@ struct SettingsScreen: View {
             watchStatusPanel
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
 
-            watchActions
-
             DisclosureGroup("Connection details", isExpanded: $showWatchDetails) {
                 watchDetails
             }
         } header: {
             Text("Apple Watch")
         } footer: {
-            // The explanation still belongs where a Form puts explanations, not
-            // floating inside a disabled button's label. What changed is that it
-            // now comes from the same value the panel reads, so it can no longer
-            // be dropped: the old one was gated on `cardLocation == .phone`,
-            // which silently swallowed the reason in the `.watch` branch - the
-            // one branch where a missing watch app actually strands the card.
+            // Where a Form puts explanations, from the same value the panel
+            // reads, so the two cannot disagree.
             Text(watchStatus.explanation)
         }
     }
 
-    /// The one fact this section leads with: where the card is, and whether
-    /// anything needs doing about it.
+    /// The one fact this section leads with: whether the watch can show the
+    /// code, and if not, why. Every watch with the app mirrors this iPhone.
     private struct WatchStatus {
-        enum Symbol { case transferToWatch, system(String) }
-        let symbol: Symbol
+        let symbol: String
         let tint: Color
         let title: String
         var caption: String?
         var captionSymbol: String?
-        var busy: Bool = false
         let explanation: String
     }
 
-    /// Computed on every render, never cached in `@State`: `cardLocation`,
-    /// `isDeviceSuperseded` and `canRevokeFromWatch` are computed reads that
-    /// change without anything publishing, so a stored copy would sit there
-    /// being wrong.
+    /// Computed on every render, never cached in `@State`: the device binding
+    /// and the photo status are computed reads that change without anything
+    /// publishing, so a stored copy would sit there being wrong.
     private var watchStatus: WatchStatus {
-        // The order is the design. Both in-flight hand-offs come before custody
-        // because custody lies during both - a transfer leaves it on the phone
-        // until the watch confirms, a reclaim flips it to the phone before the
-        // watch has heard anything - and the supersede comes before everything,
-        // because a card that has moved makes the rest of the section moot.
-        if model.cardLocation == .watch, model.isDeviceSuperseded {
-            return WatchStatus(
-                symbol: .system("exclamationmark.triangle.fill"),
-                tint: .red,
-                title: L("The card has moved to another device"),
-                explanation: L("Your watch is still showing a code that no longer works. Setting the card up on this iPhone brings it back, and the other device stops working.")
-            )
+        if let block = WatchBlock.current(model: model, connectivity: connectivity) {
+            return WatchStatus(symbol: block.symbol, tint: block.tint, title: block.title, explanation: block.detail)
         }
-
-        if connectivity.isTransferPending {
-            return WatchStatus(
-                symbol: .transferToWatch,
-                tint: .accentColor,
-                title: L("Handing the card to your Apple Watch"),
-                caption: L("Open the app on your watch to finish"),
-                captionSymbol: "applewatch.radiowaves.left.and.right",
-                busy: true,
-                explanation: L("The card stays on this iPhone until the watch confirms it has taken it, so nothing is lost if the watch is asleep.")
-            )
-        }
-
-        if connectivity.isReclaimPending {
-            return WatchStatus(
-                symbol: .system("iphone"),
-                tint: .accentColor,
-                title: L("Returning the card to this iPhone"),
-                busy: true,
-                explanation: L("The card works here again already. Your watch stops showing the code the next time it wakes.")
-            )
-        }
-
-        switch model.cardLocation {
-        case .phone:
-            if let block = transferBlock {
-                return WatchStatus(
-                    symbol: .system(block.symbol),
-                    tint: block.tint,
-                    title: block.title,
-                    explanation: block.detail
-                )
-            }
-            return WatchStatus(
-                symbol: .transferToWatch,
-                tint: .accentColor,
-                title: L("Card is on this iPhone"),
-                explanation: L("Transfer it and your watch checks you in on its own — the code leaves this iPhone until you bring it back.")
-            )
-
-        case .watch:
-            // Guarded on `hasActivatedSession` as well: every flag starts false,
-            // so the bare check flashed an orange warning for the first moments
-            // after every launch.
-            if connectivity.hasActivatedSession,
-               connectivity.isWatchPaired,
-               !connectivity.isWatchAppInstalled {
-                return WatchStatus(
-                    symbol: .system("applewatch.slash"),
-                    tint: .orange,
-                    title: L("Card is on your Apple Watch"),
-                    caption: watchContactCaption,
-                    captionSymbol: "applewatch.radiowaves.left.and.right",
-                    explanation: L("The watch app is no longer installed, so the card cannot be reached there. Return it to this iPhone to use it again.")
-                )
-            }
-            return WatchStatus(
-                symbol: .system("applewatch"),
-                tint: .accentColor,
-                title: L("Card is on your Apple Watch"),
-                caption: watchContactCaption,
-                captionSymbol: "applewatch.radiowaves.left.and.right",
-                explanation: L("Your watch checks you in on its own, with or without this phone. If it stays disconnected for over 48 hours you can revoke the card from here.")
-            )
-
-        case .revoked:
-            return WatchStatus(
-                symbol: .system("xmark.circle.fill"),
-                tint: .red,
-                title: L("Card was revoked from your Apple Watch"),
-                explanation: L("Your watch stops showing the code the next time it connects. Bring the card back to this iPhone to use it here.")
-            )
-
-        default:
-            // `CardLocation` bridges from Kotlin as a non-frozen enum, so this
-            // arm has to exist even though only the three above occur.
-            return WatchStatus(
-                symbol: .system("questionmark.circle"),
-                tint: .secondary,
-                title: L("The card's location is unclear"),
-                explanation: L("This iPhone cannot tell where the card ended up. Bringing it back here is safe — it only changes what this iPhone believes, and sends nothing to the watch.")
-            )
-        }
+        return WatchStatus(
+            symbol: "applewatch",
+            tint: .accentColor,
+            title: L("Your watch shows the code too"),
+            caption: watchContactCaption,
+            captionSymbol: "applewatch.radiowaves.left.and.right",
+            explanation: L("Every watch with the app gets this card and shows the same code as this iPhone, with or without the iPhone nearby.")
+        )
     }
 
     @ViewBuilder
@@ -403,85 +289,16 @@ struct SettingsScreen: View {
             tint: status.tint,
             title: status.title,
             caption: status.caption,
-            captionSymbol: status.captionSymbol,
-            busy: status.busy
+            captionSymbol: status.captionSymbol
         ) {
-            switch status.symbol {
-            case .transferToWatch: TransferToWatchGlyph(size: 28)
-            case .system(let name): Image(systemName: name)
-            }
+            Image(systemName: status.symbol)
         }
     }
 
-    /// The same fact the card screen shows, in the same words - and, like there,
-    /// only when there is a date. "Never" was the honest answer to the wrong
-    /// question: the stamp only accrues while the card is on the watch, so it
-    /// read "Never" forever for someone who wears one daily.
+    /// The same words the card screen uses, and only when there is a date.
     private var watchContactCaption: String? {
         guard let seen = connectivity.lastWatchContactAt else { return nil }
         return L("Checked in \(seen.formatted(.relative(presentation: .named).locale(Localization.locale)))")
-    }
-
-    @ViewBuilder
-    private var watchActions: some View {
-        switch model.cardLocation {
-        case .phone:
-            Button {
-                showTransferProgress = true
-            } label: {
-                Label {
-                    Text("Transfer card to Watch")
-                } icon: {
-                    TransferToWatchGlyph(size: 17)
-                }
-            }
-            // Also disabled while a hand-off is in flight either way. The button
-            // used to stay live during both, so a second `transferUserInfo`
-            // could be queued behind the first, or a transfer started while a
-            // reclaim the watch had not seen yet was still on its way.
-            // Live even when blocked: the sheet says why. Only a hand-off
-            // already in flight disables it, because that is a thing in
-            // progress rather than a thing to explain.
-            .disabled(connectivity.isTransferPending || connectivity.isReclaimPending)
-
-        case .watch:
-            Button {
-                showReclaimProgress = true
-            } label: {
-                Label("Return card to phone", systemImage: "iphone")
-            }
-
-            if model.canRevokeFromWatch {
-                Button(role: .destructive) {
-                    showRevokeConfirm = true
-                } label: {
-                    Label("Revoke from watch (48h disconnected)", systemImage: "xmark.circle")
-                }
-            }
-
-        case .revoked:
-            // Deliberately not the same call as the `.watch` button above: the
-            // watch has already been sent the revoke, so there is nothing to
-            // wait for and a `sendReclaim()` would ship a second, contradictory
-            // instruction. Two identical-looking buttons doing materially
-            // different things was the trap, so this one says the smaller thing
-            // it actually does.
-            Button {
-                model.reclaimToPhone()
-            } label: {
-                Label("Use the card on this iPhone again", systemImage: "iphone")
-            }
-
-        default:
-            // Used to be a dead end - a row saying "Unknown" and no way out.
-            // The reclaim is the safe reset: it writes PHONE locally and sends
-            // nothing to anyone.
-            Button {
-                model.reclaimToPhone()
-            } label: {
-                Label("Use the card on this iPhone again", systemImage: "iphone")
-            }
-        }
     }
 
     /// The diagnostics, behind a disclosure. None of it is a health signal and
@@ -518,8 +335,8 @@ struct SettingsScreen: View {
         }
 
         LabeledContent("Card sent to watch") {
-            // Both facts survive a relaunch now - the contact stamp in the
-            // transfer state, the send time in UserDefaults - and both are
+            // Both facts survive a relaunch now - the contact stamp in secure
+            // storage, the send time in UserDefaults - and both are
             // forgotten on sign-out, because they describe an account's watch
             // and not this phone's.
             if let synced = connectivity.lastSyncedAt {
@@ -547,16 +364,10 @@ struct SettingsScreen: View {
                 Localization.apply()
                 languageRevision += 1
                 // Straight to the wrist, not with the next card sync - which
-                // never comes while the card is on the watch.
+                // never comes while the card is set up elsewhere.
                 connectivity.sendPreferences()
             }
         )
-    }
-
-    /// Why the transfer is unavailable, or nil when it is fine. See
-    /// `TransferBlock`, which the Card screen and the progress sheet share.
-    private var transferBlock: TransferBlock? {
-        TransferBlock.current(model: model, connectivity: connectivity)
     }
 
     // MARK: - Device registration
@@ -978,63 +789,16 @@ struct SettingsScreen: View {
         connectivity.reconcile(snapshot)
     }
 
-    /// Why the transfer button is unavailable, or nil when it is fine.
-    private var transferBlockedReason: String? {
-        if !connectivity.isWatchAppInstalled {
-            return L("Install the watch app first: open the Watch app on this iPhone and turn on \(Brand.name).")
-        }
-        // Deliberately no reachability requirement. The hand-off is queued and
-        // guaranteed, and custody only moves when the watch confirms - so
-        // starting it with the watch asleep is safe, and the progress sheet is
-        // where the "open the app on your watch" prompt lives. Only the two
-        // genuinely impossible cases stay disabled.
-        if model.snapshot == nil {
-            return "No card loaded yet. Pull to refresh on the Check in tab."
-        }
-        if model.needsCardSetup {
-            return model.isRegisteredElsewhere
-                ? "The card is registered to another device, so there is no code to put on the watch. Set it up on this iPhone first."
-                : "The card is not set up on this iPhone yet, so there is no code to transfer."
-        }
-        return nil
-    }
-
-    private func performTransfer() {
-        guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
-        // Pins the card to this watch. Null when it has not checked in yet;
-        // the first check-in after the transfer fills it in.
-        // Custody is not flipped here. `PhoneConnectivity` moves it only when
-        // the watch confirms delivery - until then the card stays usable on
-        // this phone, so a hand-off that never lands cannot strand it.
-        let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
-    }
-
-    /// Signing out has to take the card off the watch too: the watch holds
-    /// credentials of its own, and leaving a usable card on a wrist after the
-    /// account has been signed out on the phone is the one thing the custody
-    /// rules exist to prevent.
+    /// Signing out has to take the card off the watch too: leaving a usable
+    /// card on a wrist after the account has been signed out on the phone
+    /// would show a code for nobody.
     private func signOut() async {
         // The watch is told by `model.willSignOut`, which every sign-out path
         // goes through - and it is told the account is gone rather than that
-        // the card was revoked, so it clears itself instead of sitting there
+        // the card is elsewhere, so it clears itself instead of sitting there
         // explaining a card that no longer has an owner. `client.signOut()`
-        // resets local custody, so signing in again starts clean.
+        // forgets the custody stamp, so signing in again starts clean.
         await model.signOut()
-    }
-
-    private func performRevoke() {
-        model.revokeFromWatch()
-        connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
-    }
-
-    private func performReclaim() {
-        // Local custody flips at once - the phone is the authority, and making
-        // it wait on a watch that might be in a drawer is how someone ends up
-        // with a card they cannot use anywhere. The sheet then waits for the
-        // watch to confirm it has let go, which is the part worth watching.
-        model.reclaimToPhone()
-        connectivity.sendReclaim()
     }
 
     private func loadConsents() async {

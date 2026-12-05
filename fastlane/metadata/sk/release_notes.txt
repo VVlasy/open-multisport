@@ -3,4 +3,5 @@ Verzia 1.3. Aplikácia má nové meno a novú ikonu: Fitnesska.
 • Peňaženka: pridajte akúkoľvek kartu do fitka ako QR alebo čiarový kód, z fotografie alebo ručne, vedľa členskej karty
 • Karty sú naskladané ako v peňaženke; klepnutím ukážete kód
 • Poskytovateľ členstva je jednou kartou z viacerých a aplikácia už nevyzerá ako jeho vlastná
+• Hodinky teraz vždy ukazujú rovnaký kód ako telefón. Kartu už netreba prenášať tam a späť
 • Nové predvolené farby a ikona

@@ -3,7 +3,7 @@ Fitnesska drží všetky karty do fitka na jednom mieste — a dáva kód na vst
 Pridajte akúkoľvek kartu ako QR alebo čiarový kód: odfoťte ju, vyberte snímku obrazovky, alebo odpíšte vytlačené číslo. Karty od poskytovateľov, ktorí vydávajú živý kód, napríklad MultiSport, pridáte prihlásením svojím existujúcim účtom; kód sa potom obnovuje sám.
 
 • Peňaženka kariet. Posilňovňa, bazén, lezecká stena, členstvo — jeden balíček, klepnutím kartu ukážete.
-• Na hodinkách, samostatne. Odovzdajte členskú kartu na hodinky s Wear OS a odbavte sa pohľadom. Telefón môže zostať v taške, alebo doma.
+• Na hodinkách, samostatne. Členská karta sa zobrazí aj na hodinkách s Wear OS a odbavíte sa pohľadom. Telefón môže zostať v taške, alebo doma.
 • Jedno klepnutie z ciferníka. Dlaždica ukáže kód a komplikácia dá kartu priamo na ciferník.
 • Jedna karta, jedno miesto. Členská karta žije vždy len na jednom zariadení. Pred tréningom ju presuňte na hodinky, po ňom späť — živý kód nie je nikdy na dvoch miestach naraz.
 • Karta čitateľná na dĺžku ruky. Kód vyplní obrazovku, jasný a veľký, aby ho čítačka na rušnej recepcii prečítala hneď.

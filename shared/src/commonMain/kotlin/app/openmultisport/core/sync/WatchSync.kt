@@ -24,29 +24,24 @@ object WatchSync {
 
     val VERSION_KEY: String = "protocol"
 
-    // ── Card custody keys (v2) ───────────────────────────────────────
+    // ── Custody keys (v2) ────────────────────────────────────────────
     /**
-     * Where the card is, as a [CardLocation] name, and when the phone decided
-     * that. Every payload carries both, so the watch never has to infer custody
-     * from what a message happens to contain - and never applies an instruction
-     * that is older than one it has already seen. Delivery order is not
-     * something either transport guarantees.
+     * What the phone says about the card, as a [CardLocation] name or
+     * [SIGNED_OUT], and when it decided that. Every payload carries both, so
+     * the watch never infers state from what a message happens to contain,
+     * and never applies an instruction older than one it has already seen.
+     * Delivery order is not something either transport guarantees.
+     *
+     * The card never leaves the phone: PHONE means "show it, you are a
+     * mirror", REVOKED means "the card went to another device or is not set
+     * up, show nothing". 1.2 phones could also send WATCH with the member's
+     * credentials to hand the card to one watch; a 1.3 watch treats that as
+     * PHONE and drops the credentials.
      */
     val CUSTODY_KEY: String = "custody"
     val CUSTODY_AT_KEY: String = "custodyAt"
 
-    val TRANSFER_KEY: String = "transfer"
-    val CREDENTIALS_KEY: String = "credentials"
     val REVOKE_KEY: String = "revoke"
-
-    /**
-     * The provider region the phone is signed in to.
-     *
-     * A transferred watch talks to the API on its own, so it has to know which
-     * country's endpoints to use. Without this it would fall back to a hardcoded
-     * one and every refresh outside that country would fail.
-     */
-    val REGION_KEY: String = "region"
 
     fun encode(snapshot: CardSnapshot): Map<String, Any> = mapOf(
         VERSION_KEY to PROTOCOL_VERSION,
@@ -58,43 +53,11 @@ object WatchSync {
     fun custodyAt(payload: Map<String, Any?>): Long? =
         (payload[CUSTODY_AT_KEY] as? Number)?.toLong()
 
-    fun encodeTransfer(
-        snapshot: CardSnapshot,
-        credentialsJson: String,
-        region: String,
-        custodyAtMillis: Long,
-    ): Map<String, Any> = mapOf(
-        VERSION_KEY to PROTOCOL_VERSION,
-        SNAPSHOT_KEY to SnapshotCodec.encode(snapshot),
-        TRANSFER_KEY to CardLocation.WATCH.name,
-        CUSTODY_KEY to CardLocation.WATCH.name,
-        CUSTODY_AT_KEY to custodyAtMillis,
-        CREDENTIALS_KEY to credentialsJson,
-        REGION_KEY to region,
-    )
-
-    /**
-     * The card is coming back to the phone.
-     *
-     * Deliberately not a revoke. Revoking says "this watch must not show this
-     * card again"; reclaiming says "the phone holds it now, so you are a mirror
-     * again" - the watch keeps the card and keeps showing it while the phone is
-     * nearby. Sending a revoke for a reclaim leaves the watch permanently
-     * marked as revoked while the phone carries on syncing to it, which is a
-     * contradiction the watch cannot show sensibly.
-     */
-    fun encodeReclaim(custodyAtMillis: Long): Map<String, Any> = mapOf(
-        VERSION_KEY to PROTOCOL_VERSION,
-        TRANSFER_KEY to CardLocation.PHONE.name,
-        CUSTODY_KEY to CardLocation.PHONE.name,
-        CUSTODY_AT_KEY to custodyAtMillis,
-    )
-
     /**
      * Not a custody state: the account itself is gone.
      *
-     * A revoke says "the card has been taken off this watch", which is a thing
-     * that happened to a card the watch still knows about - so the screen keeps
+     * A revoke says "the card is not usable here", which is a thing that
+     * happened to a card the watch still knows about - so the screen keeps
      * the face and the number in order to explain itself. Signing out is not
      * that: there is no account, so there is nothing true left to show, and a
      * watch that went on displaying the old holder would be lying about who is
@@ -113,9 +76,6 @@ object WatchSync {
 
     /** The account activated the card on some other device; both are the old one. */
     val REASON_CARD_ELSEWHERE: String = "CARD_ELSEWHERE"
-
-    /** Someone took the card back from this watch deliberately. */
-    val REASON_WITHDRAWN: String = "WITHDRAWN"
 
     /** The account has no virtual card registered anywhere yet. */
     val REASON_NOT_SET_UP: String = "NOT_SET_UP"
@@ -142,18 +102,6 @@ object WatchSync {
         return SnapshotCodec.decode(text)
     }
 
-    fun isTransfer(payload: Map<String, Any?>): Boolean =
-        payload[TRANSFER_KEY] as? String == CardLocation.WATCH.name
-
-    fun isReclaim(payload: Map<String, Any?>): Boolean =
-        payload[TRANSFER_KEY] as? String == CardLocation.PHONE.name
-
     fun isRevoke(payload: Map<String, Any?>): Boolean =
         payload[REVOKE_KEY] as? String == CardLocation.REVOKED.name
-
-    fun credentials(payload: Map<String, Any?>): String? =
-        payload[CREDENTIALS_KEY] as? String
-
-    fun region(payload: Map<String, Any?>): String? =
-        payload[REGION_KEY] as? String
 }

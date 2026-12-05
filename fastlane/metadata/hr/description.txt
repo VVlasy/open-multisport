@@ -3,7 +3,7 @@ Fitnesska drži sve kartice za teretanu na jednom mjestu — i stavlja kod za pr
 Dodajte bilo koju karticu kao QR ili crtični kod: fotografirajte je, odaberite snimku zaslona ili upišite otisnuti broj. Kartice pružatelja koji izdaju živi kod, poput MultiSporta, dodajete prijavom svojim postojećim računom; kod se zatim osvježava sam.
 
 • Novčanik kartica. Teretana, bazen, penjalište, članstvo — jedan snop, dodirnite karticu da je pokažete.
-• Na satu, samostalno. Predajte člansku karticu svom Apple Watch i prijavite se pogledom. Telefon može ostati u torbi ili kod kuće.
+• Na satu, samostalno. Članska kartica prikazuje se i na vašem Apple Watchu, pa se prijavljujete pogledom. Telefon može ostati u torbi ili kod kuće.
 • Jedna kartica, jedno mjesto. Članska kartica živi na jednom uređaju u isto vrijeme. Premjestite je na sat prije treninga i vratite poslije — živi kod nikad nije na dva mjesta odjednom.
 • Kartica čitljiva s dužine ruke. Kod ispunjava zaslon, svijetao i velik, da ga čitač na zauzetoj recepciji očita odmah.
 • Vaše, tiho. Kartice i podaci za prijavu čuvaju se u sigurnoj pohrani uređaja i idu samo usluzi u koju ste se prijavili. Bez analitike, bez tragača trećih strana, ništa se ne šalje drugamo.

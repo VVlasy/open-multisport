@@ -14,7 +14,6 @@ import SwiftUI
 struct MultisportCardBody: View {
     @EnvironmentObject private var model: CardModel
     @EnvironmentObject private var connectivity: PhoneConnectivity
-    let onReturnToPhone: () -> Void
     let onSetUp: () -> Void
 
     @State private var showCodePage = false
@@ -55,8 +54,8 @@ struct MultisportCardBody: View {
         .padding(.bottom, 24)
         .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
         .fullScreenCover(isPresented: $showCodePage) { MultisportCodePage() }
-        // The page must not outlive the code it shows: a hand-off or a
-        // rejected photo while it is open takes the code away.
+        // The page must not outlive the code it shows: the card moving
+        // elsewhere or a rejected photo while it is open takes the code away.
         .onChange(of: canOpenCode) { _, can in
             if !can { showCodePage = false }
         }
@@ -66,16 +65,7 @@ struct MultisportCardBody: View {
     /// state the way the code slot does in the other look.
     @ViewBuilder
     private func action(for snapshot: CardSnapshot) -> some View {
-        if model.isCardOnWatch, !model.needsCardSetup {
-            MultisportPill(title: L("Card is on your Apple Watch"), systemImage: "applewatch", enabled: false) {}
-            MultisportPill(title: L("Return to iPhone"), systemImage: "iphone", filled: false, action: onReturnToPhone)
-            if let seen = connectivity.lastWatchContactAt {
-                Text("Watch last checked in \(seen.formatted(.relative(presentation: .named)))")
-                    .font(.caption)
-                    .foregroundStyle(MultisportPalette.textSecondary)
-                    .frame(maxWidth: .infinity)
-            }
-        } else if model.isRegisteredElsewhere {
+        if model.isRegisteredElsewhere {
             // An undismissable sheet sits over this state; the button under it
             // only holds the page's shape.
             MultisportPill(title: L("Set up on this iPhone"), enabled: false) {}
@@ -93,7 +83,7 @@ struct MultisportCardBody: View {
     }
 
     private var canOpenCode: Bool {
-        model.code != nil && !model.isPhotoRejected && !model.isRegisteredElsewhere && !model.isCardOnWatch
+        model.code != nil && !model.isPhotoRejected && !model.isRegisteredElsewhere
     }
 
     private var showsCardDetails: Bool {

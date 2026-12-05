@@ -3,7 +3,7 @@ Fitnesska tüm spor salonu kartlarınızı tek bir yerde tutar — ve giriş kod
 Herhangi bir kartı QR kod veya barkod olarak ekleyin: fotoğrafını çekin, bir ekran görüntüsü seçin ya da üzerindeki numarayı yazın. MultiSport gibi canlı kod veren sağlayıcıların kartları mevcut hesabınızla giriş yapılarak eklenir; kod sonra kendi kendine yenilenir.
 
 • Kart cüzdanı. Spor salonunuz, havuzunuz, tırmanış salonunuz, üyeliğiniz — tek bir deste, göstermek için karta dokunun.
-• Saatte, kendi başına. Üyelik kartınızı Wear OS saat cihazınıza verin ve bir bakışla giriş yapın. Telefon çantada ya da evde kalabilir.
+• Saatte, kendi başına. Üyelik kartınız Wear OS saatinizde de görünür, bir bakışla giriş yaparsınız. Telefon çantada ya da evde kalabilir.
 • Saat kadranından tek dokunuş. Bir Kutucuk kodu gösterir, bir komplikasyon kartınızı kadranın üzerine koyar.
 • Tek kart, tek yer. Üyelik kartı aynı anda tek cihazda yaşar. Antrenmandan önce saate taşıyın, sonra geri getirin — canlı bir kod asla iki yerde birden olmaz.
 • Kol boyu mesafeden okunan kart. Kod ekranı doldurur, parlak ve büyük, yoğun bir resepsiyonda hızla taranacak boyutta.

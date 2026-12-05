@@ -9,7 +9,8 @@ Done and verified:
 - `DemoProvider` - the whole app runs, phone and watch, with no backend
 - Android and Wear OS apps at parity with the Apple ones (September 2026):
   card, setup, photo change, notifications, settings, six languages, the
-  custody rules between phone and wrist, a Tile and a complication
+  same phone-to-wrist sync (every watch mirrors the phone since 1.3), a Tile
+  and a complication
 - Capture toolkit: mitmproxy addon, analyser and replay, exercised end to end
 - iOS and watchOS apps written, with an XcodeGen project
 

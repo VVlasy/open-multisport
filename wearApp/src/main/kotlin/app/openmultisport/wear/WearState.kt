@@ -21,9 +21,6 @@ object WearState {
     /** Bumped when the phone's look arrived; the Activity is rebuilt to wear it. */
     val themeRevision = MutableStateFlow(0)
 
-    /** Whether the phone is connected right now. Null until first asked. */
-    val phoneConnected = MutableStateFlow<Boolean?>(null)
-
     fun changed() {
         revision.value = revision.value + 1
     }

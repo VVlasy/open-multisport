@@ -31,8 +31,9 @@ the clock, so it works with the phone in a locker and no signal in the building.
 > **Status.** All four apps are built: the iPhone and Apple Watch apps against
 > the live MultiSport API, and — as of September 2026 — the Android and Wear OS
 > apps at feature parity with them: the same card screen, setup wizard, photo
-> change, notifications, settings, six languages, and the same custody rules
-> between phone and wrist, plus a Wear OS Tile and a watch-face complication.
+> change, notifications, settings, six languages, and the same phone-to-wrist
+> sync (every watch mirrors the phone's code), plus a Wear OS Tile and a
+> watch-face complication.
 > The Demo backend runs the whole thing with no account. See
 > [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/DEVICE-FLOWS.md](docs/DEVICE-FLOWS.md).
 

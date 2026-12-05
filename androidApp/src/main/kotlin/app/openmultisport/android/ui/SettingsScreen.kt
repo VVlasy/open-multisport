@@ -73,7 +73,6 @@ import app.openmultisport.android.LoginDeviceMode
 import app.openmultisport.android.ProviderChoice
 import app.openmultisport.android.R
 import app.openmultisport.android.ThemeState
-import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.provider.demo.DemoBackend
 import app.openmultisport.link.AppLanguage
@@ -103,8 +102,6 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     val isPaired by link.isWatchPaired.collectAsStateWithLifecycle()
     val isInstalled by link.isWatchAppInstalled.collectAsStateWithLifecycle()
     val isReachable by link.isWatchReachable.collectAsStateWithLifecycle()
-    val isTransferPending by link.isTransferPending.collectAsStateWithLifecycle()
-    val isReclaimPending by link.isReclaimPending.collectAsStateWithLifecycle()
     val lastContact by link.lastWatchContactAt.collectAsStateWithLifecycle()
     val lastSynced by link.lastSyncedAt.collectAsStateWithLifecycle()
     val theme by ThemeState.theme.collectAsStateWithLifecycle()
@@ -122,9 +119,6 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     var showRegistrationDetails by remember { mutableStateOf(false) }
     var showPhotoChange by remember { mutableStateOf(false) }
     var showCardSetup by remember { mutableStateOf(false) }
-    var showRevokeConfirm by remember { mutableStateOf(false) }
-    var showReclaimProgress by remember { mutableStateOf(false) }
-    var showTransferProgress by remember { mutableStateOf(false) }
     var showFactoryResetConfirm by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showThemePicker by remember { mutableStateOf(false) }
@@ -286,8 +280,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                 }
 
                 // ── Watch ────────────────────────────────────────────
-                val block = transferBlock(viewModel)
-                val watchStatus = watchStatus(facts, block, isTransferPending, isReclaimPending, hasActivated, isPaired, isInstalled, lastContact)
+                val watchStatus = watchStatus(watchBlock(viewModel), lastContact)
                 SettingsSection(title = stringResource(R.string.settings_watch), footer = watchStatus.explanation) {
                     Spacer(Modifier.size(4.dp))
                     SectionStatusPanel(
@@ -295,29 +288,8 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                         title = watchStatus.title,
                         caption = watchStatus.caption,
                         captionIcon = if (watchStatus.caption != null) Icons.Default.Sync else null,
-                        busy = watchStatus.busy,
                     ) { Icon(watchStatus.icon, contentDescription = null, tint = watchStatus.tint, modifier = Modifier.size(28.dp)) }
                     Spacer(Modifier.size(4.dp))
-
-                    when (facts.cardLocation) {
-                        CardLocation.PHONE -> ActionRow(
-                            Icons.Default.Watch,
-                            stringResource(R.string.settings_transfer_to_watch),
-                            // Also disabled while a hand-off is in flight either way.
-                            enabled = !isTransferPending && !isReclaimPending,
-                        ) { showTransferProgress = true }
-                        CardLocation.WATCH -> {
-                            ActionRow(Icons.Default.Smartphone, stringResource(R.string.settings_return_to_phone)) { showReclaimProgress = true }
-                            if (facts.canRevokeFromWatch) {
-                                RowDivider()
-                                ActionRow(Icons.Default.Cancel, stringResource(R.string.settings_revoke_48h), tint = Tone.red) { showRevokeConfirm = true }
-                            }
-                        }
-                        // Deliberately not the reclaim: the watch has already
-                        // been sent the revoke, so there is nothing to wait for.
-                        CardLocation.REVOKED -> ActionRow(Icons.Default.Smartphone, stringResource(R.string.settings_use_here_again)) { viewModel.useCardHereAgain() }
-                    }
-                    RowDivider()
                     DisclosureRow(stringResource(R.string.settings_connection_details), showWatchDetails) { showWatchDetails = !showWatchDetails }
                     if (showWatchDetails) {
                         LabeledValue(stringResource(R.string.watch_app)) {
@@ -503,8 +475,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
             if (isSignedIn) {
                 SettingsSection(
                     title = stringResource(R.string.settings_membership),
-                    footer = if (facts.cardLocation == CardLocation.WATCH) stringResource(R.string.settings_sign_out_footer)
-                    else stringResource(R.string.settings_membership_footer, facts.providerChoice.displayName),
+                    footer = stringResource(R.string.settings_membership_footer, facts.providerChoice.displayName),
                 ) {
                     ActionRow(null, stringResource(R.string.sign_out), tint = Tone.red) { viewModel.signOut(); onClose?.invoke() }
                 }
@@ -594,25 +565,6 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     }
     if (showPhotoChange) PhotoChangeDialog(viewModel) { showPhotoChange = false }
     if (showCardSetup) CardSetupDialog(viewModel) { showCardSetup = false }
-    if (showReclaimProgress) {
-        CustodyProgressSheet(Handoff.TO_PHONE, blocked = null, isPending = isReclaimPending, onConfirm = viewModel::reclaimToPhone) { showReclaimProgress = false }
-    }
-    if (showTransferProgress) {
-        CustodyProgressSheet(Handoff.TO_WATCH, blocked = transferBlock(viewModel), isPending = isTransferPending, onConfirm = viewModel::transferToWatch) { showTransferProgress = false }
-    }
-    if (showRevokeConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRevokeConfirm = false },
-            title = { Text(stringResource(R.string.revoke_title)) },
-            text = { Text(stringResource(R.string.revoke_detail)) },
-            confirmButton = {
-                TextButton(onClick = { showRevokeConfirm = false; viewModel.revokeFromWatch() }) {
-                    Text(stringResource(R.string.revoke_action), color = Tone.red)
-                }
-            },
-            dismissButton = { TextButton(onClick = { showRevokeConfirm = false }) { Text(stringResource(R.string.common_cancel)) } },
-        )
-    }
     if (showFactoryResetConfirm) {
         AlertDialog(
             onDismissRequest = { showFactoryResetConfirm = false },
@@ -651,56 +603,23 @@ private data class WatchStatus(
     val tint: Color,
     val title: String,
     val caption: String? = null,
-    val busy: Boolean = false,
     val explanation: String,
 )
 
 /**
- * The one fact the watch section leads with: where the card is, and whether
- * anything needs doing about it. The order is the design: both in-flight
- * hand-offs come before custody because custody lies during both, and the
- * supersede comes before everything.
+ * The one fact the watch section leads with: whether a watch can show the
+ * code, and if not, why. Every watch with the app mirrors this phone's card.
  */
 @Composable
-private fun watchStatus(
-    facts: CardViewModel.Facts,
-    block: TransferBlock?,
-    isTransferPending: Boolean,
-    isReclaimPending: Boolean,
-    hasActivated: Boolean,
-    isPaired: Boolean,
-    isInstalled: Boolean,
-    lastContact: Long?,
-): WatchStatus {
-    val contactCaption = lastContact?.let { stringResource(R.string.watch_checked_in, formatRelative(it)) }
-    if (facts.cardLocation == CardLocation.WATCH && facts.isDeviceSuperseded) {
-        return WatchStatus(Icons.Default.Warning, Tone.red, stringResource(R.string.watch_status_moved_title), explanation = stringResource(R.string.watch_status_moved_detail))
-    }
-    if (isTransferPending) {
-        return WatchStatus(
-            Icons.Default.Watch, MaterialTheme.colorScheme.primary,
-            stringResource(R.string.watch_status_handing_title),
-            caption = stringResource(R.string.watch_status_handing_caption),
-            busy = true,
-            explanation = stringResource(R.string.watch_status_handing_detail),
-        )
-    }
-    if (isReclaimPending) {
-        return WatchStatus(Icons.Default.Smartphone, MaterialTheme.colorScheme.primary, stringResource(R.string.watch_status_returning_title), busy = true, explanation = stringResource(R.string.watch_status_returning_detail))
-    }
-    return when (facts.cardLocation) {
-        CardLocation.PHONE -> if (block != null) {
-            WatchStatus(block.icon, block.tint, block.title, explanation = block.detail)
-        } else {
-            WatchStatus(Icons.Default.Watch, MaterialTheme.colorScheme.primary, stringResource(R.string.watch_status_on_phone_title), explanation = stringResource(R.string.watch_status_on_phone_detail))
-        }
-        CardLocation.WATCH -> if (hasActivated && isPaired && !isInstalled) {
-            WatchStatus(Icons.Default.WatchOff, Tone.orange, stringResource(R.string.watch_status_on_watch_title), caption = contactCaption, explanation = stringResource(R.string.watch_status_app_missing_detail))
-        } else {
-            WatchStatus(Icons.Default.Watch, MaterialTheme.colorScheme.primary, stringResource(R.string.watch_status_on_watch_title), caption = contactCaption, explanation = stringResource(R.string.watch_status_on_watch_detail))
-        }
-        CardLocation.REVOKED -> WatchStatus(Icons.Default.Cancel, Tone.red, stringResource(R.string.watch_status_revoked_title), explanation = stringResource(R.string.watch_status_revoked_detail))
-    }
+private fun watchStatus(block: WatchBlock?, lastContact: Long?): WatchStatus {
+    if (block != null) return WatchStatus(block.icon, block.tint, block.title, explanation = block.detail)
+    return WatchStatus(
+        Icons.Default.Watch,
+        MaterialTheme.colorScheme.primary,
+        stringResource(R.string.watch_status_mirror_title),
+        caption = lastContact?.let { stringResource(R.string.watch_checked_in, formatRelative(it)) },
+        explanation = stringResource(R.string.watch_status_mirror_detail),
+    )
 }
 
 private data class RegistrationStatus(val icon: ImageVector, val tint: Color, val title: String, val explanation: String? = null)

@@ -31,8 +31,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.EventAvailable
@@ -83,9 +81,7 @@ import app.openmultisport.core.model.UsageSummary
  * a "drag to refresh" hint, the card artwork large across the page, one dark
  * pill that opens the QR on a page of its own, then the holder on a white
  * card - name, plan, a teal "Active" chip, the photo with its "Verified"
- * badge - and the card's facts as icon rows below. The official app has no
- * watch, so the hand-off lives in the title bar, where that app keeps its
- * own extras.
+ * badge - and the card's facts as icon rows below.
  */
 @Composable
 internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
@@ -96,16 +92,7 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
     var showCodePage by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        MultisportTitleBar(
-            title = stringResource(R.string.multisport_my_card),
-            trailing = {
-                if (snapshot != null && showsCardDetails && !facts.isCardOnWatch) {
-                    IconButton(onClick = actions.onTransfer) {
-                        Icon(Icons.Default.Watch, contentDescription = stringResource(R.string.card_transfer_link), tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            },
-        )
+        MultisportTitleBar(title = stringResource(R.string.multisport_my_card))
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -133,19 +120,6 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
                 // The one filled control on the page, and what it does follows
                 // the card's state the way the code slot does in the other look.
                 when {
-                    facts.isCardOnWatch && !facts.needsCardSetup -> {
-                        MultisportPill(stringResource(R.string.card_on_watch_title), icon = Icons.Default.Watch, enabled = false) {}
-                        MultisportPill(stringResource(R.string.return_to_phone), icon = Icons.Default.Smartphone, filled = false, onClick = actions.onReturnToPhone)
-                        content.lastWatchContact?.let {
-                            Text(
-                                stringResource(R.string.watch_last_checked_in, formatRelative(it)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MultisportPalette.textSecondary,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
                     // Registered elsewhere has an undismissable sheet over
                     // it; the button underneath is only there to hold the page's shape.
                     facts.isRegisteredElsewhere -> MultisportPill(stringResource(R.string.setup_on_this_phone), enabled = false) {}

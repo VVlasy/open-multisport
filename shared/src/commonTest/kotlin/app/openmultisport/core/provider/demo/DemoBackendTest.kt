@@ -236,33 +236,14 @@ class DemoBackendTest {
     }
 
     @Test
-    fun claimingTheCardHereEndsAnyCustodyItHadElsewhere() = runTest {
+    fun signingOutForgetsTheCustodyStamp() = runTest {
         val client = generateModeClient()
         client.signIn("demo@example.test", "x")
-        // A watch that went away and was cut off: custody says REVOKED.
-        client.revokeFromWatch()
-        assertEquals(CardLocation.REVOKED, client.cardLocation)
-
-        DemoBackend.moveCardToAnotherDevice()
-        registerThisDevice(client)
-        assertTrue(client.finishCardSetup(thisDevice, submitPhoto = true).isSuccess)
-
-        // Settings used to go on offering "use the card on this iPhone again"
-        // for a card that had just been claimed on this iPhone.
-        assertEquals(CardLocation.PHONE, client.cardLocation)
-    }
-
-    @Test
-    fun signingOutForgetsWhereTheCardWas() = runTest {
-        val client = generateModeClient()
-        client.signIn("demo@example.test", "x")
-        client.revokeFromWatch()
 
         client.signOut()
 
-        // Nothing is signed in, so nothing holds the card - and the next
-        // sign-in must not inherit a story about someone else's watch.
-        assertEquals(CardLocation.PHONE, client.cardLocation)
+        assertEquals(CardLocation.PHONE, client.readTransferState().location)
+        assertEquals(0L, client.custodyChangedAtMillis)
     }
 
     private fun generateModeClient() =

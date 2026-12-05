@@ -45,8 +45,8 @@ struct WatchCardScreen: View {
                 .modifier(MultisportWatchChrome(enabled: appTheme == .multisport, sheet: true))
         }
         // A sheet explaining why there is no code must not outlive the reason.
-        // The phone coming back while it is open would otherwise leave a
-        // warning sitting over a perfectly good code.
+        // A new snapshot clearing a photo hold while it is open would otherwise
+        // leave a warning sitting over a perfectly good code.
         .onChange(of: model.canShowCode) { _, canShow in
             if canShow { showUnavailableSheet = false }
         }
@@ -150,19 +150,11 @@ struct WatchCardScreen: View {
                     }
 
                     Group {
-                        if model.isConfirmingPhone {
-                            checkingView
-                        } else if model.canShowCode {
+                        if model.canShowCode {
                             // As large as the screen will take. The code is the
                             // reason the app exists, and module size is what
                             // decides whether a reader locks on at arm's length.
                             CheckInCodeView(code: code, maxHeight: 150)
-                        } else if model.isPhoneAwayState {
-                            // No blurred code here: a blur reads as "almost
-                            // usable", and with the phone gone the mirror has
-                            // nothing to almost show. The banner above says
-                            // why; this slot just holds the shape.
-                            phoneAwayView
                         } else {
                             blurredCode(code)
                         }
@@ -212,21 +204,14 @@ struct WatchCardScreen: View {
                 .font(.caption2)
                 .foregroundStyle(.orange)
         } else if model.isLiveCode {
-            // One quiet line, two facts: when the code redraws, and where the
-            // card lives. A TimelineView so only this row re-renders each
-            // second - the 5-second model tick exists precisely so the rest
-            // of the screen does not.
+            // One quiet line: when the code redraws. A TimelineView so only
+            // this row re-renders each second - the 5-second model tick exists
+            // precisely so the rest of the screen does not.
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.clockwise")
                     Text("\(String(refreshCountdown(at: context.date)))s")
                         .monospacedDigit()
-
-                    Circle()
-                        .frame(width: 5, height: 5)
-
-                    Image(systemName: model.isTransferred ? "applewatch" : "iphone")
-                    model.isTransferred ? Text("Card on this watch") : Text("Card on iPhone")
                 }
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
@@ -345,39 +330,15 @@ struct WatchCardScreen: View {
         }
     }
 
-    /// Stands in for the code while the watch is still deciding whether the
-    /// phone is around. Sized to the code exactly, so settling either way
-    /// leaves everything below it where it was.
-    /// The settled "phone is gone" slot: same footprint as the code, calm
-    /// glyph, no blur. The spinner belongs to *looking*; this is *found gone*.
-    private var phoneAwayView: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "iphone.slash")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 150)
-    }
-
-    private var checkingView: some View {
-        VStack(spacing: 8) {
-            ProgressView()
-            Text("Looking for your iPhone")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, minHeight: 150)
-    }
-
-    /// The card is on the phone and the phone is not here.
+    /// Why the code is withheld: signed out, withdrawn by the phone, or a photo
+    /// not yet accepted.
     ///
-    /// Yellow, not red: nothing is wrong and nothing has been taken away - the
-    /// watch is a mirror in this mode, and a mirror needs the thing it reflects.
-    /// Sits above the code so the reason is read before the blur is puzzled at.
+    /// Yellow, not red, for a photo merely waiting: nothing is wrong and
+    /// nothing has been taken away. Sits above the code so the reason is read
+    /// before the blur is puzzled at.
     private var unavailableBanner: some View {
         Label(model.unavailableTitle,
-              systemImage: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone")
+              systemImage: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "hourglass")
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
             .multilineTextAlignment(.center)
@@ -386,15 +347,15 @@ struct WatchCardScreen: View {
 
     /// The card, present but not this watch's to use.
     ///
-    /// Blurred past anything a reader could lock onto: in mirror mode the
-    /// phone is the holder, and offering a scannable code here is exactly the
-    /// duplicate that custody exists to prevent.
+    /// Blurred past anything a reader could lock onto: whatever withheld it
+    /// (a sign-out, a revoke, a photo the desk would query) applies to the
+    /// code itself, not just to the words around it.
     private func blurredCode(_ code: RenderedCode) -> some View {
         CheckInCodeView(code: code, maxHeight: 150)
             .blur(radius: 10)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
-                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone.gen3")
+                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "hourglass")
                     .font(.system(size: 20))
                     .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
                     .padding(10)
@@ -408,7 +369,7 @@ struct WatchCardScreen: View {
     private var unavailableSheet: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone.gen3")
+                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "hourglass")
                     .font(.title2)
                     .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
                 Text(model.unavailableTitle)

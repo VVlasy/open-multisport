@@ -73,8 +73,8 @@ TEST_RUNNER_OM_LANGS=en,cs,sk,bg,hr,tr TEST_RUNNER_OM_SHOT_DIR=$PWD/build/store/
   xcodebuild test -project iosApp/OpenMultisport.xcodeproj -scheme OpenMultisportScreenshots \
   -destination "platform=iOS Simulator,id=$P" -only-testing:OpenMultisportUITests/StoreScreenshots/testPhoneScreens
 
-# hand the card to the watch (English run), then capture the watch per language
-xcodebuild test ... -only-testing:OpenMultisportUITests/StoreScreenshots/testHandCardToWatch
+# let the phone sync the card to the watch (English run), then capture the watch per language
+xcodebuild test ... -only-testing:OpenMultisportUITests/StoreScreenshots/testSyncCardToWatch
 for l in en cs sk bg hr tr; do
   xcrun simctl terminate $W app.openmultisport.ios.watchkitapp
   xcrun simctl launch $W app.openmultisport.ios.watchkitapp -AppleLanguages "($l)"; sleep 5
