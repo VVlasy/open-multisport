@@ -8,6 +8,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.key
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.togetherWith
@@ -74,6 +76,7 @@ import app.openmultisport.android.ui.SignInScreen
 import app.openmultisport.android.ui.WalletScreen
 import app.openmultisport.android.ui.WelcomeScreen
 import app.openmultisport.android.ui.findActivity
+import app.openmultisport.android.ui.ScreenBrightness
 import app.openmultisport.link.AppLanguage
 import app.openmultisport.link.AppTheme
 import app.openmultisport.link.Localization
@@ -163,16 +166,22 @@ private fun AppRoot(viewModel: CardViewModel) {
     var zoomSource by remember { mutableStateOf(Rect.Zero) }
     var cardsArea by remember { mutableStateOf(Rect.Zero) }
     var shownCard by remember { mutableStateOf<String?>(null) }
+    // Bumped on every open, so a card opened again while it is still on its
+    // way back is a fresh screen - one that raises the brightness again.
+    var openCount by remember { mutableIntStateOf(0) }
     val zoom = remember { Animatable(0f) }
     LaunchedEffect(openCard) {
         val target = openCard
         val dock = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
         if (target != null) {
+            openCount++
             shownCard = target
             // Opened by the app rather than by a tap: no tile to come from.
             if (zoomSource == Rect.Zero) zoom.snapTo(1f) else { zoom.snapTo(0f); zoom.animateTo(1f, dock) }
         } else if (shownCard != null) {
-            if (zoomSource != Rect.Zero) zoom.animateTo(0f, dock)
+            // The screen dims as the card starts back, not once it is gone.
+            context.findActivity()?.window?.let { ScreenBrightness.restore(it) }
+            if (zoomSource != Rect.Zero) zoom.animateTo(0f, dock) else zoom.snapTo(0f)
             shownCard = null
             zoomSource = Rect.Zero
         }
@@ -288,17 +297,28 @@ private fun AppRoot(viewModel: CardViewModel) {
                 // Opening a card is the Dock's: the card grows out of the very
                 // tile that was tapped - from its place and size, corners
                 // rounded like the tile's - to the whole screen, and shrinks
-                // back into it. The wallet stays put underneath.
+                // back into it, fading out as it lands so the tile itself takes
+                // over. The wallet underneath sinks back a little and dims while
+                // a card is open, and comes forward as the card goes back in.
                 Tab.CARDS -> Box(content.onGloballyPositioned { cardsArea = it.boundsInWindow() }) {
-                    WalletScreen(
-                        viewModel,
-                        onOpenMembership = { zoomSource = it; openCard = OPEN_MEMBERSHIP },
-                        onOpenLocal = { card, bounds -> zoomSource = bounds; openCard = card.id },
-                        onAdd = { showAddChooser = true },
-                    )
+                    Box(
+                        Modifier.graphicsLayer {
+                            val z = zoom.value
+                            scaleX = 1f - 0.06f * z
+                            scaleY = 1f - 0.06f * z
+                            alpha = 1f - 0.6f * z
+                        },
+                    ) {
+                        WalletScreen(
+                            viewModel,
+                            onOpenMembership = { zoomSource = it; openCard = OPEN_MEMBERSHIP },
+                            onOpenLocal = { card, bounds -> zoomSource = bounds; openCard = card.id },
+                            onAdd = { showAddChooser = true },
+                        )
+                    }
                     val shown = shownCard
                     val localShown = shown?.takeIf { it != OPEN_MEMBERSHIP }?.let { id -> localCards.firstOrNull { it.id == id } }
-                    if (shown != null && (localShown != null || (shown == OPEN_MEMBERSHIP && isSignedIn))) {
+                    if (shown != null && (localShown != null || (shown == OPEN_MEMBERSHIP && isSignedIn))) key(openCount) {
                         Box(
                             Modifier
                                 .fillMaxSize()

@@ -15,6 +15,7 @@ struct CardScreen: View {
     @State private var showPhotoChange = false
     @State private var rejectedAvatarItem: PhotosPickerItem?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
+    @State private var brightnessToken: Int?
     @Environment(\.appTheme) private var appTheme
 
     var body: some View {
@@ -379,14 +380,19 @@ struct CardScreen: View {
     /// is the user's screen, so it is their call. Default on.
     private func raiseBrightness() {
         guard cardFullBrightness else { return }
-        ScreenBrightness.shared.raise()
+        brightnessToken = ScreenBrightness.shared.raise()
     }
 
     /// Consumes the captured value, so only a raise that actually took one can
     /// restore it. Without that, turning the setting off left the last captured
     /// brightness to be re-applied on every exit.
+    ///
+    /// Only this screen's own raise: the card is usually back in its tile and
+    /// the brightness on its way down long before this runs, and a card opened
+    /// again in the meantime has raised it anew.
     private func restoreBrightness() {
-        ScreenBrightness.shared.restore()
+        if let brightnessToken { ScreenBrightness.shared.restore(raisedBy: brightnessToken) }
+        brightnessToken = nil
     }
 }
 

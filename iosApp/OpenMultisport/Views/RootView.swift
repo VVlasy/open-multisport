@@ -86,6 +86,7 @@ struct RootView: View {
             connectivity.sendPreferences()
             // A card removed - from its own page of settings - closes its screen.
             if let id = openCard, id != Self.membershipCard, !model.localCards.contains(where: { $0.id == id }) {
+                ScreenBrightness.shared.restore()
                 openCard = nil
             }
         }
@@ -98,6 +99,7 @@ struct RootView: View {
                 selectedTab = 0
                 openCard = Self.membershipCard
             } else if openCard == Self.membershipCard {
+                ScreenBrightness.shared.restore()
                 openCard = nil
                 if selectedTab == 1 { selectedTab = 0 }
             }
@@ -169,15 +171,22 @@ struct RootView: View {
     /// Opening a card is the Dock's: the card grows out of the very tile that
     /// was tapped - from its place and size, corners rounded like the tile's -
     /// to the whole screen, on a quick spring with no bounce, and shrinks back
-    /// into the tile on the way back. The wallet stays put underneath, so the
-    /// tile is still there to go back into.
+    /// into the tile on the way back, fading out as it lands so the tile itself
+    /// takes over. The wallet underneath sinks back a little and dims while a
+    /// card is open, and comes forward again as the card goes back into it,
+    /// so the close ends with everything moving, not a card over a still page.
+    /// Only the stack of cards sinks back, not the wallet's NavigationStack:
+    /// scaling that moved its safe area, which UIKit put right only once the
+    /// close had finished, and the whole wallet jumped.
     private var cardsTab: some View {
         ZStack {
             WalletScreen(
                 onOpenMembership: { frame in open(Self.membershipCard, from: frame) },
                 onOpenLocal: { card, frame in open(card.id, from: frame) },
-                onAdd: { showAddChooser = true }
+                onAdd: { showAddChooser = true },
+                receded: openCard != nil
             )
+            .opacity(openCard == nil ? 1 : 0.4)
 
             Group {
                 if openCard == Self.membershipCard, model.isSignedIn {
@@ -205,6 +214,8 @@ struct RootView: View {
     }
 
     private func closeCard() {
+        // The screen dims as the card starts back, not once it is gone.
+        ScreenBrightness.shared.restore()
         withAnimation(Self.zoomSpring) { openCard = nil }
     }
 

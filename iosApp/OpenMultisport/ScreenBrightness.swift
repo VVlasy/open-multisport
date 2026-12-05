@@ -7,7 +7,7 @@ import UIKit
 /// A jump to full brightness is a flash in the face in a dim room. The ramp
 /// follows a cosine ease - slow off the mark, quick through the middle, slow
 /// into the target, the bell-shaped speed curve - over most of a second up,
-/// a little less on the way back down.
+/// and back down in about the time a card takes to close.
 ///
 /// One owner of the brightness for the whole app: going from one card to
 /// another raises again while the previous restore is still easing down, and
@@ -26,21 +26,40 @@ final class ScreenBrightness {
     private var duration: CFTimeInterval = 0
     /// Set while easing back down, so a raise in the middle of it knows the real level.
     private var restoringTo: CGFloat?
+    /// Counts raises and restores, so a screen can put back only what its own
+    /// raise took. A card closing restores at once, but the card screen's
+    /// onDisappear lands only once the close transition has fully settled -
+    /// late enough for the next card to have opened and raised meanwhile.
+    private var generation = 0
 
-    func raise() {
+    /// Returns the raise's token, for `restore(raisedBy:)`.
+    @discardableResult
+    func raise() -> Int {
         if saved == nil {
             saved = restoringTo ?? UIScreen.main.brightness
         }
         restoringTo = nil
         ramp(to: 1.0, duration: 0.8)
+        generation += 1
+        return generation
     }
 
-    /// Back to the person's own level, if a raise took it.
+    /// Restores only if nothing has raised or restored since `token`'s raise:
+    /// a screen leaving late must not dim the one that replaced it.
+    func restore(raisedBy token: Int) {
+        guard token == generation else { return }
+        restore()
+    }
+
+    /// Back to the person's own level, if a raise took it. Called as a card
+    /// starts to close, so the screen dims with the card going back rather
+    /// than after it; the card screen's own call when it leaves is a no-op.
     func restore() {
         guard let saved else { return }
+        generation += 1
         self.saved = nil
         restoringTo = saved
-        ramp(to: saved, duration: 0.6)
+        ramp(to: saved, duration: 0.45)
     }
 
     private func ramp(to target: CGFloat, duration: CFTimeInterval) {

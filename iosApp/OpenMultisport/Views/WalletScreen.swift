@@ -23,6 +23,9 @@ struct WalletScreen: View {
     var onOpenMembership: (CGRect) -> Void
     var onOpenLocal: (LocalCard, CGRect) -> Void
     var onAdd: () -> Void
+    /// A card is open over the wallet: the stack sinks back a little, and
+    /// comes forward again as the card goes back into it.
+    var receded: Bool = false
 
     var body: some View {
         NavigationStack {
@@ -41,6 +44,7 @@ struct WalletScreen: View {
                         .padding(.top, 40)
                     } else {
                         CardStack(tiles: tiles)
+                            .scaleEffect(receded ? 0.94 : 1)
                     }
                 }
                 .padding(.horizontal, 16)

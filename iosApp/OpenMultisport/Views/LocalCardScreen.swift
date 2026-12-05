@@ -14,6 +14,7 @@ struct LocalCardScreen: View {
     @State private var showCardSettings = false
     @State private var showDeleteConfirm = false
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
+    @State private var brightnessToken: Int?
 
     var body: some View {
         NavigationStack {
@@ -90,11 +91,14 @@ struct LocalCardScreen: View {
 
     private func raiseBrightness() {
         guard cardFullBrightness else { return }
-        ScreenBrightness.shared.raise()
+        brightnessToken = ScreenBrightness.shared.raise()
     }
 
+    /// Only this screen's own raise: the card is usually back in its tile and
+    /// the brightness on its way down long before this runs.
     private func restoreBrightness() {
-        ScreenBrightness.shared.restore()
+        if let brightnessToken { ScreenBrightness.shared.restore(raisedBy: brightnessToken) }
+        brightnessToken = nil
     }
 }
 

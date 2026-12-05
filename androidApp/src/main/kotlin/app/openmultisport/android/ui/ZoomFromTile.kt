@@ -36,11 +36,19 @@ fun Modifier.zoomFromTile(source: Rect, area: Rect, open: Float): Modifier = gra
     scaleY = s
     translationX = (from.center.x - area.center.x) * p
     translationY = (from.top - area.top) * p
-    alpha = 1f - 0.6f * p * p
+    // Fully gone a little before it lands, so the last frames show the real
+    // tile and the wallet around it, not a copy of the screen over them.
+    alpha = 1f - smoothstep(0.35f, 0.88f, p)
     val cutHeight = area.height + (from.height / scale - area.height) * p
     val corner = 14.dp.toPx() / scale * p
     shape = TileCut(cutHeight, corner)
     clip = true
+}
+
+/** 0 until [p] reaches [from], 1 from [to] on, eased in between. */
+private fun smoothstep(from: Float, to: Float, p: Float): Float {
+    val t = ((p - from) / (to - from)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 private class TileCut(private val height: Float, private val corner: Float) : Shape {

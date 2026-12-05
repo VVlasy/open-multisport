@@ -113,9 +113,9 @@ fun CardScreen(viewModel: CardViewModel) {
     val fullBrightness = CoreEnvironment.cardFullBrightness(context)
     DisposableEffect(fullBrightness) {
         val window = context.findActivity()?.window
-        if (fullBrightness && window != null) ScreenBrightness.raise(window)
+        val token = if (fullBrightness && window != null) ScreenBrightness.raise(window) else null
         onDispose {
-            if (fullBrightness && window != null) ScreenBrightness.restore(window)
+            if (token != null && window != null) ScreenBrightness.restore(window, raisedBy = token)
             viewModel.refreshPhotoStatusIfUnresolved()
         }
     }

@@ -90,8 +90,8 @@ import kotlinx.coroutines.launch
 import kotlin.system.exitProcess
 
 /**
- * Everything that is not the card: preferences, the account's consents, the
- * photo, the watch, where the card is registered, and - behind ten taps - the
+ * Everything that is not the card: preferences, Garmin, the photo, where
+ * the card is registered, and - behind ten taps - the
  * developer controls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,24 +115,14 @@ fun SettingsScreen(
     val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
     val avatarRevision by viewModel.avatarRevision.collectAsStateWithLifecycle()
     val link = viewModel.link
-    val hasActivated by link.hasActivatedSession.collectAsStateWithLifecycle()
-    val isPaired by link.isWatchPaired.collectAsStateWithLifecycle()
-    val isInstalled by link.isWatchAppInstalled.collectAsStateWithLifecycle()
-    val isReachable by link.isWatchReachable.collectAsStateWithLifecycle()
-    val lastContact by link.lastWatchContactAt.collectAsStateWithLifecycle()
-    val lastSynced by link.lastSyncedAt.collectAsStateWithLifecycle()
     val theme by ThemeState.theme.collectAsStateWithLifecycle()
 
     var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
     var developerTaps by remember { mutableIntStateOf(0) }
     var fullBrightness by remember { mutableStateOf(CoreEnvironment.cardFullBrightness(context)) }
-    var marketingConsent by remember { mutableStateOf(false) }
-    var systemConsent by remember { mutableStateOf(false) }
-    var consentsLoaded by remember { mutableStateOf(false) }
-    var consentError by remember { mutableStateOf<String?>(null) }
     var deviceMatching by remember { mutableStateOf<String?>(null) }
     var smsViaEmail by remember { mutableStateOf<String?>(null) }
-    var showWatchDetails by remember { mutableStateOf(false) }
+    var showAccountRemove by remember { mutableStateOf(false) }
     var showRegistrationDetails by remember { mutableStateOf(false) }
     var showPhotoChange by remember { mutableStateOf(false) }
     var showCardSetup by remember { mutableStateOf(false) }
@@ -164,7 +154,6 @@ fun SettingsScreen(
     var demoRevision by remember { mutableIntStateOf(0) }
 
     val localAvatarPicker = rememberPhotoPicker(onPicked = viewModel::applyLocalAvatar, onError = {})
-    val couldNotSave = stringResource(R.string.consent_could_not_save)
     val signInRequired = stringResource(R.string.diag_sign_in_required)
     val offline = stringResource(R.string.diag_offline)
     val needsConnection = stringResource(R.string.diag_needs_connection)
@@ -175,13 +164,6 @@ fun SettingsScreen(
             smsViaEmail = signInRequired
             return@LaunchedEffect
         }
-        if (!consentsLoaded) {
-            viewModel.loadConsents()?.let {
-                marketingConsent = it.marketing
-                systemConsent = it.system
-                consentsLoaded = true
-            }
-        }
         val unreachable = if (status is CardViewModel.Status.Offline) offline else needsConnection
         deviceMatching = viewModel.checkMatchingDevice()?.let {
             when {
@@ -191,20 +173,6 @@ fun SettingsScreen(
             }
         } ?: unreachable
         smsViaEmail = viewModel.isSmsViaEmailAllowed()?.let { if (it) "Allowed" else "Not allowed" } ?: unreachable
-    }
-
-    /** Writes the consents, and puts the switch back if the server refused. */
-    fun saveConsents(revertMarketing: Boolean?, revertSystem: Boolean?) {
-        if (!consentsLoaded) return
-        scope.launch {
-            consentError = null
-            val failure = viewModel.setConsents(marketingConsent, systemConsent)
-            if (failure != null) {
-                revertMarketing?.let { marketingConsent = it }
-                revertSystem?.let { systemConsent = it }
-                consentError = failure.ifEmpty { couldNotSave }
-            }
-        }
     }
 
     Scaffold(
@@ -290,27 +258,13 @@ fun SettingsScreen(
                 ) { showLanguagePicker = true }
             }
 
-            // The account's own page: consents, photo, watch - all of it
-            // belongs to the account and its card.
-            if (accountPage) {
-                SettingsSection(
-                    title = stringResource(R.string.notif_title),
-                    footer = consentError ?: stringResource(R.string.consent_footer),
-                    footerColor = if (consentError != null) Tone.red else Tone.secondary,
-                ) {
-                    ToggleSettingRow(stringResource(R.string.consent_marketing), marketingConsent) {
-                        val previous = marketingConsent
-                        marketingConsent = it
-                        saveConsents(previous, null)
-                    }
-                    RowDivider()
-                    ToggleSettingRow(stringResource(R.string.consent_system), systemConsent) {
-                        val previous = systemConsent
-                        systemConsent = it
-                        saveConsents(null, previous)
-                    }
-                }
+            // ── Garmin ───────────────────────────────────────────────
+            if (topLevel) SettingsSection(title = stringResource(R.string.garmin_section)) {
+                GarminDetails(viewModel.garmin)
+            }
 
+            // The account's own page: the photo belongs to the account and its card.
+            if (accountPage) {
                 // No card on this device, no face to change - the call carries
                 // the installation id, and there isn't one. The developer tools
                 // need no card, so the section still appears for them.
@@ -343,42 +297,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                    }
-                }
-
-                // ── Watch ────────────────────────────────────────────
-                val watchStatus = watchStatus(watchBlock(viewModel), lastContact)
-                SettingsSection(title = stringResource(R.string.settings_watch), footer = watchStatus.explanation) {
-                    Spacer(Modifier.size(4.dp))
-                    SectionStatusPanel(
-                        tint = watchStatus.tint,
-                        title = watchStatus.title,
-                        caption = watchStatus.caption,
-                        captionIcon = if (watchStatus.caption != null) Icons.Default.Sync else null,
-                    ) { Icon(watchStatus.icon, contentDescription = null, tint = watchStatus.tint, modifier = Modifier.size(28.dp)) }
-                    Spacer(Modifier.size(4.dp))
-                    DisclosureRow(stringResource(R.string.settings_connection_details), showWatchDetails) { showWatchDetails = !showWatchDetails }
-                    if (showWatchDetails) {
-                        LabeledValue(stringResource(R.string.watch_app)) {
-                            when {
-                                !hasActivated -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)
-                                !isPaired -> StatusPill(stringResource(R.string.watch_no_watch_paired), Tone.secondary, Icons.Default.WatchOff)
-                                isInstalled -> StatusPill(stringResource(R.string.watch_installed), Tone.green, Icons.Default.Watch)
-                                else -> StatusPill(stringResource(R.string.watch_not_installed), Tone.orange, Icons.Default.WatchOff)
-                            }
-                        }
-                        // No colour: "No" is the normal, healthy reading for a watch on a wrist.
-                        LabeledValue(stringResource(R.string.watch_connected_now)) {
-                            Text(stringResource(if (isReachable) R.string.common_yes else R.string.common_no), color = Tone.secondary)
-                        }
-                        LabeledValue(stringResource(R.string.watch_last_contact)) {
-                            Text(lastContact?.let { formatRelative(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
-                        }
-                        LabeledValue(stringResource(R.string.watch_card_sent)) {
-                            Text(lastSynced?.let { formatDateTime(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
-                        }
-                        Text(stringResource(R.string.watch_details_note), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, modifier = Modifier.padding(vertical = 6.dp))
-                        GarminDetails(viewModel.garmin)
                     }
                 }
             }
@@ -540,12 +458,11 @@ fun SettingsScreen(
                 }
             }
 
+            // Removing the account's card is signing out: it goes from the
+            // phone and the watch, and signing in again brings it back.
             if (accountPage) {
-                SettingsSection(
-                    title = stringResource(R.string.settings_membership),
-                    footer = stringResource(R.string.settings_membership_footer, facts.providerChoice.displayName),
-                ) {
-                    ActionRow(null, stringResource(R.string.sign_out), tint = Tone.red) { viewModel.signOut(); onClose?.invoke() }
+                SettingsSection {
+                    ActionRow(Icons.Default.Delete, stringResource(R.string.local_card_delete), tint = Tone.red) { showAccountRemove = true }
                 }
             }
             Spacer(Modifier.size(8.dp))
@@ -615,6 +532,20 @@ fun SettingsScreen(
                 }) { Text(stringResource(R.string.local_card_delete), color = Tone.red) }
             },
             dismissButton = { TextButton(onClick = { showLocalRemove = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    if (showAccountRemove) {
+        AlertDialog(
+            onDismissRequest = { showAccountRemove = false },
+            title = { Text(stringResource(R.string.local_card_delete)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAccountRemove = false
+                    viewModel.signOut()
+                    onClose?.invoke()
+                }) { Text(stringResource(R.string.local_card_delete), color = Tone.red) }
+            },
+            dismissButton = { TextButton(onClick = { showAccountRemove = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
     if (showDefaultCardPicker) {
@@ -702,30 +633,6 @@ private fun appVersion(context: android.content.Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
 
 // ── Section models ─────────────────────────────────────────────────────
-
-private data class WatchStatus(
-    val icon: ImageVector,
-    val tint: Color,
-    val title: String,
-    val caption: String? = null,
-    val explanation: String,
-)
-
-/**
- * The one fact the watch section leads with: whether a watch can show the
- * code, and if not, why. Every watch with the app mirrors this phone's card.
- */
-@Composable
-private fun watchStatus(block: WatchBlock?, lastContact: Long?): WatchStatus {
-    if (block != null) return WatchStatus(block.icon, block.tint, block.title, explanation = block.detail)
-    return WatchStatus(
-        Icons.Default.Watch,
-        MaterialTheme.colorScheme.primary,
-        stringResource(R.string.watch_status_mirror_title),
-        caption = lastContact?.let { stringResource(R.string.watch_checked_in, formatRelative(it)) },
-        explanation = stringResource(R.string.watch_status_mirror_detail),
-    )
-}
 
 private data class RegistrationStatus(val icon: ImageVector, val tint: Color, val title: String, val explanation: String? = null)
 
@@ -887,7 +794,6 @@ private fun GarminDetails(garmin: GarminLink) {
     val available by garmin.isConnectMobileAvailable.collectAsStateWithLifecycle()
     val devices by garmin.devices.collectAsStateWithLifecycle()
     val lastContact by garmin.lastContactAt.collectAsStateWithLifecycle()
-    RowDivider()
     LabeledValue(stringResource(R.string.garmin_section)) {
         when {
             !ready -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)

@@ -8,10 +8,27 @@ import SwiftUI
 /// where the tile is - and 0 is the screen as it is. Used as a transition,
 /// SwiftUI eases between the two. The scale is uniform, so the text never
 /// stretches; what changes shape is the cut-out, the way the Dock's does.
-struct ZoomFromTile: ViewModifier {
+///
+/// Animatable, so the body runs on every frame and the fade follows its own
+/// curve rather than SwiftUI's straight line between the two ends: the
+/// screen is fully gone a little before it lands, so the last frames show
+/// the real tile and the wallet around it, not a copy of the screen sitting
+/// over them.
+struct ZoomFromTile: ViewModifier, Animatable {
     let source: CGRect
     let area: CGRect
-    let progress: CGFloat
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    /// 0 until `p` reaches `from`, 1 from `to` on, eased in between.
+    private static func smoothstep(_ from: CGFloat, _ to: CGFloat, _ p: CGFloat) -> CGFloat {
+        let t = min(max((p - from) / (to - from), 0), 1)
+        return t * t * (3 - 2 * t)
+    }
 
     func body(content: Content) -> some View {
         // No tile to come from - a card opened by the app, not by a tap -
@@ -32,6 +49,6 @@ struct ZoomFromTile: ViewModifier {
             }
             .scaleEffect(s, anchor: .top)
             .offset(x: (from.midX - area.midX) * p, y: (from.minY - area.minY) * p)
-            .opacity(1 - 0.6 * p * p)
+            .opacity(1 - Self.smoothstep(0.35, 0.88, p))
     }
 }
