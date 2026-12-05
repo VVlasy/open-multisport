@@ -8,6 +8,7 @@ struct CardScreen: View {
     /// Back to the wallet. Nil when the screen stands on its own.
     var onBack: (() -> Void)?
     @State private var showElsewhereSheet = false
+    @State private var showCardSettings = false
     /// So the sheet announces itself once per arrival at the state, not on
     /// every return to this tab.
     @State private var showCardSetup = false
@@ -44,6 +45,11 @@ struct CardScreen: View {
                         Text(verbatim: CardTypes.account.name)
                             .font(.largeTitle.bold())
                         Spacer()
+                        Button { showCardSettings = true } label: {
+                            Image(systemName: "gearshape")
+                                .font(.title2)
+                        }
+                        .accessibilityLabel(Text("Card settings"))
                     }
 
                     if let snapshot = model.snapshot,
@@ -130,6 +136,19 @@ struct CardScreen: View {
                         }
                     }
                 }
+                // The MultiSport look keeps the bar, so its settings live up there.
+                if appTheme == .multisport {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showCardSettings = true } label: {
+                            Image(systemName: "gearshape")
+                        }
+                        .accessibilityLabel(Text("Card settings"))
+                    }
+                }
+            }
+            // This card's own page of Settings, the same one Settings opens.
+            .sheet(isPresented: $showCardSettings) {
+                SettingsScreen(onClose: { showCardSettings = false }, initialCard: CardTypes.account.id)
             }
             .sheet(isPresented: $showElsewhereSheet) {
                 CardElsewhereSheet(onSetUp: {

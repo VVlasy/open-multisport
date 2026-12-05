@@ -356,3 +356,9 @@
 "Other card" = "Jiná karta";
 "Any card with a QR code or barcode on it." = "Jakákoli karta s QR kódem nebo čárovým kódem.";
 "Already in your wallet." = "Už je ve vaší peněžence.";
+
+"Type" = "Typ";
+"Note" = "Poznámka";
+"Card settings" = "Nastavení karty";
+"No such card" = "Karta neexistuje";
+"A fixed code, stored only on this phone and sent to your watch." = "Pevný kód, uložený jen v tomto telefonu a posílaný do hodinek.";

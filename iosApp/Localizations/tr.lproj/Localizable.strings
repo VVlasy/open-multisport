@@ -356,3 +356,9 @@
 "Other card" = "Diğer kart";
 "Any card with a QR code or barcode on it." = "QR kodu veya barkodu olan herhangi bir kart.";
 "Already in your wallet." = "Zaten cüzdanınızda.";
+
+"Type" = "Tür";
+"Note" = "Not";
+"Card settings" = "Kart ayarları";
+"No such card" = "Böyle bir kart yok";
+"A fixed code, stored only on this phone and sent to your watch." = "Sabit kod; yalnızca bu telefonda saklanır ve saatinize gönderilir.";

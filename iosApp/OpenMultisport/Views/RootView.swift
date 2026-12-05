@@ -82,7 +82,13 @@ struct RootView: View {
         }
         // The watch lists the person's own cards too, so every change to
         // them goes to the wrist.
-        .onChange(of: model.localCards) { _, _ in connectivity.sendPreferences() }
+        .onChange(of: model.localCards) { _, _ in
+            connectivity.sendPreferences()
+            // A card removed - from its own page of settings - closes its screen.
+            if let id = openCard, id != Self.membershipCard, !model.localCards.contains(where: { $0.id == id }) {
+                openCard = nil
+            }
+        }
         // A new account opens on its card; a sign-out that empties the wallet
         // falls back to the welcome screen on its own, and one that does not
         // falls back to the wallet, where the remaining cards are.

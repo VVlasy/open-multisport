@@ -11,6 +11,13 @@ struct SettingsScreen: View {
     var onClose: (() -> Void)?
     /// Starts adding a membership card, for the row offered while signed out.
     var onAddMembership: (() -> Void)?
+    /// A card whose own page to open straight away: the card screen's
+    /// "Card settings" button lands here. A wallet entry id.
+    var initialCard: String?
+    /// The card pages pushed, by wallet entry id.
+    @State private var path: [String] = []
+    @State private var editingCard: LocalCard?
+    @State private var removingCard: LocalCard?
     @State private var provider = CoreEnvironment.provider
     @State private var region = CoreEnvironment.region ?? "cz"
     @State private var marketingConsent = false
@@ -51,8 +58,10 @@ struct SettingsScreen: View {
     @State private var showCardSetup = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
+                cardsSection
+
                 Section {
                     Toggle("Full brightness on card screen", isOn: $cardFullBrightness)
 
@@ -62,8 +71,185 @@ struct SettingsScreen: View {
                             Text(language.endonym).tag(language.code)
                         }
                     }
+                } header: {
+                    Text("General")
+                }
 
-                    if model.isSignedIn, provider == .multisport {
+                // Without an account there is no card page to hold the
+                // registration, but the developer tools still want it.
+                if !model.isSignedIn, developerMode {
+                    registrationSection
+                }
+
+                if developerMode {
+                    developerSection
+                }
+
+                aboutSection
+            }
+            .navigationTitle("Settings")
+            .navigationDestination(for: String.self) { id in
+                cardPage(id)
+            }
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: onClose)
+                    }
+                }
+            }
+            .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+            .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
+            .sheet(item: $editingCard) { card in LocalCardEditor(initial: card) }
+            .confirmationDialog(
+                "Remove card",
+                isPresented: Binding(get: { removingCard != nil }, set: { if !$0 { removingCard = nil } }),
+                titleVisibility: .visible,
+                presenting: removingCard
+            ) { card in
+                Button("Remove card", role: .destructive) {
+                    path.removeAll { $0 == card.id }
+                    model.deleteLocalCard(id: card.id)
+                    removingCard = nil
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { card in
+                Text("Remove \(card.name)? The code is stored only on this phone.")
+            }
+            .task { await loadConsents() }
+            .task { await loadDeviceInfo() }
+            // A card that goes - signed out, removed - takes its page with it.
+            .onChange(of: model.walletEntries.map(\.id)) { _, ids in
+                path.removeAll { !ids.contains($0) }
+            }
+            .onAppear {
+                if let initialCard, path.isEmpty, model.walletEntries.contains(where: { $0.id == initialCard }) {
+                    path = [initialCard]
+                }
+            }
+        }
+    }
+
+    // MARK: - Cards
+
+    /// Every card in the wallet, each a row into its own page, and which one
+    /// opens first. Settings that belong to one card live on that card's
+    /// page; this page keeps what is the app's.
+    @ViewBuilder
+    private var cardsSection: some View {
+        Section {
+            ForEach(model.walletEntries) { entry in
+                NavigationLink(value: entry.id) {
+                    HStack(spacing: 12) {
+                        cardBadge(entry)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: entry.type.isAccount ? entry.type.name : entry.title)
+                            let detail = entry.type.isAccount ? entry.title : entry.subtitle
+                            if !detail.isEmpty {
+                                Text(verbatim: detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Signed out, the membership slot in the wallet is empty, and
+            // this is the second place to fill it from.
+            if !model.isSignedIn, let onAddMembership {
+                Button(action: onAddMembership) {
+                    Label("Add a membership card", systemImage: "person.crop.circle.badge.plus")
+                }
+            }
+
+            if cardChoices.count > 1 {
+                Picker("Default card", selection: defaultCardChoice) {
+                    ForEach(cardChoices, id: \.id) { choice in
+                        Text(verbatim: choice.name).tag(choice.id)
+                    }
+                }
+            }
+        } header: {
+            Text("Cards")
+        } footer: {
+            if cardChoices.count > 1 {
+                Text("Opens first in the app and on the watch. The watch lists the other cards behind it.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func cardBadge(_ entry: WalletEntry) -> some View {
+        if let local = entry.local {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(local.tileColour)
+                .frame(width: 30, height: 30)
+                .overlay(Image(systemName: entry.type.symbol).font(.footnote).foregroundStyle(.white))
+        } else {
+            entry.type.badge(size: 30)
+        }
+    }
+
+    /// One card's own page: its account for a provider's card, its code and
+    /// its removal for a card of the person's own.
+    @ViewBuilder
+    private func cardPage(_ id: String) -> some View {
+        if let entry = model.walletEntries.first(where: { $0.id == id }) {
+            if let card = entry.local {
+                localCardPage(card)
+            } else {
+                membershipPage(entry)
+            }
+        } else {
+            ContentUnavailableView("No such card", systemImage: "creditcard")
+        }
+    }
+
+    private func localCardPage(_ card: LocalCard) -> some View {
+        Form {
+            Section {
+                LabeledContent("Name", value: card.name)
+                LabeledContent("Code") {
+                    Text(card.payload)
+                        .font(.system(.body, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+                LabeledContent("Type", value: symbologyLabel(card.symbology))
+                if !card.note.isEmpty {
+                    LabeledContent("Note", value: card.note)
+                }
+            } footer: {
+                Text("A fixed code, stored only on this phone and sent to your watch.")
+            }
+
+            Section {
+                Button {
+                    editingCard = card
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    removingCard = card
+                } label: {
+                    Label("Remove card", systemImage: "trash")
+                }
+            }
+        }
+        .navigationTitle(card.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The provider account's page: everything that belongs to the account
+    /// and its card - region, notifications, photo, watch, registration,
+    /// signing out.
+    private func membershipPage(_ entry: WalletEntry) -> some View {
+        Form {
+            if provider == .multisport {
+                Section {
                         Picker("Region", selection: $region) {
                             ForEach(CoreEnvironment.regions, id: \.code) { r in
                                 Text(r.displayName).tag(r.code)
@@ -80,46 +266,13 @@ struct SettingsScreen: View {
                                 model.replaceClient(CoreEnvironment.rebuildClient())
                             }
                         }
-                    }
                 } header: {
-                    Text("General")
+                    Text("Region")
                 } footer: {
-                    if model.isSignedIn, provider == .multisport {
-                        Text("The country your membership account belongs to. Changing it signs you out.")
-                    }
+                    Text("The country your membership account belongs to. Changing it signs you out.")
                 }
+            }
 
-                if cardChoices.count > 1 {
-                    Section {
-                        Picker("Default card", selection: defaultCardChoice) {
-                            ForEach(cardChoices, id: \.id) { choice in
-                                Text(verbatim: choice.name).tag(choice.id)
-                            }
-                        }
-                    } header: {
-                        Text("Cards")
-                    } footer: {
-                        Text("Opens first in the app and on the watch. The watch lists the other cards behind it.")
-                    }
-                }
-
-                // Signed out, the membership slot in the wallet is empty, and
-                // this is the second place to fill it from.
-                if !model.isSignedIn, let onAddMembership {
-                    Section {
-                        Button(action: onAddMembership) {
-                            Label("Add a membership card", systemImage: "person.crop.circle.badge.plus")
-                        }
-                    } header: {
-                        Text("Membership card")
-                    }
-                }
-
-                // Signed out, most of this page is dead controls - consents
-                // and photos belong to an account, the watch belongs to a card.
-                // What remains is what actually works: general preferences and
-                // this device's own identity.
-                if model.isSignedIn {
                     Section {
                         Toggle("Marketing", isOn: $marketingConsent)
                             .onChange(of: marketingConsent) { old, _ in saveConsents(revertingTo: old, .marketing) }
@@ -211,21 +364,10 @@ struct SettingsScreen: View {
                         .id(avatarRevision)
                     }
 
-                    watchSection
-                    garminSection
-                }
+            watchSection
+            garminSection
+            registrationSection
 
-                if model.isSignedIn || developerMode {
-                    registrationSection
-                }
-
-                if developerMode {
-                    developerSection
-                }
-
-                aboutSection
-
-                if model.isSignedIn {
                     Section {
                         Button("Sign out", role: .destructive) {
                             Task { await signOut() }
@@ -235,21 +377,9 @@ struct SettingsScreen: View {
                     } footer: {
                         Text("Signed in to \(provider.displayName). Signing out removes this card from the phone and the watch.")
                     }
-                }
-            }
-            .navigationTitle("Settings")
-            .toolbar {
-                if let onClose {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", action: onClose)
-                    }
-                }
-            }
-            .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
-            .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
-            .task { await loadConsents() }
-            .task { await loadDeviceInfo() }
         }
+        .navigationTitle(entry.type.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - Default card

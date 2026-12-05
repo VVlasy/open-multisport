@@ -356,3 +356,9 @@
 "Other card" = "Druga kartica";
 "Any card with a QR code or barcode on it." = "Bilo koja kartica s QR kodom ili crtičnim kodom.";
 "Already in your wallet." = "Već je u vašem novčaniku.";
+
+"Type" = "Vrsta";
+"Note" = "Napomena";
+"Card settings" = "Postavke kartice";
+"No such card" = "Nema takve kartice";
+"A fixed code, stored only on this phone and sent to your watch." = "Fiksni kod, spremljen samo na ovom telefonu i poslan na sat.";
