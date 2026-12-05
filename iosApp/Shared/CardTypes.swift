@@ -44,10 +44,29 @@ struct CardType: Identifiable, Equatable {
         return false
     }
 
-    /// The icon, from the asset catalogue when the type has one.
+    /// The icon, from the asset catalogue when the type has one. The phone's
+    /// catalogue only: the watch names cards but draws no type icons.
     var icon: Image {
         if let iconAsset { return Image(iconAsset) }
         return Image(systemName: symbol)
+    }
+
+    /// The type's mark at a given size: its own icon, rounded like an app
+    /// icon, or the stand-in symbol on an accent tile.
+    func badge(size: CGFloat) -> some View {
+        Group {
+            if iconAsset != nil {
+                icon.resizable().interpolation(.high).scaledToFit()
+            } else {
+                icon
+                    .font(.system(size: size * 0.5))
+                    .foregroundStyle(.white)
+                    .frame(width: size, height: size)
+                    .background(Color.accentColor)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
     }
 }
 
@@ -56,7 +75,7 @@ enum CardTypes {
     static var multisport: CardType { CardType(
         id: "multisport",
         name: "MultiSport",
-        iconAsset: nil,
+        iconAsset: "CardTypeMultisport",
         symbol: "figure.run",
         origin: .account(.multisport)
     ) }

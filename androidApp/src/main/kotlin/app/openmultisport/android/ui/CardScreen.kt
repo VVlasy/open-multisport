@@ -1,5 +1,6 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.cards.CardTypes
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.Image
@@ -252,7 +253,8 @@ private fun OpenCardBody(content: CardContent, actions: CardActions) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Masthead(title = facts.providerChoice.displayName)
+        val cardType = CardTypes.account(facts.providerChoice)
+        Masthead(title = cardType.name(), type = cardType)
 
         val currentSnapshot = snapshot
         if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {
