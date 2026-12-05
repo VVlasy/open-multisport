@@ -345,10 +345,31 @@ private fun WalletCard(tile: WalletTile, modifier: Modifier = Modifier) {
             .height(CARD_HEIGHT)
             .clickable(onClick = tile.onClick),
     ) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
+            if (tile.artUrl != null) {
+                // The provider's card picture across the whole card, the way
+                // the card itself looks. A shade top and bottom keeps the white
+                // name and plan readable on any artwork.
+                CachedRemoteImage(
+                    tile.artUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                ) {}
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.5f),
+                            0.4f to Color.Transparent,
+                            0.6f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.5f),
+                        ),
+                    ),
+                )
+            }
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(top, bottom)))
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -359,21 +380,9 @@ private fun WalletCard(tile: WalletTile, modifier: Modifier = Modifier) {
                         contentAlignment = Alignment.Center,
                     ) { Icon(tile.icon, contentDescription = null, modifier = Modifier.size(24.dp)) }
                 }
-                if (tile.artUrl != null) {
-                    // Card-shaped, not square: it is a picture of a card.
-                    CachedRemoteImage(
-                        tile.artUrl,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .width(63.dp).height(40.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(6.dp)),
-                        contentScale = ContentScale.Crop,
-                        placeholder = glyph,
-                    )
-                } else {
-                    glyph()
-                }
+                // A card with art of its own is that art, edge to edge (see
+                // above); the glyph is for the ones without.
+                if (tile.artUrl == null) glyph()
                 Text(
                     tile.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -410,6 +419,7 @@ private fun WalletCard(tile: WalletTile, modifier: Modifier = Modifier) {
                     modifier = Modifier.size(28.dp),
                 )
             }
+        }
         }
     }
 }
