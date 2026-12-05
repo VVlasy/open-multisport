@@ -160,13 +160,9 @@ private struct WalletCard: View {
         Button(action: tile.onTap) {
             VStack(alignment: .leading) {
                 HStack(spacing: 12) {
-                    if let art = tile.art {
-                        // Card-shaped, not square: it is a picture of a card.
-                        CachedRemoteImage(url: art, contentMode: .fill) { glyph }
-                            .frame(width: 63, height: 40)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.35), lineWidth: 1))
-                    } else {
+                    // A card with art of its own is that art, edge to edge
+                    // (see the background); the glyph is for the ones without.
+                    if tile.art == nil {
                         glyph
                     }
                     Text(tile.title)
@@ -200,13 +196,33 @@ private struct WalletCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: height)
             .foregroundStyle(.white)
-            .background(
-                LinearGradient(
+            .background {
+                let gradient = LinearGradient(
                     colors: [tile.colour, tile.colour.mixedWithBlack(0.28)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-            )
+                if let art = tile.art {
+                    // The provider's card picture across the whole card, the
+                    // way the card itself looks. A shade top and bottom keeps
+                    // the white name and plan readable on any artwork.
+                    CachedRemoteImage(url: art, contentMode: .fill) { gradient }
+                        .overlay(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black.opacity(0.5), location: 0),
+                                    .init(color: .black.opacity(0), location: 0.4),
+                                    .init(color: .black.opacity(0), location: 0.6),
+                                    .init(color: .black.opacity(0.5), location: 1),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                } else {
+                    gradient
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
         }
