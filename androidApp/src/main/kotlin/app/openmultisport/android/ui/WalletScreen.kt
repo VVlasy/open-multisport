@@ -2,6 +2,7 @@ package app.openmultisport.android.ui
 
 import app.openmultisport.android.cards.CardTypes
 import app.openmultisport.android.cards.CardType
+import app.openmultisport.android.cards.CardTypeBadge
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -275,14 +276,14 @@ fun AddCardChooser(
                         if (type.isAccount) {
                             val added = isInWallet(type)
                             ChoiceCard(
-                                type.icon,
+                                type,
                                 name,
                                 if (added) stringResource(R.string.add_card_already_added)
                                 else stringResource(R.string.add_card_membership_detail, name),
                                 enabled = !added,
                             ) { onChoose(AddCardChoice.MEMBERSHIP) }
                         } else {
-                            ChoiceCard(type.icon, name, stringResource(R.string.add_card_other_detail)) { showOther = true }
+                            ChoiceCard(type, name, stringResource(R.string.add_card_other_detail)) { showOther = true }
                         }
                     }
                     types.filter { it.isAccount }.forEach { type ->
@@ -305,7 +306,15 @@ fun AddCardChooser(
 }
 
 @Composable
-private fun ChoiceCard(icon: ImageVector, title: String, detail: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun ChoiceCard(type: CardType, title: String, detail: String, enabled: Boolean = true, onClick: () -> Unit) =
+    ChoiceCard({ CardTypeBadge(type, 36.dp) }, title, detail, enabled, onClick)
+
+@Composable
+private fun ChoiceCard(icon: ImageVector, title: String, detail: String, enabled: Boolean = true, onClick: () -> Unit) =
+    ChoiceCard({ Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) }, title, detail, enabled, onClick)
+
+@Composable
+private fun ChoiceCard(leading: @Composable () -> Unit, title: String, detail: String, enabled: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -316,7 +325,7 @@ private fun ChoiceCard(icon: ImageVector, title: String, detail: String, enabled
             .alpha(if (enabled) 1f else 0.45f)
             .padding(vertical = 10.dp, horizontal = 4.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        leading()
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = Tone.secondary)

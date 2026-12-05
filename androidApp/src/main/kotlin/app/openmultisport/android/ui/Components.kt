@@ -1,5 +1,7 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.cards.CardType
+import app.openmultisport.android.cards.CardTypeBadge
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -111,11 +113,13 @@ fun Context.findActivity(): Activity? {
  * scroll away.
  */
 @Composable
-fun Masthead(title: String? = null, artUrl: String? = null) {
+fun Masthead(title: String? = null, artUrl: String? = null, type: CardType? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         // A provider's card wears the provider's masthead: its card art and
         // its name. The app's own mark stands in until the art has downloaded.
-        if (artUrl != null) {
+        if (type != null) {
+            CardTypeBadge(type, 34.dp)
+        } else if (artUrl != null) {
             CachedRemoteImage(
                 artUrl,
                 contentDescription = null,

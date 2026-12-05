@@ -1,11 +1,25 @@
 package app.openmultisport.android.cards
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import app.openmultisport.android.ProviderChoice
@@ -44,9 +58,11 @@ data class CardType(
     /** A brand name, shown as it is; or null, and [nameRes] is translated. */
     val brandName: String?,
     @StringRes val nameRes: Int?,
-    /** A placeholder until the type has an icon of its own. */
+    /** A placeholder for when the type has no icon of its own. */
     val icon: ImageVector,
     val origin: CardOrigin,
+    /** The type's own icon, a square drawable, once it has one. */
+    @DrawableRes val iconRes: Int? = null,
 ) {
     val isAccount: Boolean get() = origin is CardOrigin.Account
 
@@ -55,7 +71,10 @@ data class CardType(
 }
 
 object CardTypes {
-    val MULTISPORT = CardType("multisport", "MultiSport", null, Icons.Default.DirectionsRun, CardOrigin.Account(ProviderChoice.MULTISPORT))
+    val MULTISPORT = CardType(
+        "multisport", "MultiSport", null, Icons.Default.DirectionsRun, CardOrigin.Account(ProviderChoice.MULTISPORT),
+        iconRes = R.drawable.card_type_multisport,
+    )
 
     /** The developer backend, standing in for an account service. */
     val DEMO = CardType("demo", "Demo", null, Icons.Default.Science, CardOrigin.Account(ProviderChoice.DEMO))
@@ -78,4 +97,22 @@ object CardTypes {
      * One account at a time for now, so only the selected backend's type.
      */
     fun addable(provider: ProviderChoice): List<CardType> = listOf(account(provider), OTHER)
+}
+
+/** A type's mark: its own icon, rounded like an app icon, or the stand-in on an accent tile. */
+@Composable
+fun CardTypeBadge(type: CardType, size: Dp) {
+    val shape = RoundedCornerShape(size * 0.22f)
+    if (type.iconRes != null) {
+        Image(
+            painter = painterResource(type.iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(size).clip(shape),
+        )
+    } else {
+        Box(
+            Modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) { Icon(type.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.6f)) }
+    }
 }

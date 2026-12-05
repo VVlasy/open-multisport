@@ -377,11 +377,7 @@ struct AddCardChooser: View {
     /// The type's icon - its own once it has one, a placeholder until then.
     private func typeRow(_ type: CardType, detail: String) -> some View {
         HStack(spacing: 12) {
-            type.icon
-                .font(.title3)
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 28)
-                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 5))
+            type.badge(size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(type.name).foregroundStyle(.primary)
                 Text(detail).font(.footnote).foregroundStyle(.secondary)

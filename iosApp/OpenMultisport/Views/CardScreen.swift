@@ -39,8 +39,9 @@ struct CardScreen: View {
                             .accessibilityLabel(Text("Cards"))
                         }
                         // This is the provider's card, so the masthead is
-                        // the provider's name alone - no picture: the card
-                        // art is right below, and twice is once too many.
+                        // the provider's mark and name - not the card art,
+                        // which is right below, and twice is once too many.
+                        CardTypes.account.badge(size: 34)
                         Text(verbatim: CardTypes.account.name)
                             .font(.largeTitle.bold())
                         Spacer()
