@@ -351,3 +351,8 @@
 /* Default card (Settings) */
 "Default card" = "Varsayılan kart";
 "Opens first in the app and on the watch. The watch lists the other cards behind it." = "Uygulamada ve saatte ilk bu kart açılır. Saat, diğer kartları bunun arkasında bir listede gösterir.";
+
+/* Add a card: known types */
+"Other card" = "Diğer kart";
+"Any card with a QR code or barcode on it." = "QR kodu veya barkodu olan herhangi bir kart.";
+"Already in your wallet." = "Zaten cüzdanınızda.";

@@ -293,6 +293,9 @@
     <string name="add_card_membership">%1$s üyelik kartı</string>
     <string name="add_card_membership_detail">%1$s hesabınızla giriş yapın. Kart ardından saatinizde de çalışır.</string>
     <string name="add_card_membership_disclaimer">%1$s, %2$s ile bağlantılı değildir. %2$s, sahibinin ticari markasıdır.</string>
+    <string name="add_card_other">Diğer kart</string>
+    <string name="add_card_other_detail">QR kodu veya barkodu olan herhangi bir kart.</string>
+    <string name="add_card_already_added">Zaten cüzdanınızda.</string>
     <string name="card_type_qr">QR kod</string>
     <string name="card_type_code128">Barkod (Code 128)</string>
     <string name="card_type_ean13">Barkod (EAN-13)</string>

@@ -135,7 +135,14 @@ private struct WalletTile: Identifiable {
 private struct CardStack: View {
     let tiles: [WalletTile]
     private let peek: CGFloat = 76
-    private let cardHeight: CGFloat = 208
+    /// The stack's width, measured: a card is as tall as its width makes it.
+    @State private var width: CGFloat = 358
+
+    /// ID-1, the size of a bank card - 85.60 by 53.98 mm. The provider's card
+    /// art is drawn to it, so anything else either crops it or stretches it.
+    static let cardAspect: CGFloat = 85.60 / 53.98
+
+    private var cardHeight: CGFloat { (width / Self.cardAspect).rounded() }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -145,7 +152,9 @@ private struct CardStack: View {
                     .zIndex(Double(index))
             }
         }
+        .frame(maxWidth: .infinity)
         .frame(height: cardHeight + peek * CGFloat(max(tiles.count - 1, 0)), alignment: .top)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     }
 }
 
@@ -158,13 +167,81 @@ private struct WalletCard: View {
 
     var body: some View {
         Button(action: tile.onTap) {
+            Group {
+                if tile.art != nil {
+                    artFace
+                } else {
+                    plainFace
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: height)
+            .foregroundStyle(.white)
+            .background {
+                let gradient = LinearGradient(
+                    colors: [tile.colour, tile.colour.mixedWithBlack(0.28)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                if let art = tile.art {
+                    // The provider's card picture across the whole card, the
+                    // way the card itself looks - the tile has the card's own
+                    // proportions, so nothing is cropped or stretched. A shade
+                    // along the bottom keeps the name and plan readable.
+                    CachedRemoteImage(url: art, contentMode: .fill) { gradient }
+                        .overlay(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black.opacity(0), location: 0.45),
+                                    .init(color: .black.opacity(0.6), location: 1),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                } else {
+                    gradient
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The provider's card: the art says which card it is, so the words sit
+    /// where a printed card has them - the holder bottom left, the plan under
+    /// it with its status beside it.
+    private var artFace: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Spacer()
+            Text(tile.title)
+                .font(.headline)
+                .lineLimit(1)
+            HStack(spacing: 8) {
+                Text(tile.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                if let trailing = tile.trailing {
+                    Text(trailing)
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.white.opacity(0.22))
+                        .clipShape(Capsule())
+                }
+            }
+        }
+        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+    }
+
+    private var plainFace: some View {
             VStack(alignment: .leading) {
                 HStack(spacing: 12) {
-                    // A card with art of its own is that art, edge to edge
-                    // (see the background); the glyph is for the ones without.
-                    if tile.art == nil {
-                        glyph
-                    }
+                    glyph
                     Text(tile.title)
                         .font(.headline)
                         .lineLimit(1)
@@ -191,42 +268,6 @@ private struct WalletCard: View {
                         .foregroundStyle(.white.opacity(0.35))
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: height)
-            .foregroundStyle(.white)
-            .background {
-                let gradient = LinearGradient(
-                    colors: [tile.colour, tile.colour.mixedWithBlack(0.28)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                if let art = tile.art {
-                    // The provider's card picture across the whole card, the
-                    // way the card itself looks. A shade top and bottom keeps
-                    // the white name and plan readable on any artwork.
-                    CachedRemoteImage(url: art, contentMode: .fill) { gradient }
-                        .overlay(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black.opacity(0.5), location: 0),
-                                    .init(color: .black.opacity(0), location: 0.4),
-                                    .init(color: .black.opacity(0), location: 0.6),
-                                    .init(color: .black.opacity(0.5), location: 1),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                } else {
-                    gradient
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
-        }
-        .buttonStyle(.plain)
     }
 
     private var glyph: some View {
@@ -298,20 +339,32 @@ struct AddCardChooser: View {
     var body: some View {
         NavigationStack {
             List {
+                // The kinds of card the app knows by name, each with its own
+                // way in, then "Other" for any card with a fixed code on it.
                 Section {
-                    choice(.scan, symbol: "camera.viewfinder", title: L("Read it from a photo"),
-                           detail: L("Photograph the QR code or barcode on the card, or pick a screenshot of it."))
-                    choice(.manual, symbol: "keyboard", title: L("Enter the code by hand"),
-                           detail: L("Type the number or text printed under the barcode."))
-                }
-                if offerMembership {
-                    Section {
-                        choice(.membership, symbol: "person.crop.circle.badge.checkmark",
-                               title: L("Membership card from \(providerName)"),
-                               detail: L("Sign in with your \(providerName) account. The card then works on your watch too."))
-                    } footer: {
-                        Text("\(Brand.name) is not affiliated with \(providerName). \(providerName) is a trademark of its owner.")
+                    knownType(
+                        title: providerName,
+                        detail: offerMembership
+                            ? L("Sign in with your \(providerName) account. The card then works on your watch too.")
+                            : L("Already in your wallet."),
+                        enabled: offerMembership
+                    ) {
+                        // A placeholder until the card types have their own
+                        // icons.
+                        Image(systemName: "figure.run")
+                    } action: {
+                        onChoose(.membership)
                     }
+                    NavigationLink {
+                        otherCard
+                    } label: {
+                        typeRow(title: L("Other card"),
+                                detail: L("Any card with a QR code or barcode on it.")) {
+                            Image(systemName: "qrcode")
+                        }
+                    }
+                } footer: {
+                    Text("\(Brand.name) is not affiliated with \(providerName). \(providerName) is a trademark of its owner.")
                 }
             }
             .navigationTitle("Add a card")
@@ -322,6 +375,45 @@ struct AddCardChooser: View {
                 }
             }
         }
+    }
+
+    /// A card with a fixed code: read off a photo, or typed in.
+    private var otherCard: some View {
+        List {
+            Section {
+                choice(.scan, symbol: "camera.viewfinder", title: L("Read it from a photo"),
+                       detail: L("Photograph the QR code or barcode on the card, or pick a screenshot of it."))
+                choice(.manual, symbol: "keyboard", title: L("Enter the code by hand"),
+                       detail: L("Type the number or text printed under the barcode."))
+            }
+        }
+        .navigationTitle("Other card")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func knownType<Icon: View>(
+        title: String, detail: String, enabled: Bool,
+        @ViewBuilder icon: () -> Icon, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            typeRow(title: title, detail: detail, icon: icon)
+        }
+        .disabled(!enabled)
+    }
+
+    private func typeRow<Icon: View>(title: String, detail: String, @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(spacing: 12) {
+            icon()
+                .font(.title3)
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 28)
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 5))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(.primary)
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private func choice(_ choice: AddCardChoice, symbol: String, title: String, detail: String) -> some View {

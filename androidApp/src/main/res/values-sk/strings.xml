@@ -293,6 +293,9 @@
     <string name="add_card_membership">Členská karta od %1$s</string>
     <string name="add_card_membership_detail">Prihláste sa účtom %1$s. Karta potom funguje aj na hodinkách.</string>
     <string name="add_card_membership_disclaimer">%1$s nie je spojená so spoločnosťou %2$s. %2$s je ochranná známka svojho vlastníka.</string>
+    <string name="add_card_other">Iná karta</string>
+    <string name="add_card_other_detail">Akákoľvek karta s QR kódom alebo čiarovým kódom.</string>
+    <string name="add_card_already_added">Už je vo vašej peňaženke.</string>
     <string name="card_type_qr">QR kód</string>
     <string name="card_type_code128">Čiarový kód (Code 128)</string>
     <string name="card_type_ean13">Čiarový kód (EAN-13)</string>

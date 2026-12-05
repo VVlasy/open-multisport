@@ -351,3 +351,8 @@
 /* Default card (Settings) */
 "Default card" = "Карта по подразбиране";
 "Opens first in the app and on the watch. The watch lists the other cards behind it." = "Отваря се първа в приложението и на часовника. Часовникът показва останалите карти в списък зад нея.";
+
+/* Add a card: known types */
+"Other card" = "Друга карта";
+"Any card with a QR code or barcode on it." = "Всяка карта с QR код или баркод.";
+"Already in your wallet." = "Вече е в портфейла ви.";

@@ -351,3 +351,8 @@
 /* Default card (Settings) */
 "Default card" = "Zadana kartica";
 "Opens first in the app and on the watch. The watch lists the other cards behind it." = "Otvara se prva u aplikaciji i na satu. Sat iza nje prikazuje popis ostalih kartica.";
+
+/* Add a card: known types */
+"Other card" = "Druga kartica";
+"Any card with a QR code or barcode on it." = "Bilo koja kartica s QR kodom ili crtičnim kodom.";
+"Already in your wallet." = "Već je u vašem novčaniku.";
