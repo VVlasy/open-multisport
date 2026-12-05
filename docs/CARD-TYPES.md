@@ -31,10 +31,13 @@ sent to the watch, so an id never changes once it has shipped.
    credential), the same way `MultisportProvider` is written.
 2. Add a `ProviderChoice` case on both platforms and a `CardType` with a new,
    stable id in both registries. Give it an icon asset (`iconAsset` on iOS)
-   when there is one. Until then the SF Symbol or Material icon stands in.
+   when there is one (`iconRes` on Android; MultiSport's is
+   `CardTypeMultisport` / `card_type_multisport`). Until then the SF Symbol or
+   Material icon stands in.
 3. Add a "not affiliated" line for the new name. Add a card already shows one
    for every account type.
 
-What is still single-account: the app runs one `SportsProvider` client at a
-time, and its storage keys are not yet per provider. More than one account at
-once needs the per-provider storage migration first.
+Storage is per provider: `ProviderStorage` (shared) keeps each account's keys
+under `<type id>/`, and moves the single-account layout of 1.2 there once, on
+first launch. What is still single-account: the app runs one `SportsProvider`
+client at a time.
