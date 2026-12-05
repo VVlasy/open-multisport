@@ -8,7 +8,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -42,6 +41,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -298,24 +298,17 @@ private fun AppRoot(viewModel: CardViewModel) {
                 // tile that was tapped - from its place and size, corners
                 // rounded like the tile's - to the whole screen, and shrinks
                 // back into it, fading out as it lands so the tile itself takes
-                // over. The wallet underneath sinks back a little and dims while
-                // a card is open, and comes forward as the card goes back in.
+                // over. The other cards slide down off the screen as it opens
+                // and back up as it closes, the Wallet app's way.
                 Tab.CARDS -> Box(content.onGloballyPositioned { cardsArea = it.boundsInWindow() }) {
-                    Box(
-                        Modifier.graphicsLayer {
-                            val z = zoom.value
-                            scaleX = 1f - 0.06f * z
-                            scaleY = 1f - 0.06f * z
-                            alpha = 1f - 0.6f * z
-                        },
-                    ) {
-                        WalletScreen(
-                            viewModel,
-                            onOpenMembership = { zoomSource = it; openCard = OPEN_MEMBERSHIP },
-                            onOpenLocal = { card, bounds -> zoomSource = bounds; openCard = card.id },
-                            onAdd = { showAddChooser = true },
-                        )
-                    }
+                    WalletScreen(
+                        viewModel,
+                        onOpenMembership = { zoomSource = it; openCard = OPEN_MEMBERSHIP },
+                        onOpenLocal = { card, bounds -> zoomSource = bounds; openCard = card.id },
+                        onAdd = { showAddChooser = true },
+                        openKey = shownCard?.let { if (it == OPEN_MEMBERSHIP) CardTypes.account(facts.providerChoice).id else it },
+                        openProgress = { zoom.value },
+                    )
                     val shown = shownCard
                     val localShown = shown?.takeIf { it != OPEN_MEMBERSHIP }?.let { id -> localCards.firstOrNull { it.id == id } }
                     if (shown != null && (localShown != null || (shown == OPEN_MEMBERSHIP && isSignedIn))) key(openCount) {

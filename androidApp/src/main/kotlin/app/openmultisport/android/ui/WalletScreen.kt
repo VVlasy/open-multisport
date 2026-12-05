@@ -1,5 +1,8 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
@@ -95,6 +98,12 @@ fun WalletScreen(
     onOpenMembership: (Rect) -> Unit,
     onOpenLocal: (LocalCard, Rect) -> Unit,
     onAdd: () -> Unit,
+    /**
+     * The card open over the wallet, by its tile key, and how far open it is
+     * (0 to 1): the rest of the stack slides down off the screen with it.
+     */
+    openKey: String? = null,
+    openProgress: () -> Float = { 0f },
 ) {
     val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
@@ -175,7 +184,7 @@ fun WalletScreen(
                 }
             }
             if (tiles.isNotEmpty()) {
-                CardStack(tiles)
+                CardStack(tiles, openKey, openProgress)
             }
             if (!isSignedIn && localCards.isEmpty()) {
                 EmptyState(
@@ -360,18 +369,35 @@ private data class WalletTile(
  * to read a code from.
  */
 @Composable
-private fun CardStack(tiles: List<WalletTile>) {
+private fun CardStack(tiles: List<WalletTile>, openKey: String?, openProgress: () -> Float) {
     val peek = 76.dp
+    // Opening a card clears the way the Wallet app does: the tapped card stays
+    // where it is to grow out of, and every other card slides down off the
+    // bottom of the screen, nearest first; closing brings them back up as the
+    // card shrinks into its place. Moved in the draw phase, off the zoom's own
+    // progress, so the stack and the card are one motion.
+    val screenHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val openIndex = tiles.indexOfFirst { it.key == openKey }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // A card is as tall as its width makes it - see CARD_ASPECT.
         val cardHeight = maxWidth / CARD_ASPECT
         Box(Modifier.fillMaxWidth().height(cardHeight + peek * (tiles.size - 1))) {
             tiles.forEachIndexed { index, tile ->
                 key(tile.key) {
+                    val away = openIndex >= 0 && index != openIndex
+                    // Each card a beat behind the one nearer the opened card.
+                    val lag = 0.06f * (kotlin.math.abs(index - openIndex) - 1).coerceAtLeast(0)
                     WalletCard(
                         tile = tile,
                         height = cardHeight,
-                        modifier = Modifier.offset(y = peek * index),
+                        modifier = Modifier
+                            .offset(y = peek * index)
+                            .graphicsLayer {
+                                if (away) {
+                                    val p = ((openProgress() - lag) / (1f - lag)).coerceIn(0f, 1f)
+                                    translationY = screenHeight * p
+                                }
+                            },
                     )
                 }
             }

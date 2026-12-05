@@ -172,21 +172,17 @@ struct RootView: View {
     /// was tapped - from its place and size, corners rounded like the tile's -
     /// to the whole screen, on a quick spring with no bounce, and shrinks back
     /// into the tile on the way back, fading out as it lands so the tile itself
-    /// takes over. The wallet underneath sinks back a little and dims while a
-    /// card is open, and comes forward again as the card goes back into it,
-    /// so the close ends with everything moving, not a card over a still page.
-    /// Only the stack of cards sinks back, not the wallet's NavigationStack:
-    /// scaling that moved its safe area, which UIKit put right only once the
-    /// close had finished, and the whole wallet jumped.
+    /// takes over. The other cards in the wallet slide down off the screen as
+    /// it opens and back up as it closes, the Wallet app's way, so the close
+    /// ends with the stack coming back together around it.
     private var cardsTab: some View {
         ZStack {
             WalletScreen(
                 onOpenMembership: { frame in open(Self.membershipCard, from: frame) },
                 onOpenLocal: { card, frame in open(card.id, from: frame) },
                 onAdd: { showAddChooser = true },
-                receded: openCard != nil
+                openCard: openCard
             )
-            .opacity(openCard == nil ? 1 : 0.4)
 
             Group {
                 if openCard == Self.membershipCard, model.isSignedIn {
