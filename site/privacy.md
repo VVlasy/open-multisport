@@ -73,7 +73,8 @@ phone has sent the card:
   photo with your face;
 - the device identifier that the membership service registered to you, from
   which the watch draws the check-in code;
-- the app's language and when the phone last sent an update.
+- a random identifier for this watch app installation, the app's language,
+  and when the phone last sent an update.
 
 The watch does **not** store your username, password or any access token, and
 makes no requests to the membership service or anywhere else.
