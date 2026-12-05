@@ -18,14 +18,19 @@ enum AddCardChoice: Identifiable {
 /// point: the app is a wallet, and a provider is one thing that can be in it.
 struct WalletScreen: View {
     @EnvironmentObject private var model: CardModel
-    /// With the tapped tile's frame, in global coordinates: the card opens
-    /// out of it.
-    var onOpenMembership: (CGRect) -> Void
-    var onOpenLocal: (LocalCard, CGRect) -> Void
+    /// A tile tapped, by its `walletEntries` id, with its frame in global
+    /// coordinates: the card flies out of it.
+    var onOpen: (String, CGRect) -> Void
     var onAdd: () -> Void
     /// The card open over the wallet, by its `walletEntries` id: the rest of
     /// the stack slides down off the screen, and back up as it closes.
     var openCard: String? = nil
+    /// The card on its way to or from its page, or on it: its tile is empty
+    /// meanwhile, since the card itself is up there.
+    var hiddenCard: String? = nil
+    /// Each tile's frame in global coordinates, as it moves: a card closing
+    /// flies back to its slot even when it was opened by the app, not a tap.
+    var onTileFrame: (String, CGRect) -> Void = { _, _ in }
 
     var body: some View {
         NavigationStack {
@@ -43,7 +48,7 @@ struct WalletScreen: View {
                         }
                         .padding(.top, 40)
                     } else {
-                        CardStack(tiles: tiles, openCard: openCard)
+                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, onOpen: onOpen, onTileFrame: onTileFrame)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -75,39 +80,13 @@ struct WalletScreen: View {
 
     /// The wallet's cards, from the card registry - see `CardTypes`. The
     /// screen knows how to draw a tile, not which services exist.
-    private var tiles: [WalletTile] {
-        model.walletEntries.map { entry in
-            if let card = entry.local {
-                return WalletTile(
-                    id: entry.id,
-                    colour: card.tileColour,
-                    symbol: CodeRenderer.isLinear(card.symbology.name) ? "barcode" : "qrcode",
-                    art: nil,
-                    title: card.name,
-                    subtitle: card.note.isEmpty ? symbologyLabel(card.symbology) : card.note,
-                    trailing: nil,
-                    onTap: { onOpenLocal(card, $0) }
-                )
-            }
-            return WalletTile(
-                id: entry.id,
-                colour: Color("AccentColor"),
-                symbol: entry.type.symbol,
-                // The service's own card art, downloaded with the card: the
-                // tile wears the card it opens.
-                art: entry.art,
-                title: entry.title,
-                // The art already says MultiSport, so its face names the plan alone.
-                subtitle: entry.art != nil && !entry.plan.isEmpty ? entry.plan : entry.subtitle,
-                trailing: entry.status,
-                onTap: onOpenMembership
-            )
-        }
-    }
+    private var tiles: [WalletTile] { model.walletEntries.map(WalletTile.init) }
 }
 
-/// One card in the stack.
-private struct WalletTile: Identifiable {
+/// One card's face, as the wallet stacks it and as its own page shows it at
+/// the top: the same picture in both places, so opening a card is the card
+/// itself moving from one to the other.
+struct WalletTile: Identifiable {
     let id: String
     let colour: Color
     let symbol: String
@@ -115,8 +94,35 @@ private struct WalletTile: Identifiable {
     let title: String
     let subtitle: String
     let trailing: String?
-    /// With the tile's frame on screen, so the card can open out of it.
-    let onTap: (CGRect) -> Void
+
+    init(_ entry: WalletEntry) {
+        id = entry.id
+        if let card = entry.local {
+            colour = card.tileColour
+            symbol = CodeRenderer.isLinear(card.symbology.name) ? "barcode" : "qrcode"
+            art = nil
+            title = card.name
+            subtitle = card.note.isEmpty ? symbologyLabel(card.symbology) : card.note
+            trailing = nil
+        } else {
+            colour = Color("AccentColor")
+            symbol = entry.type.symbol
+            // The service's own card art, downloaded with the card: the
+            // tile wears the card it opens.
+            art = entry.art
+            title = entry.title
+            // The art already says MultiSport, so its face names the plan alone.
+            subtitle = entry.art != nil && !entry.plan.isEmpty ? entry.plan : entry.subtitle
+            trailing = entry.status
+        }
+    }
+}
+
+extension CardModel {
+    /// The face of the wallet card with this id, if it is in the wallet.
+    func walletTile(id: String) -> WalletTile? {
+        walletEntries.first { $0.id == id }.map(WalletTile.init)
+    }
 }
 
 /// The fan. Each card sits `peek` lower than the one before and draws over
@@ -130,6 +136,9 @@ private struct WalletTile: Identifiable {
 private struct CardStack: View {
     let tiles: [WalletTile]
     var openCard: String?
+    var hiddenCard: String?
+    let onOpen: (String, CGRect) -> Void
+    let onTileFrame: (String, CGRect) -> Void
     private let peek: CGFloat = 76
     /// Far enough down that a card that started at the top is gone too.
     private var screenHeight: CGFloat { UIScreen.main.bounds.height }
@@ -149,7 +158,8 @@ private struct CardStack: View {
                 let away = openIndex != nil && index != openIndex
                 // Nearest the opened card moves first, the rest a beat after.
                 let distance = openIndex.map { abs(index - $0) } ?? 0
-                WalletCard(tile: tile, height: cardHeight)
+                WalletCard(tile: tile, height: cardHeight, onTap: { onOpen(tile.id, $0) }, onFrame: { onTileFrame(tile.id, $0) })
+                    .opacity(tile.id == hiddenCard ? 0 : 1)
                     .offset(y: peek * CGFloat(index) + (away ? screenHeight : 0))
                     .animation(Self.slide.delay(0.025 * Double(max(distance - 1, 0))), value: openCard)
                     .zIndex(Double(index))
@@ -164,59 +174,82 @@ private struct CardStack: View {
     private static let slide = Animation.spring(response: 0.42, dampingFraction: 1)
 }
 
-/// A card drawn the size of a card. The name and glyph sit in the top strip,
-/// the only part that stays visible under the next card down; what is below
-/// the strip is seen only on the last card, so it carries nothing that matters.
+/// A tile in the stack: the card's face, tappable, with a shadow under it.
 private struct WalletCard: View {
     let tile: WalletTile
     let height: CGFloat
+    let onTap: (CGRect) -> Void
+    let onFrame: (CGRect) -> Void
     @State private var frame: CGRect = .zero
 
     var body: some View {
-        Button { tile.onTap(frame) } label: {
-            Group {
-                if tile.art != nil {
-                    artFace
-                } else {
-                    plainFace
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: height)
-            .foregroundStyle(.white)
-            .background {
-                let gradient = LinearGradient(
-                    colors: [tile.colour, tile.colour.mixedWithBlack(0.28)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                if let art = tile.art {
-                    // The provider's card picture across the whole card, the
-                    // way the card itself looks - the tile has the card's own
-                    // proportions, so nothing is cropped or stretched. A shade
-                    // along the bottom keeps the name and plan readable.
-                    CachedRemoteImage(url: art, contentMode: .fill) { gradient }
-                        .overlay(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black.opacity(0), location: 0.45),
-                                    .init(color: .black.opacity(0.6), location: 1),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                } else {
-                    gradient
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
+        Button { onTap(frame) } label: {
+            WalletCardFace(tile: tile)
+                .frame(height: height)
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame = $0 }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+            frame = $0
+            onFrame($0)
+        }
+    }
+}
+
+/// A card drawn the size of a card - it fills whatever frame it is given,
+/// which is ID-1 wherever it appears. The name and glyph sit in the top
+/// strip, the only part that stays visible under the next card down; what is
+/// below the strip is seen only on the last card, so it carries nothing that
+/// matters.
+struct WalletCardFace: View {
+    let tile: WalletTile
+    /// The words on the face, 0 to 1: a page that shows the bare art fades
+    /// them out as the card arrives on it.
+    var textOpacity: Double = 1
+
+    static let cornerRadius: CGFloat = 14
+
+    var body: some View {
+        Group {
+            if tile.art != nil {
+                artFace
+            } else {
+                plainFace
+            }
+        }
+        .opacity(textOpacity)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+        .background {
+            let gradient = LinearGradient(
+                colors: [tile.colour, tile.colour.mixedWithBlack(0.28)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            if let art = tile.art {
+                // The provider's card picture across the whole card, the
+                // way the card itself looks - the tile has the card's own
+                // proportions, so nothing is cropped or stretched. A shade
+                // along the bottom keeps the name and plan readable.
+                CachedRemoteImage(url: art, contentMode: .fill) { gradient }
+                    .overlay(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black.opacity(0), location: 0.45),
+                                .init(color: .black.opacity(0.6), location: 1),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .opacity(textOpacity)
+                    )
+            } else {
+                gradient
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
     }
 
     /// The provider's card: the art says which card it is, so the words sit

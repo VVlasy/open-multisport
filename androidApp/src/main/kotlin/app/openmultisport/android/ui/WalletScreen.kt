@@ -94,20 +94,20 @@ enum class AddCardChoice { SCAN, MANUAL, MEMBERSHIP }
 @Composable
 fun WalletScreen(
     viewModel: CardViewModel,
-    /** With the tapped tile's bounds in the window: the card opens out of it. */
-    onOpenMembership: (Rect) -> Unit,
-    onOpenLocal: (LocalCard, Rect) -> Unit,
+    /** A tile tapped, by its key, with its bounds in the window: the card flies out of it. */
+    onOpen: (String, Rect) -> Unit,
     onAdd: () -> Unit,
     /**
      * The card open over the wallet, by its tile key, and how far open it is
-     * (0 to 1): the rest of the stack slides down off the screen with it.
+     * (0 to 1): the rest of the stack slides down off the screen with it, and
+     * its own tile stays empty, since the card itself is in the air or on its page.
      */
     openKey: String? = null,
     openProgress: () -> Float = { 0f },
+    /** Each tile's bounds in the window, as it moves: a closing card flies home to it. */
+    onTileBounds: (String, Rect) -> Unit = { _, _ -> },
 ) {
     val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
-    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
-    val facts by viewModel.facts.collectAsStateWithLifecycle()
     val localCards by viewModel.localCards.collectAsStateWithLifecycle()
 
     Scaffold(
@@ -135,56 +135,9 @@ fun WalletScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val tiles = buildList {
-                // Account cards first, then the static ones - each typed by
-                // the card registry (CardTypes), so the wallet draws tiles
-                // without knowing which services exist.
-                if (isSignedIn) {
-                    val card = snapshot?.card
-                    val type = CardTypes.account(facts.providerChoice)
-                    val providerName = type.name()
-                    add(
-                        WalletTile(
-                            key = type.id,
-                            colour = MaterialTheme.colorScheme.primary,
-                            icon = type.icon,
-                            // The provider's own card art, downloaded with the
-                            // card: the tile wears the card it opens.
-                            artUrl = card?.imageUrl,
-                            title = card?.holderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wallet_membership_card),
-                            subtitle = listOfNotNull(providerName, card?.planName?.takeIf { it.isNotBlank() }).joinToString(" · "),
-                            // The art already says MultiSport, so its face names the plan alone.
-                            plan = card?.planName?.takeIf { it.isNotBlank() },
-                            trailing = when {
-                                facts.needsCardSetup -> stringResource(R.string.setup_chip_not_set_up)
-                                card == null -> null
-                                else -> when (card.status) {
-                                    CardStatus.ACTIVE -> stringResource(R.string.status_active)
-                                    CardStatus.SUSPENDED -> stringResource(R.string.status_suspended)
-                                    CardStatus.EXPIRED -> stringResource(R.string.status_expired)
-                                    CardStatus.UNKNOWN -> null
-                                }
-                            },
-                            onClick = onOpenMembership,
-                        ),
-                    )
-                }
-                localCards.forEach { card ->
-                    add(
-                        WalletTile(
-                            key = card.id,
-                            colour = card.tileColour,
-                            icon = if (BarcodeRenderer.isLinear(card.symbology)) Icons.Default.CreditCard else Icons.Default.QrCode2,
-                            title = card.name,
-                            subtitle = card.note.ifBlank { symbologyLabel(card.symbology) },
-                            trailing = null,
-                            onClick = { onOpenLocal(card, it) },
-                        ),
-                    )
-                }
-            }
+            val tiles = rememberWalletTiles(viewModel)
             if (tiles.isNotEmpty()) {
-                CardStack(tiles, openKey, openProgress)
+                CardStack(tiles, openKey, openProgress, onOpen, onTileBounds)
             }
             if (!isSignedIn && localCards.isEmpty()) {
                 EmptyState(
@@ -348,19 +301,77 @@ private fun ChoiceCard(leading: @Composable () -> Unit, title: String, detail: S
     }
 }
 
-/** One card in the stack. */
-private data class WalletTile(
+/**
+ * One card's face, as the wallet stacks it and as its own page shows it at
+ * the top: the same picture in both places, so opening a card is the card
+ * itself moving from one to the other.
+ */
+data class WalletTile(
     val key: String,
     val colour: Color,
     val icon: ImageVector,
     val title: String,
     val subtitle: String,
     val trailing: String?,
-    /** With the tile's bounds in the window, so the card can open out of it. */
-    val onClick: (Rect) -> Unit,
     val artUrl: String? = null,
     val plan: String? = null,
 )
+
+/**
+ * The wallet's cards, account cards first, then the static ones - each typed
+ * by the card registry (CardTypes), so the wallet draws tiles without knowing
+ * which services exist.
+ */
+@Composable
+fun rememberWalletTiles(viewModel: CardViewModel): List<WalletTile> {
+    val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val facts by viewModel.facts.collectAsStateWithLifecycle()
+    val localCards by viewModel.localCards.collectAsStateWithLifecycle()
+    return buildList {
+        if (isSignedIn) {
+            val card = snapshot?.card
+            val type = CardTypes.account(facts.providerChoice)
+            val providerName = type.name()
+            add(
+                WalletTile(
+                    key = type.id,
+                    colour = MaterialTheme.colorScheme.primary,
+                    icon = type.icon,
+                    // The provider's own card art, downloaded with the card:
+                    // the tile wears the card it opens.
+                    artUrl = card?.imageUrl,
+                    title = card?.holderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wallet_membership_card),
+                    subtitle = listOfNotNull(providerName, card?.planName?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                    // The art already says MultiSport, so its face names the plan alone.
+                    plan = card?.planName?.takeIf { it.isNotBlank() },
+                    trailing = when {
+                        facts.needsCardSetup -> stringResource(R.string.setup_chip_not_set_up)
+                        card == null -> null
+                        else -> when (card.status) {
+                            CardStatus.ACTIVE -> stringResource(R.string.status_active)
+                            CardStatus.SUSPENDED -> stringResource(R.string.status_suspended)
+                            CardStatus.EXPIRED -> stringResource(R.string.status_expired)
+                            CardStatus.UNKNOWN -> null
+                        }
+                    },
+                ),
+            )
+        }
+        localCards.forEach { card ->
+            add(
+                WalletTile(
+                    key = card.id,
+                    colour = card.tileColour,
+                    icon = if (BarcodeRenderer.isLinear(card.symbology)) Icons.Default.CreditCard else Icons.Default.QrCode2,
+                    title = card.name,
+                    subtitle = card.note.ifBlank { symbologyLabel(card.symbology) },
+                    trailing = null,
+                ),
+            )
+        }
+    }
+}
 
 /**
  * The cards, fanned the way a wallet app fans them: each one a full card,
@@ -369,7 +380,13 @@ private data class WalletTile(
  * to read a code from.
  */
 @Composable
-private fun CardStack(tiles: List<WalletTile>, openKey: String?, openProgress: () -> Float) {
+private fun CardStack(
+    tiles: List<WalletTile>,
+    openKey: String?,
+    openProgress: () -> Float,
+    onOpen: (String, Rect) -> Unit,
+    onTileBounds: (String, Rect) -> Unit,
+) {
     val peek = 76.dp
     // Opening a card clears the way the Wallet app does: the tapped card stays
     // where it is to grow out of, and every other card slides down off the
@@ -390,9 +407,12 @@ private fun CardStack(tiles: List<WalletTile>, openKey: String?, openProgress: (
                     WalletCard(
                         tile = tile,
                         height = cardHeight,
+                        onClick = { onOpen(tile.key, it) },
+                        onBounds = { onTileBounds(tile.key, it) },
                         modifier = Modifier
                             .offset(y = peek * index)
                             .graphicsLayer {
+                                if (index == openIndex) alpha = 0f
                                 if (away) {
                                     val p = ((openProgress() - lag) / (1f - lag)).coerceIn(0f, 1f)
                                     translationY = screenHeight * p
@@ -409,28 +429,43 @@ private fun CardStack(tiles: List<WalletTile>, openKey: String?, openProgress: (
  * ID-1, the size of a bank card - 85.60 by 53.98 mm. The provider's card art
  * is drawn to it, so anything else either crops it or stretches it.
  */
-private const val CARD_ASPECT = 85.60f / 53.98f
+const val CARD_ASPECT = 85.60f / 53.98f
 
-/**
- * A card drawn the size of a card. The name and glyph sit in the top strip,
- * the only part that stays visible under the next card down; what is below
- * the strip is seen only on the last card, so it carries nothing that matters.
- */
+/** The card's corners, in the stack and on its page alike. */
+val CARD_CORNER = 14.dp
+
+/** A tile in the stack: the card's face, tappable, with a shadow under it. */
 @Composable
-private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifier) {
-    val top = tile.colour
-    val bottom = lerp(tile.colour, Color.Black, 0.28f)
+private fun WalletCard(tile: WalletTile, height: Dp, onClick: (Rect) -> Unit, onBounds: (Rect) -> Unit, modifier: Modifier = Modifier) {
     var bounds by remember { mutableStateOf(Rect.Zero) }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        contentColor = Color.White,
-        shadowElevation = 6.dp,
+    WalletCardFace(
+        tile,
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .onGloballyPositioned { bounds = it.boundsInWindow() }
-            .clickable { tile.onClick(bounds) },
+            .onGloballyPositioned { bounds = it.boundsInWindow(); onBounds(bounds) }
+            .clickable { onClick(bounds) },
+        elevation = 6.dp,
+    )
+}
+
+/**
+ * A card drawn the size of a card - it fills whatever size it is given, which
+ * is ID-1 wherever it appears. The name and glyph sit in the top strip, the
+ * only part that stays visible under the next card down; what is below the
+ * strip is seen only on the last card, so it carries nothing that matters.
+ * [textAlpha] fades the words, for a page that shows the bare art.
+ */
+@Composable
+fun WalletCardFace(tile: WalletTile, modifier: Modifier = Modifier, elevation: Dp = 0.dp, textAlpha: () -> Float = { 1f }) {
+    val top = tile.colour
+    val bottom = lerp(tile.colour, Color.Black, 0.28f)
+    Surface(
+        shape = RoundedCornerShape(CARD_CORNER),
+        color = Color.Transparent,
+        contentColor = Color.White,
+        shadowElevation = elevation,
+        modifier = modifier,
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
             if (tile.artUrl != null) {
@@ -444,7 +479,7 @@ private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifi
                     contentScale = ContentScale.Crop,
                 ) {}
                 Box(
-                    Modifier.fillMaxSize().background(
+                    Modifier.fillMaxSize().graphicsLayer { alpha = textAlpha() }.background(
                         Brush.verticalGradient(
                             0.45f to Color.Transparent,
                             1f to Color.Black.copy(alpha = 0.6f),
@@ -455,7 +490,7 @@ private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifi
                 // printed card has them: the holder bottom left with the plan
                 // under it, the status on the right, lifted a little off the edge.
                 Row(
-                    Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
+                    Modifier.fillMaxSize().graphicsLayer { alpha = textAlpha() }.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -491,6 +526,7 @@ private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifi
         Column(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = textAlpha() }
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {

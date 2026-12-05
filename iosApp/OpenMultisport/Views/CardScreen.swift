@@ -53,6 +53,11 @@ struct CardScreen: View {
                         .accessibilityLabel(Text("Card settings"))
                     }
 
+                    // The card itself, where the wallet's card flies to.
+                    if let tile = model.walletTile(id: CardTypes.account.id) {
+                        PageCard(tile: tile)
+                    }
+
                     if let snapshot = model.snapshot,
                        model.code != nil || model.needsCardSetup {
                         // The code and its status line are one unit, closer to
@@ -99,7 +104,7 @@ struct CardScreen: View {
                         }
 
                         if showsCardDetails {
-                            CardSummary(snapshot: snapshot, providerId: model.client.providerId)
+                            CardSummary(snapshot: snapshot, providerId: model.client.providerId, showsArt: false)
 
                             if let usage = snapshot.usage {
                                 UsageRow(usage: usage)
@@ -437,6 +442,9 @@ struct CountdownLabel: View {
 struct CardSummary: View {
     let snapshot: CardSnapshot
     var providerId: String = ""
+    /// The thumbnail of the card art - left out when the page already shows
+    /// the card itself, full size, at its top.
+    var showsArt = true
 
     @State private var showPhotoChange = false
 
@@ -447,6 +455,7 @@ struct CardSummary: View {
             // The artwork is decoration; the facts beside it are what matters,
             // so it shrinks to a thumbnail and the details get the width.
             HStack(alignment: .center, spacing: 12) {
+                if showsArt {
                 Group {
                     if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
                         CachedRemoteImage(url: url) { cardArtPlaceholder }
@@ -461,6 +470,7 @@ struct CardSummary: View {
                 // beside it, not a thumbnail; width capped so the text keeps room.
                 .frame(width: 138, height: 92)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
 
                 // Two full-width rows instead of a stack of narrow ones: each
                 // pairs a left-aligned fact with a right-aligned one, so the

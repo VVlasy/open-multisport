@@ -1,6 +1,5 @@
 package app.openmultisport.android
 
-import app.openmultisport.android.ui.zoomFromTile
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.boundsInWindow
@@ -81,6 +80,17 @@ import app.openmultisport.link.AppLanguage
 import app.openmultisport.link.AppTheme
 import app.openmultisport.link.Localization
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import app.openmultisport.android.ui.rememberWalletTiles
+import app.openmultisport.android.ui.pageAlpha
+import app.openmultisport.android.ui.LocalReportCardAnchor
+import app.openmultisport.android.ui.LocalCardLanded
+import app.openmultisport.android.ui.LocalAppTheme
+import app.openmultisport.android.ui.FlyingCard
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.CompositionLocalProvider
 
 class MainActivity : ComponentActivity() {
 
@@ -160,30 +170,57 @@ private fun AppRoot(viewModel: CardViewModel) {
     var showSignInSettings by remember { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(Tab.CARDS.ordinal) }
     var openCard by rememberSaveable { mutableStateOf<String?>(null) }
-    // The Dock-style zoom: the tile the card came out of, the area it opens
-    // into, and how far open it is (1 open, 0 back in the tile). The card on
-    // screen lags `openCard` on the way back, so it can shrink before it goes.
-    var zoomSource by remember { mutableStateOf(Rect.Zero) }
+    // The card's flight (see CardFlight): from the tile it left, to where its
+    // page shows it, in window coordinates. `flight` is how far along it is -
+    // 0 in the stack, 1 on the page - and `landed` that the page's own copy
+    // has taken over from the flying one. The page on screen lags `openCard`
+    // on the way back, so the card can fly home before its page goes.
+    var flightSource by remember { mutableStateOf(Rect.Zero) }
+    var flightTarget by remember { mutableStateOf(Rect.Zero) }
     var cardsArea by remember { mutableStateOf(Rect.Zero) }
+    val tileBounds = remember { mutableMapOf<String, Rect>() }
     var shownCard by remember { mutableStateOf<String?>(null) }
+    var landed by remember { mutableStateOf(true) }
     // Bumped on every open, so a card opened again while it is still on its
     // way back is a fresh screen - one that raises the brightness again.
     var openCount by remember { mutableIntStateOf(0) }
-    val zoom = remember { Animatable(0f) }
+    val flight = remember { Animatable(0f) }
+    val accountKey = CardTypes.account(facts.providerChoice).id
+    fun tileKey(card: String?) = if (card == OPEN_MEMBERSHIP) accountKey else card
     LaunchedEffect(openCard) {
         val target = openCard
-        val dock = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
+        // Quick, with the slightest settle as the card lands - the Wallet app's.
+        val wallet = spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
         if (target != null) {
             openCount++
             shownCard = target
-            // Opened by the app rather than by a tap: no tile to come from.
-            if (zoomSource == Rect.Zero) zoom.snapTo(1f) else { zoom.snapTo(0f); zoom.animateTo(1f, dock) }
+            flightTarget = Rect.Zero
+            if (flightSource == Rect.Zero) {
+                // Opened by the app rather than by a tap: no tile to come from.
+                flight.snapTo(1f)
+                landed = true
+            } else {
+                landed = false
+                flight.snapTo(0f)
+                // A frame or two for the page to say where its card goes; a
+                // page with no card on it never does, and the card flies anyway.
+                withTimeoutOrNull(150) { snapshotFlow { flightTarget }.first { it != Rect.Zero } }
+                flight.animateTo(1f, wallet)
+                landed = true
+            }
         } else if (shownCard != null) {
             // The screen dims as the card starts back, not once it is gone.
             context.findActivity()?.window?.let { ScreenBrightness.restore(it) }
-            if (zoomSource != Rect.Zero) zoom.animateTo(0f, dock) else zoom.snapTo(0f)
+            tileBounds[tileKey(shownCard)]?.takeIf { it != Rect.Zero }?.let { flightSource = it }
+            if (flightSource != Rect.Zero && flightTarget != Rect.Zero) {
+                landed = false
+                flight.animateTo(0f, wallet)
+            } else {
+                flight.snapTo(0f)
+            }
             shownCard = null
-            zoomSource = Rect.Zero
+            landed = true
+            flightSource = Rect.Zero
         }
     }
     var membershipStep by rememberSaveable { mutableStateOf<MembershipStep?>(null) }
@@ -294,45 +331,64 @@ private fun AppRoot(viewModel: CardViewModel) {
         ) { padding ->
             val content = Modifier.padding(padding)
             when (Tab.entries[selectedTab]) {
-                // Opening a card is the Dock's: the card grows out of the very
-                // tile that was tapped - from its place and size, corners
-                // rounded like the tile's - to the whole screen, and shrinks
-                // back into it, fading out as it lands so the tile itself takes
-                // over. The other cards slide down off the screen as it opens
-                // and back up as it closes, the Wallet app's way.
+                // Opening a card is the Wallet app's: the card leaves its
+                // place in the stack and flies up to the top of its page, the
+                // page comes up around it and the other cards slide down off
+                // the screen. Closing flies it back into its slot as the page
+                // goes and the others come back up. See CardFlight.
                 Tab.CARDS -> Box(content.onGloballyPositioned { cardsArea = it.boundsInWindow() }) {
+                    val tiles = rememberWalletTiles(viewModel)
                     WalletScreen(
                         viewModel,
-                        onOpenMembership = { zoomSource = it; openCard = OPEN_MEMBERSHIP },
-                        onOpenLocal = { card, bounds -> zoomSource = bounds; openCard = card.id },
+                        onOpen = { key, bounds ->
+                            flightSource = bounds
+                            openCard = if (key == accountKey) OPEN_MEMBERSHIP else key
+                        },
                         onAdd = { showAddChooser = true },
-                        openKey = shownCard?.let { if (it == OPEN_MEMBERSHIP) CardTypes.account(facts.providerChoice).id else it },
-                        openProgress = { zoom.value },
+                        openKey = tileKey(shownCard),
+                        openProgress = { flight.value },
+                        onTileBounds = { key, bounds -> tileBounds[key] = bounds },
                     )
                     val shown = shownCard
                     val localShown = shown?.takeIf { it != OPEN_MEMBERSHIP }?.let { id -> localCards.firstOrNull { it.id == id } }
                     if (shown != null && (localShown != null || (shown == OPEN_MEMBERSHIP && isSignedIn))) key(openCount) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .zoomFromTile(zoomSource, cardsArea, zoom.value)
-                                .background(MaterialTheme.colorScheme.background),
+                        CompositionLocalProvider(
+                            LocalCardLanded provides landed,
+                            LocalReportCardAnchor provides { flightTarget = it },
                         ) {
-                            if (localShown != null) {
-                                LocalCardScreen(viewModel, localShown, onBack = { openCard = null })
-                            } else {
-                                Column {
-                                    // The membership card keeps its own masthead; a
-                                    // way back to the wallet sits above it.
-                                    TextButton(onClick = { openCard = null }, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                                        Text(stringResource(R.string.tab_card))
-                                        Spacer(Modifier.weight(1f))
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = pageAlpha(flight.value) }
+                                    .background(MaterialTheme.colorScheme.background),
+                            ) {
+                                if (localShown != null) {
+                                    LocalCardScreen(viewModel, localShown, onBack = { openCard = null })
+                                } else {
+                                    Column {
+                                        // The membership card keeps its own masthead; a
+                                        // way back to the wallet sits above it.
+                                        TextButton(onClick = { openCard = null }, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                                            Text(stringResource(R.string.tab_card))
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                        CardScreen(viewModel)
                                     }
-                                    CardScreen(viewModel)
                                 }
                             }
                         }
+                    }
+                    val flying = tiles.firstOrNull { it.key == tileKey(shown) }
+                    if (shown != null && !landed && flying != null) {
+                        FlyingCard(
+                            flying,
+                            from = flightSource,
+                            to = flightTarget,
+                            area = cardsArea,
+                            progress = { flight.value },
+                            fadesText = shown == OPEN_MEMBERSHIP && LocalAppTheme.current == AppTheme.MULTISPORT,
+                        )
                     }
                 }
                 Tab.ALERTS -> Box(content) { if (isSignedIn) NotificationsScreen(viewModel) }

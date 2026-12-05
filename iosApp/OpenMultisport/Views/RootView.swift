@@ -19,10 +19,23 @@ struct RootView: View {
     /// the account type's id for the account card, else a local card's id -
     /// the ids `walletEntries` uses.
     @State private var openCard: String?
-    /// The tile the open card came out of, and the area it opens into, in
-    /// global coordinates: the Dock-style zoom runs between the two.
-    @State private var zoomSource: CGRect = .zero
+    /// The card whose page is on screen. It lags `openCard` on the way back,
+    /// so the card can fly home before its page goes.
+    @State private var shownCard: String?
+    /// The card's flight, in global coordinates: from the tile it left, to
+    /// where its page shows it. `flight` is how far along it is - 0 in the
+    /// stack, 1 on the page - and `landed` that the page's own copy has taken
+    /// over from the flying one.
+    @State private var flightSource: CGRect = .zero
+    @State private var flightTarget: CGRect = .zero
+    @State private var flight: CGFloat = 0
+    @State private var landed = true
+    /// Opened, and waiting for the page to say where its card sits.
+    @State private var awaitingTarget = false
     @State private var cardsArea: CGRect = .zero
+    /// Where each card sits in the wallet, so it can fly home.
+    @State private var tileFrames: [String: CGRect] = [:]
+    @Environment(\.appTheme) private var appTheme
     @State private var membershipStep: MembershipStep?
     @State private var showAddChooser = false
     @State private var editor: EditorRequest?
@@ -168,55 +181,129 @@ struct RootView: View {
 
     /// The Cards tab: the wallet, with the open card over it.
     ///
-    /// Opening a card is the Dock's: the card grows out of the very tile that
-    /// was tapped - from its place and size, corners rounded like the tile's -
-    /// to the whole screen, on a quick spring with no bounce, and shrinks back
-    /// into the tile on the way back, fading out as it lands so the tile itself
-    /// takes over. The other cards in the wallet slide down off the screen as
-    /// it opens and back up as it closes, the Wallet app's way, so the close
-    /// ends with the stack coming back together around it.
+    /// Opening a card is the Wallet app's: the card leaves its place in the
+    /// stack and flies up to the top of its page, the page comes up around it
+    /// and the other cards slide down off the screen. Closing flies it back
+    /// into its slot as the page goes and the others come back up. See
+    /// `CardFlight`.
     private var cardsTab: some View {
         ZStack {
             WalletScreen(
-                onOpenMembership: { frame in open(Self.membershipCard, from: frame) },
-                onOpenLocal: { card, frame in open(card.id, from: frame) },
+                onOpen: { id, frame in open(id, from: frame) },
                 onAdd: { showAddChooser = true },
-                openCard: openCard
+                openCard: openCard,
+                hiddenCard: shownCard,
+                onTileFrame: { id, frame in tileFrames[id] = frame }
             )
 
             Group {
-                if openCard == Self.membershipCard, model.isSignedIn {
+                if shownCard == Self.membershipCard, model.isSignedIn {
                     CardScreen(onBack: closeCard)
-                } else if let id = openCard, let card = model.localCards.first(where: { $0.id == id }) {
+                } else if let id = shownCard, let card = model.localCards.first(where: { $0.id == id }) {
                     LocalCardScreen(card: card, onBack: closeCard)
                         .id(id)
                 }
             }
             .background(Color(.systemBackground))
-            .transition(.modifier(
-                active: ZoomFromTile(source: zoomSource, area: cardsArea, progress: 1),
-                identity: ZoomFromTile(source: zoomSource, area: cardsArea, progress: 0)
-            ))
+            .modifier(PageFade(progress: flight))
+            .allowsHitTesting(landed)
+            .environment(\.cardLanded, landed)
+            .environment(\.reportCardAnchor, { frame in
+                flightTarget = frame
+                if awaitingTarget { fly() }
+            })
+            .transition(.identity)
             .zIndex(1)
+
+            if let id = shownCard, !landed, let tile = model.walletTile(id: id) {
+                FlyingCard(
+                    tile: tile,
+                    from: flightSource.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
+                    to: flightTarget.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
+                    progress: flight,
+                    fadesText: id == Self.membershipCard && appTheme == .multisport
+                )
+                .zIndex(2)
+            }
         }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { cardsArea = $0 }
+        .onChange(of: openCard) { _, id in
+            if let id { arrive(id) } else { leave() }
+        }
     }
 
-    private static let zoomSpring = Animation.spring(response: 0.38, dampingFraction: 1)
+    /// Quick, with the slightest settle as the card lands - the Wallet app's.
+    private static let flightSpring = Animation.spring(response: 0.46, dampingFraction: 0.86)
 
     private func open(_ id: String, from frame: CGRect) {
-        zoomSource = frame
-        withAnimation(Self.zoomSpring) { openCard = id }
+        flightSource = frame
+        openCard = id
     }
 
     private func closeCard() {
+        openCard = nil
+    }
+
+    /// A card opened. From a tile, it waits a frame for its page to say where
+    /// the card goes, then flies; opened by the app - the default card, a new
+    /// account - there is no tile, and the page is simply there.
+    private func arrive(_ id: String) {
+        shownCard = id
+        flightTarget = .zero
+        if flightSource.isEmpty {
+            flight = 1
+            landed = true
+            awaitingTarget = false
+            return
+        }
+        flight = 0
+        landed = false
+        awaitingTarget = true
+        // A page with no card on it never reports one: fly anyway, to the top.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            if awaitingTarget, openCard == id { fly() }
+        }
+    }
+
+    private func fly() {
+        awaitingTarget = false
+        let id = shownCard
+        withAnimation(Self.flightSpring, completionCriteria: .logicallyComplete) {
+            flight = 1
+        } completion: {
+            if shownCard == id, openCard == id { landed = true }
+        }
+    }
+
+    /// Back to the wallet: the card flies home from wherever its page has it
+    /// now, and the page goes only once it is there.
+    private func leave() {
         // The screen dims as the card starts back, not once it is gone.
         ScreenBrightness.shared.restore()
-        withAnimation(Self.zoomSpring) { openCard = nil }
+        guard let id = shownCard else { return }
+        awaitingTarget = false
+        if let home = tileFrames[id], !home.isEmpty { flightSource = home }
+        if flightSource.isEmpty || flightTarget.isEmpty || cardsArea.isEmpty {
+            shownCard = nil
+            flight = 0
+            landed = true
+            return
+        }
+        landed = false
+        withAnimation(Self.flightSpring, completionCriteria: .logicallyComplete) {
+            flight = 0
+        } completion: {
+            guard openCard == nil else { return }
+            shownCard = nil
+            landed = true
+            flightSource = .zero
+        }
     }
 
     private func startMembership() {
-        membershipStep = .region
+        // Only MultiSport needs a region picked first; other backends (Max
+        // Fitness, Demo) have no region and sign in directly.
+        membershipStep = CoreEnvironment.provider.needsRegion ? .region : .signIn
     }
 
     /// Refuses tab changes while the card belongs to another phone.
