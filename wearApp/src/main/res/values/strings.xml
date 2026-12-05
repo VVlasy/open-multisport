@@ -36,4 +36,5 @@
     <string name="watch_photo_rejected_detail">The photo on your card was turned down. Change it on your phone, and the code comes back here as soon as the new one is in.</string>
     <string name="watch_photo_pending_title">Pending photo validation</string>
     <string name="watch_photo_pending_detail">Your photo has not been checked yet. Use the card on your phone until it has been.</string>
+    <string name="wallet_title">Cards</string>
 </resources>

@@ -1,5 +1,11 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import app.openmultisport.android.cards.CardTypes
+import app.openmultisport.android.cards.DefaultCard
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.clickable
@@ -84,13 +90,23 @@ import kotlinx.coroutines.launch
 import kotlin.system.exitProcess
 
 /**
- * Everything that is not the card: preferences, the account's consents, the
- * photo, the watch, where the card is registered, and - behind ten taps - the
+ * Everything that is not the card: preferences, Garmin, the photo, where
+ * the card is registered, and - behind ten taps - the
  * developer controls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAddMembership: (() -> Unit)? = null) {
+fun SettingsScreen(
+    viewModel: CardViewModel,
+    onClose: (() -> Unit)? = null,
+    onAddMembership: (() -> Unit)? = null,
+    /**
+     * One card's own page instead of the whole of Settings: a wallet entry
+     * id - the account type's id, or a card of the person's own. The card
+     * screen's gear and the Cards rows here open it.
+     */
+    card: String? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val facts by viewModel.facts.collectAsStateWithLifecycle()
@@ -99,24 +115,14 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
     val avatarRevision by viewModel.avatarRevision.collectAsStateWithLifecycle()
     val link = viewModel.link
-    val hasActivated by link.hasActivatedSession.collectAsStateWithLifecycle()
-    val isPaired by link.isWatchPaired.collectAsStateWithLifecycle()
-    val isInstalled by link.isWatchAppInstalled.collectAsStateWithLifecycle()
-    val isReachable by link.isWatchReachable.collectAsStateWithLifecycle()
-    val lastContact by link.lastWatchContactAt.collectAsStateWithLifecycle()
-    val lastSynced by link.lastSyncedAt.collectAsStateWithLifecycle()
     val theme by ThemeState.theme.collectAsStateWithLifecycle()
 
     var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
     var developerTaps by remember { mutableIntStateOf(0) }
     var fullBrightness by remember { mutableStateOf(CoreEnvironment.cardFullBrightness(context)) }
-    var marketingConsent by remember { mutableStateOf(false) }
-    var systemConsent by remember { mutableStateOf(false) }
-    var consentsLoaded by remember { mutableStateOf(false) }
-    var consentError by remember { mutableStateOf<String?>(null) }
     var deviceMatching by remember { mutableStateOf<String?>(null) }
     var smsViaEmail by remember { mutableStateOf<String?>(null) }
-    var showWatchDetails by remember { mutableStateOf(false) }
+    var showAccountRemove by remember { mutableStateOf(false) }
     var showRegistrationDetails by remember { mutableStateOf(false) }
     var showPhotoChange by remember { mutableStateOf(false) }
     var showCardSetup by remember { mutableStateOf(false) }
@@ -125,6 +131,21 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     var showThemePicker by remember { mutableStateOf(false) }
     var showRegionPicker by remember { mutableStateOf(false) }
     var showProviderPicker by remember { mutableStateOf(false) }
+    var showDefaultCardPicker by remember { mutableStateOf(false) }
+    var defaultCard by remember { mutableStateOf(DefaultCard.stored(context)) }
+    val localCards by viewModel.localCards.collectAsStateWithLifecycle()
+    // Every card in the wallet, by the id the default is stored as.
+    val accountType = CardTypes.account(facts.providerChoice)
+    val cardChoices: List<Pair<String, String>> =
+        (if (isSignedIn) listOf(accountType.id to accountType.name()) else emptyList()) +
+            localCards.map { it.id to it.name }
+    // The whole of Settings, or one card's page of it.
+    val topLevel = card == null
+    val accountPage = card != null && card == accountType.id && isSignedIn
+    val localPage = card?.let { id -> localCards.firstOrNull { it.id == id } }
+    var openPage by remember { mutableStateOf<String?>(null) }
+    var showLocalEditor by remember { mutableStateOf(false) }
+    var showLocalRemove by remember { mutableStateOf(false) }
     var showDeviceModePicker by remember { mutableStateOf(false) }
     var showPhotoOverridePicker by remember { mutableStateOf(false) }
     var photoOverride by remember { mutableStateOf(viewModel.photoStatusOverrideName) }
@@ -133,7 +154,6 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     var demoRevision by remember { mutableIntStateOf(0) }
 
     val localAvatarPicker = rememberPhotoPicker(onPicked = viewModel::applyLocalAvatar, onError = {})
-    val couldNotSave = stringResource(R.string.consent_could_not_save)
     val signInRequired = stringResource(R.string.diag_sign_in_required)
     val offline = stringResource(R.string.diag_offline)
     val needsConnection = stringResource(R.string.diag_needs_connection)
@@ -143,13 +163,6 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
             deviceMatching = signInRequired
             smsViaEmail = signInRequired
             return@LaunchedEffect
-        }
-        if (!consentsLoaded) {
-            viewModel.loadConsents()?.let {
-                marketingConsent = it.marketing
-                systemConsent = it.system
-                consentsLoaded = true
-            }
         }
         val unreachable = if (status is CardViewModel.Status.Offline) offline else needsConnection
         deviceMatching = viewModel.checkMatchingDevice()?.let {
@@ -162,24 +175,10 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
         smsViaEmail = viewModel.isSmsViaEmailAllowed()?.let { if (it) "Allowed" else "Not allowed" } ?: unreachable
     }
 
-    /** Writes the consents, and puts the switch back if the server refused. */
-    fun saveConsents(revertMarketing: Boolean?, revertSystem: Boolean?) {
-        if (!consentsLoaded) return
-        scope.launch {
-            consentError = null
-            val failure = viewModel.setConsents(marketingConsent, systemConsent)
-            if (failure != null) {
-                revertMarketing?.let { marketingConsent = it }
-                revertSystem?.let { systemConsent = it }
-                consentError = failure.ifEmpty { couldNotSave }
-            }
-        }
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.tab_settings)) },
+                title = { Text(localPage?.name ?: if (accountPage) accountType.name() else stringResource(R.string.tab_settings)) },
                 navigationIcon = {
                     if (onClose != null) TextButton(onClick = onClose) { Text(stringResource(R.string.common_done)) }
                 },
@@ -194,11 +193,60 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            // ── Cards: a row into each card's own page ───────────────
+            if (topLevel) {
+                SettingsSection(
+                    title = stringResource(R.string.tab_card),
+                    footer = if (cardChoices.size > 1) stringResource(R.string.settings_default_card_footer) else null,
+                ) {
+                    cardChoices.forEachIndexed { index, (id, name) ->
+                        if (index > 0) RowDivider()
+                        PickerRow(label = name, value = "") { openPage = id }
+                    }
+                    if (!isSignedIn && onAddMembership != null) {
+                        if (cardChoices.isNotEmpty()) RowDivider()
+                        ActionRow(Icons.Default.CreditCard, stringResource(R.string.settings_add_membership)) { onAddMembership() }
+                    }
+                    if (cardChoices.size > 1) {
+                        RowDivider()
+                        PickerRow(
+                            label = stringResource(R.string.settings_default_card),
+                            value = cardChoices.firstOrNull { it.first == DefaultCard.resolve(defaultCard, cardChoices.map { c -> c.first }) }?.second ?: "—",
+                        ) { showDefaultCardPicker = true }
+                    }
+                }
+            }
+
+            // ── One of the person's own cards ────────────────────────
+            if (localPage != null) {
+                SettingsSection(footer = stringResource(R.string.local_card_page_footer)) {
+                    PickerRow(stringResource(R.string.local_card_name), localPage.name) {}
+                    RowDivider()
+                    PickerRow(stringResource(R.string.local_card_code), localPage.payload) {}
+                    if (localPage.note.isNotBlank()) {
+                        RowDivider()
+                        PickerRow(stringResource(R.string.local_card_note), localPage.note) {}
+                    }
+                }
+                SettingsSection {
+                    ActionRow(Icons.Default.Edit, stringResource(R.string.local_card_edit)) { showLocalEditor = true }
+                    RowDivider()
+                    ActionRow(Icons.Default.Delete, stringResource(R.string.local_card_delete), tint = Tone.red) { showLocalRemove = true }
+                }
+            }
+
+            // ── The account's region ─────────────────────────────────
+            if (accountPage && facts.providerChoice == ProviderChoice.MULTISPORT) {
+                SettingsSection(title = stringResource(R.string.region), footer = stringResource(R.string.settings_region_footer)) {
+                    PickerRow(
+                        label = stringResource(R.string.region),
+                        value = CoreEnvironment.currentRegion(context)?.displayName ?: "—",
+                    ) { showRegionPicker = true }
+                }
+            }
+
             // ── General ──────────────────────────────────────────────
-            SettingsSection(
-                title = stringResource(R.string.settings_general),
-                footer = if (isSignedIn && facts.providerChoice == ProviderChoice.MULTISPORT) stringResource(R.string.settings_region_footer) else null,
-            ) {
+            if (topLevel) SettingsSection(title = stringResource(R.string.settings_general)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(stringResource(R.string.settings_full_brightness), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Switch(checked = fullBrightness, onCheckedChange = { fullBrightness = it; CoreEnvironment.setCardFullBrightness(context, it) })
@@ -208,43 +256,15 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                     label = stringResource(R.string.settings_language),
                     value = AppLanguage.named(Localization.preference(context))?.endonym ?: stringResource(R.string.settings_phone_language),
                 ) { showLanguagePicker = true }
-                if (isSignedIn && facts.providerChoice == ProviderChoice.MULTISPORT) {
-                    RowDivider()
-                    PickerRow(
-                        label = stringResource(R.string.region),
-                        value = CoreEnvironment.currentRegion(context)?.displayName ?: "—",
-                    ) { showRegionPicker = true }
-                }
             }
 
-            // No membership account: the one thing to offer about it is adding one.
-            if (!isSignedIn && onAddMembership != null) {
-                SettingsSection(title = stringResource(R.string.settings_membership)) {
-                    ActionRow(Icons.Default.CreditCard, stringResource(R.string.settings_add_membership)) { onAddMembership() }
-                }
+            // ── Garmin ───────────────────────────────────────────────
+            if (topLevel) SettingsSection(title = stringResource(R.string.garmin_section)) {
+                GarminDetails(viewModel.garmin)
             }
 
-            // Signed out, most of this page is dead controls - consents and
-            // photos belong to an account, the watch belongs to a card.
-            if (isSignedIn) {
-                SettingsSection(
-                    title = stringResource(R.string.notif_title),
-                    footer = consentError ?: stringResource(R.string.consent_footer),
-                    footerColor = if (consentError != null) Tone.red else Tone.secondary,
-                ) {
-                    ToggleSettingRow(stringResource(R.string.consent_marketing), marketingConsent) {
-                        val previous = marketingConsent
-                        marketingConsent = it
-                        saveConsents(previous, null)
-                    }
-                    RowDivider()
-                    ToggleSettingRow(stringResource(R.string.consent_system), systemConsent) {
-                        val previous = systemConsent
-                        systemConsent = it
-                        saveConsents(null, previous)
-                    }
-                }
-
+            // The account's own page: the photo belongs to the account and its card.
+            if (accountPage) {
                 // No card on this device, no face to change - the call carries
                 // the installation id, and there isn't one. The developer tools
                 // need no card, so the section still appears for them.
@@ -279,42 +299,6 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                         }
                     }
                 }
-
-                // ── Watch ────────────────────────────────────────────
-                val watchStatus = watchStatus(watchBlock(viewModel), lastContact)
-                SettingsSection(title = stringResource(R.string.settings_watch), footer = watchStatus.explanation) {
-                    Spacer(Modifier.size(4.dp))
-                    SectionStatusPanel(
-                        tint = watchStatus.tint,
-                        title = watchStatus.title,
-                        caption = watchStatus.caption,
-                        captionIcon = if (watchStatus.caption != null) Icons.Default.Sync else null,
-                    ) { Icon(watchStatus.icon, contentDescription = null, tint = watchStatus.tint, modifier = Modifier.size(28.dp)) }
-                    Spacer(Modifier.size(4.dp))
-                    DisclosureRow(stringResource(R.string.settings_connection_details), showWatchDetails) { showWatchDetails = !showWatchDetails }
-                    if (showWatchDetails) {
-                        LabeledValue(stringResource(R.string.watch_app)) {
-                            when {
-                                !hasActivated -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)
-                                !isPaired -> StatusPill(stringResource(R.string.watch_no_watch_paired), Tone.secondary, Icons.Default.WatchOff)
-                                isInstalled -> StatusPill(stringResource(R.string.watch_installed), Tone.green, Icons.Default.Watch)
-                                else -> StatusPill(stringResource(R.string.watch_not_installed), Tone.orange, Icons.Default.WatchOff)
-                            }
-                        }
-                        // No colour: "No" is the normal, healthy reading for a watch on a wrist.
-                        LabeledValue(stringResource(R.string.watch_connected_now)) {
-                            Text(stringResource(if (isReachable) R.string.common_yes else R.string.common_no), color = Tone.secondary)
-                        }
-                        LabeledValue(stringResource(R.string.watch_last_contact)) {
-                            Text(lastContact?.let { formatRelative(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
-                        }
-                        LabeledValue(stringResource(R.string.watch_card_sent)) {
-                            Text(lastSynced?.let { formatDateTime(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
-                        }
-                        Text(stringResource(R.string.watch_details_note), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, modifier = Modifier.padding(vertical = 6.dp))
-                        GarminDetails(viewModel.garmin)
-                    }
-                }
             }
 
             // ── Device registration ──────────────────────────────────
@@ -322,7 +306,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
             // of this phone - but always for a developer, who needs the row
             // that opens this section.
             val registration = registrationStatus(facts, isSignedIn)
-            if (isSignedIn || developerMode) SettingsSection(title = stringResource(R.string.settings_device_registration), footer = registration.explanation) {
+            if (accountPage || (topLevel && !isSignedIn && developerMode)) SettingsSection(title = stringResource(R.string.settings_device_registration), footer = registration.explanation) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Icon(registration.icon, contentDescription = null, tint = registration.tint, modifier = Modifier.size(24.dp))
                     Text(registration.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -389,7 +373,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
             }
 
             // ── Developer ────────────────────────────────────────────
-            if (developerMode) {
+            if (topLevel && developerMode) {
                 SettingsSection(
                     title = stringResource(R.string.settings_developer),
                     footer = stringResource(R.string.settings_photo_override_footer),
@@ -474,12 +458,11 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                 }
             }
 
-            if (isSignedIn) {
-                SettingsSection(
-                    title = stringResource(R.string.settings_membership),
-                    footer = stringResource(R.string.settings_membership_footer, facts.providerChoice.displayName),
-                ) {
-                    ActionRow(null, stringResource(R.string.sign_out), tint = Tone.red) { viewModel.signOut(); onClose?.invoke() }
+            // Removing the account's card is signing out: it goes from the
+            // phone and the watch, and signing in again brings it back.
+            if (accountPage) {
+                SettingsSection {
+                    ActionRow(Icons.Default.Delete, stringResource(R.string.local_card_delete), tint = Tone.red) { showAccountRemove = true }
                 }
             }
             Spacer(Modifier.size(8.dp))
@@ -525,6 +508,57 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
         ) { code ->
             showRegionPicker = false
             if (code != null && code != CoreEnvironment.region(context)) viewModel.changeRegion(code)
+        }
+    }
+    // A card's own page, over Settings.
+    openPage?.let { id ->
+        Dialog(onDismissRequest = { openPage = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            SettingsScreen(viewModel, onClose = { openPage = null }, card = id)
+        }
+    }
+    if (localPage != null && showLocalEditor) {
+        LocalCardEditor(viewModel, initial = localPage, onClose = { showLocalEditor = false })
+    }
+    if (localPage != null && showLocalRemove) {
+        AlertDialog(
+            onDismissRequest = { showLocalRemove = false },
+            title = { Text(stringResource(R.string.local_card_delete)) },
+            text = { Text(stringResource(R.string.local_card_delete_confirm, localPage.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLocalRemove = false
+                    viewModel.deleteLocalCard(localPage.id)
+                    onClose?.invoke()
+                }) { Text(stringResource(R.string.local_card_delete), color = Tone.red) }
+            },
+            dismissButton = { TextButton(onClick = { showLocalRemove = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    if (showAccountRemove) {
+        AlertDialog(
+            onDismissRequest = { showAccountRemove = false },
+            title = { Text(stringResource(R.string.local_card_delete)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAccountRemove = false
+                    viewModel.signOut()
+                    onClose?.invoke()
+                }) { Text(stringResource(R.string.local_card_delete), color = Tone.red) }
+            },
+            dismissButton = { TextButton(onClick = { showAccountRemove = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    if (showDefaultCardPicker) {
+        ChoiceDialog(
+            title = stringResource(R.string.settings_default_card),
+            options = cardChoices.map { (id, name) -> id to name },
+            selected = DefaultCard.resolve(defaultCard, cardChoices.map { it.first }),
+            onDismiss = { showDefaultCardPicker = false },
+        ) { id ->
+            showDefaultCardPicker = false
+            DefaultCard.set(context, id)
+            defaultCard = id
+            link.sendWallet()
         }
     }
     if (showProviderPicker) {
@@ -599,30 +633,6 @@ private fun appVersion(context: android.content.Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
 
 // ── Section models ─────────────────────────────────────────────────────
-
-private data class WatchStatus(
-    val icon: ImageVector,
-    val tint: Color,
-    val title: String,
-    val caption: String? = null,
-    val explanation: String,
-)
-
-/**
- * The one fact the watch section leads with: whether a watch can show the
- * code, and if not, why. Every watch with the app mirrors this phone's card.
- */
-@Composable
-private fun watchStatus(block: WatchBlock?, lastContact: Long?): WatchStatus {
-    if (block != null) return WatchStatus(block.icon, block.tint, block.title, explanation = block.detail)
-    return WatchStatus(
-        Icons.Default.Watch,
-        MaterialTheme.colorScheme.primary,
-        stringResource(R.string.watch_status_mirror_title),
-        caption = lastContact?.let { stringResource(R.string.watch_checked_in, formatRelative(it)) },
-        explanation = stringResource(R.string.watch_status_mirror_detail),
-    )
-}
 
 private data class RegistrationStatus(val icon: ImageVector, val tint: Color, val title: String, val explanation: String? = null)
 
@@ -784,7 +794,6 @@ private fun GarminDetails(garmin: GarminLink) {
     val available by garmin.isConnectMobileAvailable.collectAsStateWithLifecycle()
     val devices by garmin.devices.collectAsStateWithLifecycle()
     val lastContact by garmin.lastContactAt.collectAsStateWithLifecycle()
-    RowDivider()
     LabeledValue(stringResource(R.string.garmin_section)) {
         when {
             !ready -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)

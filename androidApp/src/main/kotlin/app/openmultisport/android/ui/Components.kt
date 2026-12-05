@@ -1,5 +1,7 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.IconButton
 import app.openmultisport.android.cards.CardType
 import app.openmultisport.android.cards.CardTypeBadge
 import android.app.Activity
@@ -113,7 +115,7 @@ fun Context.findActivity(): Activity? {
  * scroll away.
  */
 @Composable
-fun Masthead(title: String? = null, artUrl: String? = null, type: CardType? = null) {
+fun Masthead(title: String? = null, artUrl: String? = null, type: CardType? = null, onSettings: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         // A provider's card wears the provider's masthead: its card art and
         // its name. The app's own mark stands in until the art has downloaded.
@@ -129,7 +131,18 @@ fun Masthead(title: String? = null, artUrl: String? = null, type: CardType? = nu
         } else {
             AppMark(size = 34.dp)
         }
-        Text(title ?: stringResource(R.string.app_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(
+            title ?: stringResource(R.string.app_title),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        // The card's own page of Settings.
+        if (onSettings != null) {
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings))
+            }
+        }
     }
 }
 

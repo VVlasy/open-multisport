@@ -1,5 +1,7 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import app.openmultisport.android.cards.CardTypes
 import android.os.Build
 import android.view.WindowManager
@@ -101,6 +103,7 @@ fun CardScreen(viewModel: CardViewModel) {
     var showElsewhereSheet by remember { mutableStateOf(false) }
     var showCardSetup by remember { mutableStateOf(false) }
     var showPhotoChange by remember { mutableStateOf(false) }
+    var showCardSettings by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
     // A dim screen is the most common reason a reader will not scan - but it
@@ -110,15 +113,9 @@ fun CardScreen(viewModel: CardViewModel) {
     val fullBrightness = CoreEnvironment.cardFullBrightness(context)
     DisposableEffect(fullBrightness) {
         val window = context.findActivity()?.window
-        if (fullBrightness && window != null) {
-            window.attributes = window.attributes.apply { screenBrightness = 1f }
-        }
+        val token = if (fullBrightness && window != null) ScreenBrightness.raise(window) else null
         onDispose {
-            if (fullBrightness && window != null) {
-                window.attributes = window.attributes.apply {
-                    screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                }
-            }
+            if (token != null && window != null) ScreenBrightness.restore(window, raisedBy = token)
             viewModel.refreshPhotoStatusIfUnresolved()
         }
     }
@@ -182,6 +179,7 @@ fun CardScreen(viewModel: CardViewModel) {
         onSetUp = { showCardSetup = true },
         onChangePhoto = { showPhotoChange = true },
         onLocalPhoto = viewModel::applyLocalAvatar,
+        onOpenSettings = { showCardSettings = true },
     )
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -210,6 +208,11 @@ fun CardScreen(viewModel: CardViewModel) {
             if (facts.isRegisteredElsewhere) showElsewhereSheet = true
         }
     }
+    if (showCardSettings) {
+        Dialog(onDismissRequest = { showCardSettings = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            SettingsScreen(viewModel, onClose = { showCardSettings = false }, card = CardTypes.account(facts.providerChoice).id)
+        }
+    }
     if (showPhotoChange) {
         PhotoChangeDialog(viewModel) { showPhotoChange = false }
     }
@@ -232,6 +235,8 @@ internal class CardActions(
     val onSetUp: () -> Unit,
     val onChangePhoto: () -> Unit,
     val onLocalPhoto: (android.graphics.Bitmap) -> Unit,
+    /** This card's own page of Settings. */
+    val onOpenSettings: () -> Unit,
 )
 
 /** This project's own look: masthead, the code first, then the card. */
@@ -254,7 +259,7 @@ private fun OpenCardBody(content: CardContent, actions: CardActions) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         val cardType = CardTypes.account(facts.providerChoice)
-        Masthead(title = cardType.name(), type = cardType)
+        Masthead(title = cardType.name(), type = cardType, onSettings = actions.onOpenSettings)
 
         val currentSnapshot = snapshot
         if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {

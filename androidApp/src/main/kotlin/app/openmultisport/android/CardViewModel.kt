@@ -424,11 +424,13 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     fun saveLocalCard(card: LocalCard) {
         CoreEnvironment.localCards(app).save(card)
         _localCards.value = CoreEnvironment.localCards(app).list()
+        link.sendWallet()
     }
 
     fun deleteLocalCard(id: String) {
         CoreEnvironment.localCards(app).delete(id)
         _localCards.value = CoreEnvironment.localCards(app).list()
+        link.sendWallet()
     }
 
     // ── Notifications ─────────────────────────────────────────────────
@@ -491,6 +493,8 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         CoreEnvironment.setProviderChoice(app, choice)
         replaceClient(CoreEnvironment.rebuildClient(app))
         load()
+        // The account card's type is part of what the watch is told.
+        link.sendWallet()
     }
 
     /**

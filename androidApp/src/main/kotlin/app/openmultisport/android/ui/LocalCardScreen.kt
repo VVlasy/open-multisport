@@ -1,5 +1,6 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.material.icons.filled.Settings
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +77,7 @@ import app.openmultisport.core.render.BarcodeReader
 fun LocalCardScreen(viewModel: CardViewModel, card: LocalCard, onBack: () -> Unit) {
     val context = LocalContext.current
     var showEditor by rememberSaveable { mutableStateOf(false) }
+    var showCardSettings by rememberSaveable { mutableStateOf(false) }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
 
     // Same rule as the membership card: a dim screen is the most common
@@ -83,15 +85,9 @@ fun LocalCardScreen(viewModel: CardViewModel, card: LocalCard, onBack: () -> Uni
     val fullBrightness = CoreEnvironment.cardFullBrightness(context)
     DisposableEffect(fullBrightness) {
         val window = context.findActivity()?.window
-        if (fullBrightness && window != null) {
-            window.attributes = window.attributes.apply { screenBrightness = 1f }
-        }
+        val token = if (fullBrightness && window != null) ScreenBrightness.raise(window) else null
         onDispose {
-            if (fullBrightness && window != null) {
-                window.attributes = window.attributes.apply {
-                    screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                }
-            }
+            if (token != null && window != null) ScreenBrightness.restore(window, raisedBy = token)
         }
     }
 
@@ -103,8 +99,10 @@ fun LocalCardScreen(viewModel: CardViewModel, card: LocalCard, onBack: () -> Uni
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.tab_card)) }
                 },
                 actions = {
-                    IconButton(onClick = { showEditor = true }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.local_card_edit)) }
-                    IconButton(onClick = { showDeleteConfirm = true }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.local_card_delete)) }
+                    // This card's own page of Settings - edit, remove.
+                    IconButton(onClick = { showCardSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings))
+                    }
                 },
             )
         },
@@ -155,6 +153,11 @@ fun LocalCardScreen(viewModel: CardViewModel, card: LocalCard, onBack: () -> Uni
         }
     }
 
+    if (showCardSettings) {
+        Dialog(onDismissRequest = { showCardSettings = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            SettingsScreen(viewModel, onClose = { showCardSettings = false }, card = card.id)
+        }
+    }
     if (showEditor) {
         LocalCardEditor(viewModel, initial = card, onClose = { showEditor = false })
     }

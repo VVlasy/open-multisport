@@ -33,4 +33,5 @@
     <string name="watch_photo_rejected_detail">Fotografie na kartě byla zamítnuta. Změňte ji na telefonu a kód se sem vrátí, jakmile bude nová nahrána.</string>
     <string name="watch_photo_pending_title">Fotografie čeká na ověření</string>
     <string name="watch_photo_pending_detail">Fotografie zatím nebyla zkontrolována. Než se tak stane, používejte kartu na telefonu.</string>
+    <string name="wallet_title">Karty</string>
 </resources>

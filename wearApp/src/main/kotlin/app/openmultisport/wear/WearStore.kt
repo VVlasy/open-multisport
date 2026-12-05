@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.link.WatchImages
+import com.google.android.gms.wearable.DataMap
 import java.io.File
 import java.util.UUID
 
@@ -102,6 +103,14 @@ class WearStore(context: Context) {
     fun readCardArt(): Bitmap? = WatchImages.decode(readBytes("cardart.jpg"))
     fun writeCardArt(bytes: ByteArray) = writeBytes("cardart.jpg", bytes)
     fun deleteCardArt() = file("cardart.jpg").delete()
+
+    // ── The wallet ────────────────────────────────────────────────────
+
+    /** The phone's last wallet item, as it came: see [WatchWallet]. */
+    fun readWallet(): DataMap? =
+        readBytes("wallet.bin")?.let { runCatching { DataMap.fromByteArray(it) }.getOrNull() }
+
+    fun writeWallet(map: DataMap) = writeBytes("wallet.bin", map.toByteArray())
 
     // ── Identity ──────────────────────────────────────────────────────
 

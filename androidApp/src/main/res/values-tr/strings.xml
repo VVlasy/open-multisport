@@ -331,4 +331,11 @@
     <string name="settings_photo_override_footer">Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlar ve saat için geçerlidir.</string>
     <string name="demo_refuse_next_visit">Bir sonraki girişi reddet</string>
     <string name="failed_visit_title_fallback">Giriş reddedildi</string>
+    <string name="settings_default_card">Varsayılan kart</string>
+    <string name="settings_default_card_footer">Uygulamada ve saatte ilk bu kart açılır. Saat, diğer kartları bunun arkasında bir listede gösterir.</string>
+    <string name="local_card_name">Ad</string>
+    <string name="local_card_code">Kod</string>
+    <string name="local_card_note">Not</string>
+    <string name="local_card_page_footer">Sabit kod; yalnızca bu telefonda saklanır ve saatinize gönderilir.</string>
+    <string name="card_settings">Kart ayarları</string>
 </resources>

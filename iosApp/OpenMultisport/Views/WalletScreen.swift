@@ -18,9 +18,14 @@ enum AddCardChoice: Identifiable {
 /// point: the app is a wallet, and a provider is one thing that can be in it.
 struct WalletScreen: View {
     @EnvironmentObject private var model: CardModel
-    var onOpenMembership: () -> Void
-    var onOpenLocal: (LocalCard) -> Void
+    /// With the tapped tile's frame, in global coordinates: the card opens
+    /// out of it.
+    var onOpenMembership: (CGRect) -> Void
+    var onOpenLocal: (LocalCard, CGRect) -> Void
     var onAdd: () -> Void
+    /// The card open over the wallet, by its `walletEntries` id: the rest of
+    /// the stack slides down off the screen, and back up as it closes.
+    var openCard: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -38,7 +43,7 @@ struct WalletScreen: View {
                         }
                         .padding(.top, 40)
                     } else {
-                        CardStack(tiles: tiles)
+                        CardStack(tiles: tiles, openCard: openCard)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -81,7 +86,7 @@ struct WalletScreen: View {
                     title: card.name,
                     subtitle: card.note.isEmpty ? symbologyLabel(card.symbology) : card.note,
                     trailing: nil,
-                    onTap: { onOpenLocal(card) }
+                    onTap: { onOpenLocal(card, $0) }
                 )
             }
             return WalletTile(
@@ -110,15 +115,24 @@ private struct WalletTile: Identifiable {
     let title: String
     let subtitle: String
     let trailing: String?
-    let onTap: () -> Void
+    /// With the tile's frame on screen, so the card can open out of it.
+    let onTap: (CGRect) -> Void
 }
 
 /// The fan. Each card sits `peek` lower than the one before and draws over
 /// it, so a stack of N shows N-1 strips and one whole card. The stack is a
 /// table of contents, not a place to read a code from.
+///
+/// Opening a card clears the way the Wallet app does: the tapped card stays
+/// where it is to grow out of, and every other card slides down off the
+/// bottom of the screen, a beat apart, nearest first; closing brings them
+/// back up the same way as the card shrinks into its place.
 private struct CardStack: View {
     let tiles: [WalletTile]
+    var openCard: String?
     private let peek: CGFloat = 76
+    /// Far enough down that a card that started at the top is gone too.
+    private var screenHeight: CGFloat { UIScreen.main.bounds.height }
     /// The stack's width, measured: a card is as tall as its width makes it.
     @State private var width: CGFloat = 358
 
@@ -130,9 +144,14 @@ private struct CardStack: View {
 
     var body: some View {
         ZStack(alignment: .top) {
+            let openIndex = tiles.firstIndex { $0.id == openCard }
             ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
+                let away = openIndex != nil && index != openIndex
+                // Nearest the opened card moves first, the rest a beat after.
+                let distance = openIndex.map { abs(index - $0) } ?? 0
                 WalletCard(tile: tile, height: cardHeight)
-                    .offset(y: peek * CGFloat(index))
+                    .offset(y: peek * CGFloat(index) + (away ? screenHeight : 0))
+                    .animation(Self.slide.delay(0.025 * Double(max(distance - 1, 0))), value: openCard)
                     .zIndex(Double(index))
             }
         }
@@ -140,6 +159,9 @@ private struct CardStack: View {
         .frame(height: cardHeight + peek * CGFloat(max(tiles.count - 1, 0)), alignment: .top)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     }
+
+    /// The same quick, unbouncing spring the card itself opens on.
+    private static let slide = Animation.spring(response: 0.42, dampingFraction: 1)
 }
 
 /// A card drawn the size of a card. The name and glyph sit in the top strip,
@@ -148,9 +170,10 @@ private struct CardStack: View {
 private struct WalletCard: View {
     let tile: WalletTile
     let height: CGFloat
+    @State private var frame: CGRect = .zero
 
     var body: some View {
-        Button(action: tile.onTap) {
+        Button { tile.onTap(frame) } label: {
             Group {
                 if tile.art != nil {
                     artFace
@@ -193,6 +216,7 @@ private struct WalletCard: View {
             .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame = $0 }
     }
 
     /// The provider's card: the art says which card it is, so the words sit

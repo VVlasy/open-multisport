@@ -9,8 +9,8 @@ knowing about MultiSport by name:
 | Registry | `iosApp/Shared/CardTypes.swift` (`CardTypes`) | `androidApp/.../cards/CardTypes.kt` |
 | Wallet entries | `CardModel.walletEntries` | `WalletScreen` (tiles from the registry) |
 | Add a card | `AddCardChooser` lists `CardTypes.addable` | `AddCardChooser(types = CardTypes.addable(...))` |
-| Default card | `DefaultCard` (ids from `walletEntries`) | not yet |
-| Watch list | `WatchWalletScreen` (account type id sent by the phone) | not yet |
+| Default card | `DefaultCard` (ids from `walletEntries`) | `cards/DefaultCard.kt`, Settings → Cards |
+| Watch list | `WatchWalletScreen` (account type id sent by the phone) | Wear OS `WatchWalletScreen`, fed by `WearLink.sendWallet` |
 
 Both registries use the same ids. The ids are stored (the default card) and
 sent to the watch, so an id never changes once it has shipped.

@@ -33,4 +33,5 @@
     <string name="watch_photo_rejected_detail">Kartınızdaki fotoğraf reddedildi. telefonda değiştirin; yenisi yüklenir yüklenmez kod buraya geri gelir.</string>
     <string name="watch_photo_pending_title">Fotoğraf doğrulama bekliyor</string>
     <string name="watch_photo_pending_detail">Fotoğrafınız henüz kontrol edilmedi. O zamana dek kartı telefonda kullanın.</string>
+    <string name="wallet_title">Kartlar</string>
 </resources>

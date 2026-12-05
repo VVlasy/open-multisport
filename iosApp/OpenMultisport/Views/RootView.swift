@@ -19,6 +19,10 @@ struct RootView: View {
     /// the account type's id for the account card, else a local card's id -
     /// the ids `walletEntries` uses.
     @State private var openCard: String?
+    /// The tile the open card came out of, and the area it opens into, in
+    /// global coordinates: the Dock-style zoom runs between the two.
+    @State private var zoomSource: CGRect = .zero
+    @State private var cardsArea: CGRect = .zero
     @State private var membershipStep: MembershipStep?
     @State private var showAddChooser = false
     @State private var editor: EditorRequest?
@@ -78,7 +82,14 @@ struct RootView: View {
         }
         // The watch lists the person's own cards too, so every change to
         // them goes to the wrist.
-        .onChange(of: model.localCards) { _, _ in connectivity.sendPreferences() }
+        .onChange(of: model.localCards) { _, _ in
+            connectivity.sendPreferences()
+            // A card removed - from its own page of settings - closes its screen.
+            if let id = openCard, id != Self.membershipCard, !model.localCards.contains(where: { $0.id == id }) {
+                ScreenBrightness.shared.restore()
+                openCard = nil
+            }
+        }
         // A new account opens on its card; a sign-out that empties the wallet
         // falls back to the welcome screen on its own, and one that does not
         // falls back to the wallet, where the remaining cards are.
@@ -88,6 +99,7 @@ struct RootView: View {
                 selectedTab = 0
                 openCard = Self.membershipCard
             } else if openCard == Self.membershipCard {
+                ScreenBrightness.shared.restore()
                 openCard = nil
                 if selectedTab == 1 { selectedTab = 0 }
             }
@@ -154,20 +166,53 @@ struct RootView: View {
         }
     }
 
-    /// The Cards tab: the wallet, or the one card that is open over it.
-    @ViewBuilder
+    /// The Cards tab: the wallet, with the open card over it.
+    ///
+    /// Opening a card is the Dock's: the card grows out of the very tile that
+    /// was tapped - from its place and size, corners rounded like the tile's -
+    /// to the whole screen, on a quick spring with no bounce, and shrinks back
+    /// into the tile on the way back, fading out as it lands so the tile itself
+    /// takes over. The other cards in the wallet slide down off the screen as
+    /// it opens and back up as it closes, the Wallet app's way, so the close
+    /// ends with the stack coming back together around it.
     private var cardsTab: some View {
-        if openCard == Self.membershipCard, model.isSignedIn {
-            CardScreen(onBack: { openCard = nil })
-        } else if let id = openCard, let card = model.localCards.first(where: { $0.id == id }) {
-            LocalCardScreen(card: card, onBack: { openCard = nil })
-        } else {
+        ZStack {
             WalletScreen(
-                onOpenMembership: { openCard = Self.membershipCard },
-                onOpenLocal: { openCard = $0.id },
-                onAdd: { showAddChooser = true }
+                onOpenMembership: { frame in open(Self.membershipCard, from: frame) },
+                onOpenLocal: { card, frame in open(card.id, from: frame) },
+                onAdd: { showAddChooser = true },
+                openCard: openCard
             )
+
+            Group {
+                if openCard == Self.membershipCard, model.isSignedIn {
+                    CardScreen(onBack: closeCard)
+                } else if let id = openCard, let card = model.localCards.first(where: { $0.id == id }) {
+                    LocalCardScreen(card: card, onBack: closeCard)
+                        .id(id)
+                }
+            }
+            .background(Color(.systemBackground))
+            .transition(.modifier(
+                active: ZoomFromTile(source: zoomSource, area: cardsArea, progress: 1),
+                identity: ZoomFromTile(source: zoomSource, area: cardsArea, progress: 0)
+            ))
+            .zIndex(1)
         }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { cardsArea = $0 }
+    }
+
+    private static let zoomSpring = Animation.spring(response: 0.38, dampingFraction: 1)
+
+    private func open(_ id: String, from frame: CGRect) {
+        zoomSource = frame
+        withAnimation(Self.zoomSpring) { openCard = id }
+    }
+
+    private func closeCard() {
+        // The screen dims as the card starts back, not once it is gone.
+        ScreenBrightness.shared.restore()
+        withAnimation(Self.zoomSpring) { openCard = nil }
     }
 
     private func startMembership() {

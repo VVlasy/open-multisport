@@ -33,4 +33,5 @@
     <string name="watch_photo_rejected_detail">Fotografija na kartici je odbijena. Promijenite je na telefonu i kod će se vratiti čim nova bude učitana.</string>
     <string name="watch_photo_pending_title">Fotografija čeka provjeru</string>
     <string name="watch_photo_pending_detail">Vaša fotografija još nije provjerena. Do tada koristite karticu na telefonu.</string>
+    <string name="wallet_title">Kartice</string>
 </resources>

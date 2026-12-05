@@ -356,3 +356,9 @@
 "Other card" = "Друга карта";
 "Any card with a QR code or barcode on it." = "Всяка карта с QR код или баркод.";
 "Already in your wallet." = "Вече е в портфейла ви.";
+
+"Type" = "Тип";
+"Note" = "Бележка";
+"Card settings" = "Настройки на картата";
+"No such card" = "Няма такава карта";
+"A fixed code, stored only on this phone and sent to your watch." = "Фиксиран код, съхраняван само на този телефон и изпращан към часовника.";

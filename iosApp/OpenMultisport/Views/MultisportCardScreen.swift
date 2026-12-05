@@ -422,7 +422,7 @@ struct MultisportCodePage: View {
     @EnvironmentObject private var model: CardModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
-    @State private var previousBrightness: CGFloat?
+    @State private var brightnessToken: Int?
 
     var body: some View {
         NavigationStack {
@@ -471,13 +471,11 @@ struct MultisportCodePage: View {
         // The same brightness rule as the card screen: it is a reader's page.
         .onAppear {
             guard cardFullBrightness else { return }
-            previousBrightness = UIScreen.main.brightness
-            UIScreen.main.brightness = 1.0
+            brightnessToken = ScreenBrightness.shared.raise()
         }
         .onDisappear {
-            guard let previousBrightness else { return }
-            UIScreen.main.brightness = previousBrightness
-            self.previousBrightness = nil
+            if let brightnessToken { ScreenBrightness.shared.restore(raisedBy: brightnessToken) }
+            brightnessToken = nil
         }
     }
 }

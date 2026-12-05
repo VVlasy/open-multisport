@@ -7,14 +7,15 @@ struct CardScreen: View {
     @EnvironmentObject private var connectivity: PhoneConnectivity
     /// Back to the wallet. Nil when the screen stands on its own.
     var onBack: (() -> Void)?
-    @State private var previousBrightness: CGFloat?
     @State private var showElsewhereSheet = false
+    @State private var showCardSettings = false
     /// So the sheet announces itself once per arrival at the state, not on
     /// every return to this tab.
     @State private var showCardSetup = false
     @State private var showPhotoChange = false
     @State private var rejectedAvatarItem: PhotosPickerItem?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
+    @State private var brightnessToken: Int?
     @Environment(\.appTheme) private var appTheme
 
     var body: some View {
@@ -45,6 +46,11 @@ struct CardScreen: View {
                         Text(verbatim: CardTypes.account.name)
                             .font(.largeTitle.bold())
                         Spacer()
+                        Button { showCardSettings = true } label: {
+                            Image(systemName: "gearshape")
+                                .font(.title2)
+                        }
+                        .accessibilityLabel(Text("Card settings"))
                     }
 
                     if let snapshot = model.snapshot,
@@ -131,6 +137,19 @@ struct CardScreen: View {
                         }
                     }
                 }
+                // The MultiSport look keeps the bar, so its settings live up there.
+                if appTheme == .multisport {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showCardSettings = true } label: {
+                            Image(systemName: "gearshape")
+                        }
+                        .accessibilityLabel(Text("Card settings"))
+                    }
+                }
+            }
+            // This card's own page of Settings, the same one Settings opens.
+            .sheet(isPresented: $showCardSettings) {
+                SettingsScreen(onClose: { showCardSettings = false }, initialCard: CardTypes.account.id)
             }
             .sheet(isPresented: $showElsewhereSheet) {
                 CardElsewhereSheet(onSetUp: {
@@ -361,17 +380,19 @@ struct CardScreen: View {
     /// is the user's screen, so it is their call. Default on.
     private func raiseBrightness() {
         guard cardFullBrightness else { return }
-        previousBrightness = UIScreen.main.brightness
-        UIScreen.main.brightness = 1.0
+        brightnessToken = ScreenBrightness.shared.raise()
     }
 
     /// Consumes the captured value, so only a raise that actually took one can
     /// restore it. Without that, turning the setting off left the last captured
     /// brightness to be re-applied on every exit.
+    ///
+    /// Only this screen's own raise: the card is usually back in its tile and
+    /// the brightness on its way down long before this runs, and a card opened
+    /// again in the meantime has raised it anew.
     private func restoreBrightness() {
-        guard let previousBrightness else { return }
-        UIScreen.main.brightness = previousBrightness
-        self.previousBrightness = nil
+        if let brightnessToken { ScreenBrightness.shared.restore(raisedBy: brightnessToken) }
+        brightnessToken = nil
     }
 }
 

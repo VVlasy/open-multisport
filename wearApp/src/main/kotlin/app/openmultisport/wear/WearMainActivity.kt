@@ -12,7 +12,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import app.openmultisport.link.Appearance
 import app.openmultisport.link.Localization
 import app.openmultisport.wear.ui.LocalWatchPalette
-import app.openmultisport.wear.ui.WatchCardScreen
+import app.openmultisport.wear.ui.WatchWalletScreen
 import app.openmultisport.wear.ui.watchColorScheme
 import app.openmultisport.wear.ui.watchPalette
 import kotlinx.coroutines.flow.drop
@@ -45,7 +45,7 @@ class WearMainActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalWatchPalette provides watchPalette(theme)) {
                 MaterialTheme(colorScheme = watchColorScheme(theme)) {
-                    WatchCardScreen(model)
+                    WatchWalletScreen(model)
                 }
             }
         }

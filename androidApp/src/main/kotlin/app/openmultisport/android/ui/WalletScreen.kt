@@ -1,5 +1,11 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
 import app.openmultisport.android.cards.CardTypes
 import app.openmultisport.android.cards.CardType
 import app.openmultisport.android.cards.CardTypeBadge
@@ -88,9 +94,16 @@ enum class AddCardChoice { SCAN, MANUAL, MEMBERSHIP }
 @Composable
 fun WalletScreen(
     viewModel: CardViewModel,
-    onOpenMembership: () -> Unit,
-    onOpenLocal: (LocalCard) -> Unit,
+    /** With the tapped tile's bounds in the window: the card opens out of it. */
+    onOpenMembership: (Rect) -> Unit,
+    onOpenLocal: (LocalCard, Rect) -> Unit,
     onAdd: () -> Unit,
+    /**
+     * The card open over the wallet, by its tile key, and how far open it is
+     * (0 to 1): the rest of the stack slides down off the screen with it.
+     */
+    openKey: String? = null,
+    openProgress: () -> Float = { 0f },
 ) {
     val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
@@ -165,13 +178,13 @@ fun WalletScreen(
                             title = card.name,
                             subtitle = card.note.ifBlank { symbologyLabel(card.symbology) },
                             trailing = null,
-                            onClick = { onOpenLocal(card) },
+                            onClick = { onOpenLocal(card, it) },
                         ),
                     )
                 }
             }
             if (tiles.isNotEmpty()) {
-                CardStack(tiles)
+                CardStack(tiles, openKey, openProgress)
             }
             if (!isSignedIn && localCards.isEmpty()) {
                 EmptyState(
@@ -343,7 +356,8 @@ private data class WalletTile(
     val title: String,
     val subtitle: String,
     val trailing: String?,
-    val onClick: () -> Unit,
+    /** With the tile's bounds in the window, so the card can open out of it. */
+    val onClick: (Rect) -> Unit,
     val artUrl: String? = null,
     val plan: String? = null,
 )
@@ -355,18 +369,35 @@ private data class WalletTile(
  * to read a code from.
  */
 @Composable
-private fun CardStack(tiles: List<WalletTile>) {
+private fun CardStack(tiles: List<WalletTile>, openKey: String?, openProgress: () -> Float) {
     val peek = 76.dp
+    // Opening a card clears the way the Wallet app does: the tapped card stays
+    // where it is to grow out of, and every other card slides down off the
+    // bottom of the screen, nearest first; closing brings them back up as the
+    // card shrinks into its place. Moved in the draw phase, off the zoom's own
+    // progress, so the stack and the card are one motion.
+    val screenHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val openIndex = tiles.indexOfFirst { it.key == openKey }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // A card is as tall as its width makes it - see CARD_ASPECT.
         val cardHeight = maxWidth / CARD_ASPECT
         Box(Modifier.fillMaxWidth().height(cardHeight + peek * (tiles.size - 1))) {
             tiles.forEachIndexed { index, tile ->
                 key(tile.key) {
+                    val away = openIndex >= 0 && index != openIndex
+                    // Each card a beat behind the one nearer the opened card.
+                    val lag = 0.06f * (kotlin.math.abs(index - openIndex) - 1).coerceAtLeast(0)
                     WalletCard(
                         tile = tile,
                         height = cardHeight,
-                        modifier = Modifier.offset(y = peek * index),
+                        modifier = Modifier
+                            .offset(y = peek * index)
+                            .graphicsLayer {
+                                if (away) {
+                                    val p = ((openProgress() - lag) / (1f - lag)).coerceIn(0f, 1f)
+                                    translationY = screenHeight * p
+                                }
+                            },
                     )
                 }
             }
@@ -389,6 +420,7 @@ private const val CARD_ASPECT = 85.60f / 53.98f
 private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifier) {
     val top = tile.colour
     val bottom = lerp(tile.colour, Color.Black, 0.28f)
+    var bounds by remember { mutableStateOf(Rect.Zero) }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
@@ -397,7 +429,8 @@ private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifi
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clickable(onClick = tile.onClick),
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .clickable { tile.onClick(bounds) },
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
             if (tile.artUrl != null) {

@@ -33,4 +33,5 @@
     <string name="watch_photo_rejected_detail">Снимката на картата беше отхвърлена. Сменете я на телефона и кодът ще се върне тук веднага щом новата бъде качена.</string>
     <string name="watch_photo_pending_title">Снимката чака проверка</string>
     <string name="watch_photo_pending_detail">Снимката ви още не е проверена. Дотогава ползвайте картата на телефона.</string>
+    <string name="wallet_title">Карти</string>
 </resources>

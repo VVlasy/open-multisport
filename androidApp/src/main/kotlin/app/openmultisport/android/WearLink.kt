@@ -1,6 +1,8 @@
 package app.openmultisport.android
 
 import android.content.Context
+import app.openmultisport.android.cards.CardTypes
+import app.openmultisport.android.cards.DefaultCard
 import app.openmultisport.core.OpenMultisportClient
 import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardSnapshot
@@ -126,6 +128,7 @@ class WearLink private constructor(context: Context) {
         prefs.edit().apply { LEGACY_KEYS.forEach(::remove) }.apply()
         runCatching { capabilityClient.addListener(capabilityListener, WearKeys.WEAR_CAPABILITY) }
         scope.launch { refreshWatchFacts() }
+        sendWallet()
     }
 
     suspend fun refreshWatchFacts() {
@@ -267,6 +270,40 @@ class WearLink private constructor(context: Context) {
      */
     fun sendPreferences() {
         scope.launch { putItem(WearKeys.PREFERENCES_PATH) { common() } }
+    }
+
+    /**
+     * Tells the watch the whole wallet: the person's own cards, the default
+     * card and the account card's type. Called whenever any of it changes,
+     * and once per launch - the item is retained, so a watch that is away
+     * gets it when it is next in range.
+     */
+    fun sendWallet() {
+        val cards = CoreEnvironment.localCards(app).list()
+        val defaultCard = DefaultCard.stored(app) ?: ""
+        val account = CardTypes.account(CoreEnvironment.providerChoice(app)).id
+        scope.launch {
+            putItem(WearKeys.WALLET_PATH) {
+                putLong(WearKeys.SYNCED_AT, System.currentTimeMillis())
+                putDataMapArrayList(
+                    WearKeys.WALLET_CARDS,
+                    ArrayList(
+                        cards.map { card ->
+                            DataMap().apply {
+                                putString(WearKeys.CARD_ID, card.id)
+                                putString(WearKeys.CARD_NAME, card.name)
+                                putString(WearKeys.CARD_PAYLOAD, card.payload)
+                                putString(WearKeys.CARD_SYMBOLOGY, card.symbology.name)
+                                putString(WearKeys.CARD_NOTE, card.note)
+                                putString(WearKeys.CARD_COLOR, card.colorHex)
+                            }
+                        },
+                    ),
+                )
+                putString(WearKeys.WALLET_DEFAULT, defaultCard)
+                putString(WearKeys.WALLET_ACCOUNT, account)
+            }
+        }
     }
 
     private fun DataMap.fill(payload: Map<String, Any>) {

@@ -24,6 +24,9 @@ class WearListenerService : WearableListenerService() {
                 path == WearKeys.CARD_PATH ->
                     receiver.handle(DataMapItem.fromDataItem(event.dataItem).dataMap)
                 // Language and look alone, with no card in them.
+                // The person's own cards and which one opens first.
+                path == WearKeys.WALLET_PATH ->
+                    receiver.adoptWallet(DataMapItem.fromDataItem(event.dataItem).dataMap)
                 path == WearKeys.PREFERENCES_PATH ->
                     receiver.adoptPreferences(DataMapItem.fromDataItem(event.dataItem).dataMap)
             }

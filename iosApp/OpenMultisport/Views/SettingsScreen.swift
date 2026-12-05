@@ -11,16 +11,19 @@ struct SettingsScreen: View {
     var onClose: (() -> Void)?
     /// Starts adding a membership card, for the row offered while signed out.
     var onAddMembership: (() -> Void)?
+    /// A card whose own page to open straight away: the card screen's
+    /// "Card settings" button lands here. A wallet entry id.
+    var initialCard: String?
+    /// The card pages pushed, by wallet entry id.
+    @State private var path: [String] = []
+    @State private var editingCard: LocalCard?
+    @State private var removingCard: LocalCard?
     @State private var provider = CoreEnvironment.provider
     @State private var region = CoreEnvironment.region ?? "cz"
-    @State private var marketingConsent = false
-    @State private var systemConsent = false
-    @State private var consentsLoaded = false
-    @State private var consentError: String?
+    @State private var confirmingSignOut = false
     @State private var showPhotoChange = false
     @State private var deviceMatching: String?
     @State private var smsViaEmail: String?
-    @State private var showWatchDetails = false
     @State private var showRegistrationDetails = false
 
     /// Ten taps on the installation id, the usual way in. Sticky once found,
@@ -51,8 +54,10 @@ struct SettingsScreen: View {
     @State private var showCardSetup = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
+                cardsSection
+
                 Section {
                     Toggle("Full brightness on card screen", isOn: $cardFullBrightness)
 
@@ -62,8 +67,185 @@ struct SettingsScreen: View {
                             Text(language.endonym).tag(language.code)
                         }
                     }
+                } header: {
+                    Text("General")
+                }
 
-                    if model.isSignedIn, provider == .multisport {
+                garminSection
+
+                // Without an account there is no card page to hold the
+                // registration, but the developer tools still want it.
+                if !model.isSignedIn, developerMode {
+                    registrationSection
+                }
+
+                if developerMode {
+                    developerSection
+                }
+
+                aboutSection
+            }
+            .navigationTitle("Settings")
+            .navigationDestination(for: String.self) { id in
+                cardPage(id)
+            }
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: onClose)
+                    }
+                }
+            }
+            .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+            .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
+            .sheet(item: $editingCard) { card in LocalCardEditor(initial: card) }
+            .confirmationDialog(
+                "Remove card",
+                isPresented: Binding(get: { removingCard != nil }, set: { if !$0 { removingCard = nil } }),
+                titleVisibility: .visible,
+                presenting: removingCard
+            ) { card in
+                Button("Remove card", role: .destructive) {
+                    path.removeAll { $0 == card.id }
+                    model.deleteLocalCard(id: card.id)
+                    removingCard = nil
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { card in
+                Text("Remove \(card.name)? The code is stored only on this phone.")
+            }
+            .task { await loadDeviceInfo() }
+            // A card that goes - signed out, removed - takes its page with it.
+            .onChange(of: model.walletEntries.map(\.id)) { _, ids in
+                path.removeAll { !ids.contains($0) }
+            }
+            .onAppear {
+                if let initialCard, path.isEmpty, model.walletEntries.contains(where: { $0.id == initialCard }) {
+                    path = [initialCard]
+                }
+            }
+        }
+    }
+
+    // MARK: - Cards
+
+    /// Every card in the wallet, each a row into its own page, and which one
+    /// opens first. Settings that belong to one card live on that card's
+    /// page; this page keeps what is the app's.
+    @ViewBuilder
+    private var cardsSection: some View {
+        Section {
+            ForEach(model.walletEntries) { entry in
+                NavigationLink(value: entry.id) {
+                    HStack(spacing: 12) {
+                        cardBadge(entry)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: entry.type.isAccount ? entry.type.name : entry.title)
+                            let detail = entry.type.isAccount ? entry.title : entry.subtitle
+                            if !detail.isEmpty {
+                                Text(verbatim: detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Signed out, the membership slot in the wallet is empty, and
+            // this is the second place to fill it from.
+            if !model.isSignedIn, let onAddMembership {
+                Button(action: onAddMembership) {
+                    Label("Add a membership card", systemImage: "person.crop.circle.badge.plus")
+                }
+            }
+
+            if cardChoices.count > 1 {
+                Picker("Default card", selection: defaultCardChoice) {
+                    ForEach(cardChoices, id: \.id) { choice in
+                        Text(verbatim: choice.name).tag(choice.id)
+                    }
+                }
+            }
+        } header: {
+            Text("Cards")
+        } footer: {
+            if cardChoices.count > 1 {
+                Text("Opens first in the app and on the watch. The watch lists the other cards behind it.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func cardBadge(_ entry: WalletEntry) -> some View {
+        if let local = entry.local {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(local.tileColour)
+                .frame(width: 30, height: 30)
+                .overlay(Image(systemName: entry.type.symbol).font(.footnote).foregroundStyle(.white))
+        } else {
+            entry.type.badge(size: 30)
+        }
+    }
+
+    /// One card's own page: its account for a provider's card, its code and
+    /// its removal for a card of the person's own.
+    @ViewBuilder
+    private func cardPage(_ id: String) -> some View {
+        if let entry = model.walletEntries.first(where: { $0.id == id }) {
+            if let card = entry.local {
+                localCardPage(card)
+            } else {
+                membershipPage(entry)
+            }
+        } else {
+            ContentUnavailableView("No such card", systemImage: "creditcard")
+        }
+    }
+
+    private func localCardPage(_ card: LocalCard) -> some View {
+        Form {
+            Section {
+                LabeledContent("Name", value: card.name)
+                LabeledContent("Code") {
+                    Text(card.payload)
+                        .font(.system(.body, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+                LabeledContent("Type", value: symbologyLabel(card.symbology))
+                if !card.note.isEmpty {
+                    LabeledContent("Note", value: card.note)
+                }
+            } footer: {
+                Text("A fixed code, stored only on this phone and sent to your watch.")
+            }
+
+            Section {
+                Button {
+                    editingCard = card
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    removingCard = card
+                } label: {
+                    Label("Remove card", systemImage: "trash")
+                }
+            }
+        }
+        .navigationTitle(card.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The provider account's page: everything that belongs to the account
+    /// and its card - region, photo, registration, removing it.
+    private func membershipPage(_ entry: WalletEntry) -> some View {
+        Form {
+            if provider == .multisport {
+                Section {
                         Picker("Region", selection: $region) {
                             ForEach(CoreEnvironment.regions, id: \.code) { r in
                                 Text(r.displayName).tag(r.code)
@@ -80,60 +262,12 @@ struct SettingsScreen: View {
                                 model.replaceClient(CoreEnvironment.rebuildClient())
                             }
                         }
-                    }
                 } header: {
-                    Text("General")
+                    Text("Region")
                 } footer: {
-                    if model.isSignedIn, provider == .multisport {
-                        Text("The country your membership account belongs to. Changing it signs you out.")
-                    }
+                    Text("The country your membership account belongs to. Changing it signs you out.")
                 }
-
-                if cardChoices.count > 1 {
-                    Section {
-                        Picker("Default card", selection: defaultCardChoice) {
-                            ForEach(cardChoices, id: \.id) { choice in
-                                Text(verbatim: choice.name).tag(choice.id)
-                            }
-                        }
-                    } header: {
-                        Text("Cards")
-                    } footer: {
-                        Text("Opens first in the app and on the watch. The watch lists the other cards behind it.")
-                    }
-                }
-
-                // Signed out, the membership slot in the wallet is empty, and
-                // this is the second place to fill it from.
-                if !model.isSignedIn, let onAddMembership {
-                    Section {
-                        Button(action: onAddMembership) {
-                            Label("Add a membership card", systemImage: "person.crop.circle.badge.plus")
-                        }
-                    } header: {
-                        Text("Membership card")
-                    }
-                }
-
-                // Signed out, most of this page is dead controls - consents
-                // and photos belong to an account, the watch belongs to a card.
-                // What remains is what actually works: general preferences and
-                // this device's own identity.
-                if model.isSignedIn {
-                    Section {
-                        Toggle("Marketing", isOn: $marketingConsent)
-                            .onChange(of: marketingConsent) { old, _ in saveConsents(revertingTo: old, .marketing) }
-                        Toggle("System", isOn: $systemConsent)
-                            .onChange(of: systemConsent) { old, _ in saveConsents(revertingTo: old, .system) }
-                    } header: {
-                        Text("Notifications")
-                    } footer: {
-                        if let consentError {
-                            Text(consentError).foregroundStyle(.red)
-                        } else {
-                            Text("Controls which push notifications the backend sends.")
-                        }
-                    }
+            }
 
                     // No card on this device, no face to change - the call
                     // carries the installation id, and there isn't one. The
@@ -211,45 +345,24 @@ struct SettingsScreen: View {
                         .id(avatarRevision)
                     }
 
-                    watchSection
-                    garminSection
-                }
+            registrationSection
 
-                if model.isSignedIn || developerMode {
-                    registrationSection
-                }
-
-                if developerMode {
-                    developerSection
-                }
-
-                aboutSection
-
-                if model.isSignedIn {
-                    Section {
-                        Button("Sign out", role: .destructive) {
-                            Task { await signOut() }
-                        }
-                    } header: {
-                        Text("Membership card")
-                    } footer: {
-                        Text("Signed in to \(provider.displayName). Signing out removes this card from the phone and the watch.")
-                    }
+            Section {
+                Button("Remove card", role: .destructive) {
+                    confirmingSignOut = true
                 }
             }
-            .navigationTitle("Settings")
-            .toolbar {
-                if let onClose {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", action: onClose)
-                    }
-                }
-            }
-            .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
-            .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
-            .task { await loadConsents() }
-            .task { await loadDeviceInfo() }
         }
+        .confirmationDialog("Remove card", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+            // Removing the account's card is signing out: the card goes from
+            // the phone and the watch, and signing in again brings it back.
+            Button("Remove card", role: .destructive) {
+                Task { await signOut() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .navigationTitle(entry.type.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - Default card
@@ -277,123 +390,6 @@ struct SettingsScreen: View {
                 connectivity.sendPreferences()
             }
         )
-    }
-
-    // MARK: - Apple Watch
-
-    @ViewBuilder
-    private var watchSection: some View {
-        Section {
-            watchStatusPanel
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-
-            DisclosureGroup("Connection details", isExpanded: $showWatchDetails) {
-                watchDetails
-            }
-        } header: {
-            Text("Apple Watch")
-        } footer: {
-            // Where a Form puts explanations, from the same value the panel
-            // reads, so the two cannot disagree.
-            Text(watchStatus.explanation)
-        }
-    }
-
-    /// The one fact this section leads with: whether the watch can show the
-    /// code, and if not, why. Every watch with the app mirrors this iPhone.
-    private struct WatchStatus {
-        let symbol: String
-        let tint: Color
-        let title: String
-        var caption: String?
-        var captionSymbol: String?
-        let explanation: String
-    }
-
-    /// Computed on every render, never cached in `@State`: the device binding
-    /// and the photo status are computed reads that change without anything
-    /// publishing, so a stored copy would sit there being wrong.
-    private var watchStatus: WatchStatus {
-        if let block = WatchBlock.current(model: model, connectivity: connectivity) {
-            return WatchStatus(symbol: block.symbol, tint: block.tint, title: block.title, explanation: block.detail)
-        }
-        return WatchStatus(
-            symbol: "applewatch",
-            tint: .accentColor,
-            title: L("Your watch shows the code too"),
-            caption: watchContactCaption,
-            captionSymbol: "applewatch.radiowaves.left.and.right",
-            explanation: L("Every watch with the app gets this card and shows the same code as this iPhone, with or without the iPhone nearby.")
-        )
-    }
-
-    @ViewBuilder
-    private var watchStatusPanel: some View {
-        let status = watchStatus
-        SectionStatusPanel(
-            tint: status.tint,
-            title: status.title,
-            caption: status.caption,
-            captionSymbol: status.captionSymbol
-        ) {
-            Image(systemName: status.symbol)
-        }
-    }
-
-    /// The same words the card screen uses, and only when there is a date.
-    private var watchContactCaption: String? {
-        guard let seen = connectivity.lastWatchContactAt else { return nil }
-        return L("Checked in \(seen.formatted(.relative(presentation: .named).locale(Localization.locale)))")
-    }
-
-    /// The diagnostics, behind a disclosure. None of it is a health signal and
-    /// none of it is presented as one.
-    @ViewBuilder
-    private var watchDetails: some View {
-        LabeledContent("Watch app") {
-            if !connectivity.hasActivatedSession {
-                StatusPill(text: L("Checking"), color: .secondary)
-            } else if !connectivity.isWatchPaired {
-                StatusPill(text: L("No watch paired"), systemImage: "applewatch.slash", color: .secondary)
-            } else if connectivity.isWatchAppInstalled {
-                StatusPill(text: L("Installed"), systemImage: "applewatch", color: .green)
-            } else {
-                StatusPill(text: L("Not installed"), systemImage: "applewatch.slash", color: .orange)
-            }
-        }
-
-        LabeledContent("Watch app open now") {
-            // No colour. "No" is the normal, healthy reading for a watch on a
-            // wrist - reachability is only true while the watch app is
-            // frontmost - and the old green/grey pair dressed the ordinary case
-            // up as a fault.
-            connectivity.isWatchReachable ? Text("Yes") : Text("No")
-                .foregroundStyle(.secondary)
-        }
-
-        LabeledContent("Last watch contact") {
-            if let seen = connectivity.lastWatchContactAt {
-                Text(seen, format: .relative(presentation: .named))
-            } else {
-                Text("Not yet").foregroundStyle(.secondary)
-            }
-        }
-
-        LabeledContent("Card sent to watch") {
-            // Both facts survive a relaunch now - the contact stamp in secure
-            // storage, the send time in UserDefaults - and both are
-            // forgotten on sign-out, because they describe an account's watch
-            // and not this phone's.
-            if let synced = connectivity.lastSyncedAt {
-                Text(synced, format: .dateTime.day().month().hour().minute())
-            } else {
-                Text("Not yet").foregroundStyle(.secondary)
-            }
-        }
-
-        Text("\"Watch app open now\" is only yes while \(Brand.name) is on screen on the watch. Checking in from your wrist does not need it.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
     }
 
     // MARK: - Garmin
@@ -902,53 +898,6 @@ struct SettingsScreen: View {
         // explaining a card that no longer has an owner. `client.signOut()`
         // forgets the custody stamp, so signing in again starts clean.
         await model.signOut()
-    }
-
-    private func loadConsents() async {
-        guard !consentsLoaded else { return }
-        guard let result = try? await model.client.loadNotificationConsents(),
-              let consents = result.successOrNull as? NotificationConsents else { return }
-        marketingConsent = consents.marketing
-        systemConsent = consents.system
-        consentsLoaded = true
-    }
-
-    private enum Consent { case marketing, system }
-
-    /// Writes the consents, and puts the switch back if the server refused.
-    ///
-    /// It used to be `_ = try? await ...`, which discarded the result twice
-    /// over: the client turns a failure into an `Outcome` rather than a throw,
-    /// so `try?` catches nothing and `_ =` drops the value. A 500 left the
-    /// switch showing a decision the account never took - which is worse than
-    /// no switch, because it reads as saved.
-    private func saveConsents(revertingTo previous: Bool, _ which: Consent) {
-        guard consentsLoaded else { return }
-        Task {
-            consentError = nil
-            // Boxed: the parameters are Kotlin `Boolean?`, so a caller that is
-            // not recording a decision can pass nil and leave the stored
-            // consent alone. This screen is recording one, so it sends both.
-            // Both, always: this screen is recording a decision, and a decision
-            // is both switches. The client no longer takes a half-set pair.
-            let result = try? await model.client.setNotificationConsents(
-                marketing: marketingConsent,
-                system: systemConsent
-            )
-            guard let result, result.isSuccess else {
-                consentsLoaded = false
-                switch which {
-                case .marketing: marketingConsent = previous
-                case .system: systemConsent = previous
-                }
-                consentsLoaded = true
-                // `Outcome` bridges with `isSuccess` but no message accessor;
-                // the words live on the Failure case.
-                consentError = (result as? OutcomeFailure)?.message
-                    ?? L("Could not save that. Check your connection and try again.")
-                return
-            }
-        }
     }
 
     /// Which install the card is registered to, as far as this device knows

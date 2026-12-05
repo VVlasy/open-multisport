@@ -11,9 +11,10 @@ struct LocalCardScreen: View {
     let card: LocalCard
     var onBack: () -> Void
     @State private var showEditor = false
+    @State private var showCardSettings = false
     @State private var showDeleteConfirm = false
-    @State private var previousBrightness: CGFloat?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
+    @State private var brightnessToken: Int?
 
     var body: some View {
         NavigationStack {
@@ -42,15 +43,17 @@ struct LocalCardScreen: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button { showEditor = true } label: { Label("Edit", systemImage: "pencil") }
-                        Button(role: .destructive) { showDeleteConfirm = true } label: {
-                            Label("Remove card", systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
+                    Button { showCardSettings = true } label: {
+                        Image(systemName: "gearshape")
                     }
+                    .accessibilityLabel(Text("Card settings"))
                 }
+            }
+            // This card's own page of Settings - edit, remove - the same one
+            // Settings opens. A removal there takes the card from the wallet,
+            // and the wallet closes this screen.
+            .sheet(isPresented: $showCardSettings) {
+                SettingsScreen(onClose: { showCardSettings = false }, initialCard: card.id)
             }
             .sheet(isPresented: $showEditor) {
                 LocalCardEditor(initial: card)
@@ -88,14 +91,14 @@ struct LocalCardScreen: View {
 
     private func raiseBrightness() {
         guard cardFullBrightness else { return }
-        previousBrightness = UIScreen.main.brightness
-        UIScreen.main.brightness = 1.0
+        brightnessToken = ScreenBrightness.shared.raise()
     }
 
+    /// Only this screen's own raise: the card is usually back in its tile and
+    /// the brightness on its way down long before this runs.
     private func restoreBrightness() {
-        guard let previousBrightness else { return }
-        UIScreen.main.brightness = previousBrightness
-        self.previousBrightness = nil
+        if let brightnessToken { ScreenBrightness.shared.restore(raisedBy: brightnessToken) }
+        brightnessToken = nil
     }
 }
 
