@@ -17,12 +17,6 @@ struct CardScreen: View {
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     @Environment(\.appTheme) private var appTheme
 
-    private var appMark: some View {
-        Image("AppMark")
-            .resizable()
-            .scaledToFit()
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -45,18 +39,8 @@ struct CardScreen: View {
                             .accessibilityLabel(Text("Cards"))
                         }
                         // This is the provider's card, so the masthead is
-                        // the provider's: its card art and its name, not the
-                        // app's. The app's own mark is the fallback until the
-                        // art has downloaded.
-                        Group {
-                            if let art = model.snapshot?.card.imageUrl.flatMap(URL.init(string:)) {
-                                CachedRemoteImage(url: art, contentMode: .fill) { appMark }
-                                    .frame(width: 53, height: 34)
-                            } else {
-                                appMark.frame(width: 34, height: 34)
-                            }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        // the provider's name alone - no picture: the card
+                        // art is right below, and twice is once too many.
                         Text(verbatim: CoreEnvironment.provider.displayName)
                             .font(.largeTitle.bold())
                         Spacer()
@@ -404,17 +388,10 @@ struct CountdownLabel: View {
                 label("exclamationmark.triangle", L("Expired - refresh to get a new code"))
                     .foregroundStyle(.orange)
             } else if refreshesEverySecond {
-                // The same line the watch shows: when the code redraws. A
-                // TimelineView so only this row ticks each second - the code
-                // itself stays on its 5-second cadence.
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.clockwise")
-                        Text("\(String(refreshCountdown(at: context.date)))s")
-                            .monospacedDigit()
-                    }
-                }
-                .foregroundStyle(.secondary)
+                // Nothing under a live code. It redraws by itself every few
+                // seconds, and a ticking number under it was one more thing
+                // to read at a turnstile - the watch dropped it too.
+                EmptyView()
             } else if let remaining = code.secondsRemaining?.intValue {
                 label("clock", L("New code in \(String(remaining))s"))
                     .foregroundStyle(.secondary)
@@ -425,12 +402,6 @@ struct CountdownLabel: View {
             }
         }
         .font(.footnote)
-    }
-
-    /// Whole seconds until the next redraw, pinned at zero between fires.
-    private func refreshCountdown(at date: Date) -> Int {
-        guard let nextRefreshAt else { return 0 }
-        return max(0, Int(nextRefreshAt.timeIntervalSince(date).rounded(.up)))
     }
 
     private func label(_ symbol: String, _ text: String) -> some View {

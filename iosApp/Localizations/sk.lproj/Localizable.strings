@@ -351,3 +351,8 @@
 /* Default card (Settings) */
 "Default card" = "Predvolená karta";
 "Opens first in the app and on the watch. The watch lists the other cards behind it." = "Otvorí sa ako prvá v aplikácii aj na hodinkách. Hodinky za ňou zobrazia zoznam ostatných kariet.";
+
+/* Add a card: known types */
+"Other card" = "Iná karta";
+"Any card with a QR code or barcode on it." = "Akákoľvek karta s QR kódom alebo čiarovým kódom.";
+"Already in your wallet." = "Už je vo vašej peňaženke.";

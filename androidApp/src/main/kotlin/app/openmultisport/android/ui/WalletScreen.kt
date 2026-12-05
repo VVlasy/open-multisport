@@ -1,5 +1,12 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
 import app.openmultisport.android.CachedRemoteImage
@@ -235,27 +242,41 @@ fun AddCardChooser(
     onChoose: (AddCardChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // The kinds of card the app knows by name, each with its own way in,
+    // then "Other" for any card with a fixed code on it - one step further.
+    var showOther by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_card_title)) },
+        title = { Text(stringResource(if (showOther) R.string.add_card_other else R.string.add_card_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ChoiceCard(
-                    Icons.Default.AddAPhoto,
-                    stringResource(R.string.add_card_scan),
-                    stringResource(R.string.add_card_scan_detail),
-                ) { onChoose(AddCardChoice.SCAN) }
-                ChoiceCard(
-                    Icons.Default.Keyboard,
-                    stringResource(R.string.add_card_manual),
-                    stringResource(R.string.add_card_manual_detail),
-                ) { onChoose(AddCardChoice.MANUAL) }
-                if (offerMembership) {
+                if (showOther) {
                     ChoiceCard(
-                        Icons.Default.Login,
-                        stringResource(R.string.add_card_membership, providerName),
-                        stringResource(R.string.add_card_membership_detail, providerName),
+                        Icons.Default.AddAPhoto,
+                        stringResource(R.string.add_card_scan),
+                        stringResource(R.string.add_card_scan_detail),
+                    ) { onChoose(AddCardChoice.SCAN) }
+                    ChoiceCard(
+                        Icons.Default.Keyboard,
+                        stringResource(R.string.add_card_manual),
+                        stringResource(R.string.add_card_manual_detail),
+                    ) { onChoose(AddCardChoice.MANUAL) }
+                } else {
+                    // A placeholder icon until the card types have their own.
+                    ChoiceCard(
+                        Icons.Default.DirectionsRun,
+                        providerName,
+                        stringResource(
+                            if (offerMembership) R.string.add_card_membership_detail else R.string.add_card_already_added,
+                            providerName,
+                        ),
+                        enabled = offerMembership,
                     ) { onChoose(AddCardChoice.MEMBERSHIP) }
+                    ChoiceCard(
+                        Icons.Default.QrCode2,
+                        stringResource(R.string.add_card_other),
+                        stringResource(R.string.add_card_other_detail),
+                    ) { showOther = true }
                     Text(
                         stringResource(R.string.add_card_membership_disclaimer, stringResource(R.string.app_title), providerName),
                         style = MaterialTheme.typography.bodySmall,
@@ -265,19 +286,24 @@ fun AddCardChooser(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
+        confirmButton = {
+            TextButton(onClick = { if (showOther) showOther = false else onDismiss() }) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        },
     )
 }
 
 @Composable
-private fun ChoiceCard(icon: ImageVector, title: String, detail: String, onClick: () -> Unit) {
+private fun ChoiceCard(icon: ImageVector, title: String, detail: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.45f)
             .padding(vertical = 10.dp, horizontal = 4.dp),
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
@@ -311,20 +337,28 @@ private data class WalletTile(
 @Composable
 private fun CardStack(tiles: List<WalletTile>) {
     val peek = 76.dp
-    val cardHeight = CARD_HEIGHT
-    Box(Modifier.fillMaxWidth().height(cardHeight + peek * (tiles.size - 1))) {
-        tiles.forEachIndexed { index, tile ->
-            key(tile.key) {
-                WalletCard(
-                    tile = tile,
-                    modifier = Modifier.offset(y = peek * index),
-                )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // A card is as tall as its width makes it - see CARD_ASPECT.
+        val cardHeight = maxWidth / CARD_ASPECT
+        Box(Modifier.fillMaxWidth().height(cardHeight + peek * (tiles.size - 1))) {
+            tiles.forEachIndexed { index, tile ->
+                key(tile.key) {
+                    WalletCard(
+                        tile = tile,
+                        height = cardHeight,
+                        modifier = Modifier.offset(y = peek * index),
+                    )
+                }
             }
         }
     }
 }
 
-private val CARD_HEIGHT = 208.dp
+/**
+ * ID-1, the size of a bank card - 85.60 by 53.98 mm. The provider's card art
+ * is drawn to it, so anything else either crops it or stretches it.
+ */
+private const val CARD_ASPECT = 85.60f / 53.98f
 
 /**
  * A card drawn the size of a card. The name and glyph sit in the top strip,
@@ -332,17 +366,17 @@ private val CARD_HEIGHT = 208.dp
  * the strip is seen only on the last card, so it carries nothing that matters.
  */
 @Composable
-private fun WalletCard(tile: WalletTile, modifier: Modifier = Modifier) {
+private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifier) {
     val top = tile.colour
     val bottom = lerp(tile.colour, Color.Black, 0.28f)
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
         contentColor = Color.White,
         shadowElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(CARD_HEIGHT)
+            .height(height)
             .clickable(onClick = tile.onClick),
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
@@ -359,13 +393,46 @@ private fun WalletCard(tile: WalletTile, modifier: Modifier = Modifier) {
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.5f),
-                            0.4f to Color.Transparent,
-                            0.6f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.5f),
+                            0.45f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.6f),
                         ),
                     ),
                 )
+                // The art says which card it is, so the words sit where a
+                // printed card has them: the holder bottom left, the plan under
+                // it with its status beside it.
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
+                ) {
+                    Text(
+                        tile.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            tile.subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.9f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (tile.trailing != null) {
+                            Text(
+                                tile.trailing,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+                return@Box
             }
         Column(
             Modifier
@@ -380,9 +447,7 @@ private fun WalletCard(tile: WalletTile, modifier: Modifier = Modifier) {
                         contentAlignment = Alignment.Center,
                     ) { Icon(tile.icon, contentDescription = null, modifier = Modifier.size(24.dp)) }
                 }
-                // A card with art of its own is that art, edge to edge (see
-                // above); the glyph is for the ones without.
-                if (tile.artUrl == null) glyph()
+                glyph()
                 Text(
                     tile.title,
                     style = MaterialTheme.typography.titleMedium,

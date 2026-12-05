@@ -252,7 +252,7 @@ private fun OpenCardBody(content: CardContent, actions: CardActions) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Masthead(title = facts.providerChoice.displayName, artUrl = snapshot?.card?.imageUrl)
+        Masthead(title = facts.providerChoice.displayName)
 
         val currentSnapshot = snapshot
         if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {
@@ -437,22 +437,10 @@ fun CountdownLabel(code: RenderedCode, refreshesEverySecond: Boolean, nextRefres
     val secondary = Tone.secondary
     when {
         code.isStale -> IconLine(Icons.Default.Error, stringResource(R.string.code_expired_refresh), Tone.orange)
-        refreshesEverySecond -> {
-            // The same line the watch shows: when the code redraws. Only this
-            // row ticks each second.
-            var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-            LaunchedEffect(Unit) {
-                while (true) {
-                    now = System.currentTimeMillis()
-                    delay(1_000)
-                }
-            }
-            val remaining = nextRefreshAtMillis?.let { ((it - now + 999) / 1_000).coerceAtLeast(0) } ?: 0
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Default.Refresh, contentDescription = null, tint = secondary, modifier = Modifier.size(14.dp))
-                Text(stringResource(R.string.code_seconds, remaining), style = MaterialTheme.typography.bodySmall, color = secondary)
-            }
-        }
+        // Nothing under a live code: it redraws by itself every few seconds,
+        // and a ticking number under it was one more thing to read at a
+        // turnstile. The watch dropped it too.
+        refreshesEverySecond -> Unit
         code.secondsRemaining != null ->
             IconLine(Icons.Default.Schedule, stringResource(R.string.code_new_in, code.secondsRemaining ?: 0), secondary)
         else -> IconLine(Icons.Default.CheckCircle, stringResource(R.string.code_does_not_expire), secondary)

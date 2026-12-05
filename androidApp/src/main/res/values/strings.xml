@@ -318,6 +318,9 @@
     <string name="add_card_membership">Membership card from %1$s</string>
     <string name="add_card_membership_detail">Sign in with your %1$s account. The card then works on your watch too.</string>
     <string name="add_card_membership_disclaimer">%1$s is not affiliated with %2$s. %2$s is a trademark of its owner.</string>
+    <string name="add_card_other">Other card</string>
+    <string name="add_card_other_detail">Any card with a QR code or barcode on it.</string>
+    <string name="add_card_already_added">Already in your wallet.</string>
     <string name="card_type_qr">QR code</string>
     <string name="card_type_code128">Barcode (Code 128)</string>
     <string name="card_type_ean13">Barcode (EAN-13)</string>

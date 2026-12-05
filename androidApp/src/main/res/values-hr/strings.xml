@@ -293,6 +293,9 @@
     <string name="add_card_membership">Članska kartica od %1$s</string>
     <string name="add_card_membership_detail">Prijavite se svojim računom %1$s. Kartica zatim radi i na vašem satu.</string>
     <string name="add_card_membership_disclaimer">%1$s nije povezana s %2$s. %2$s je zaštitni znak svog vlasnika.</string>
+    <string name="add_card_other">Druga kartica</string>
+    <string name="add_card_other_detail">Bilo koja kartica s QR kodom ili crtičnim kodom.</string>
+    <string name="add_card_already_added">Već je u vašem novčaniku.</string>
     <string name="card_type_qr">QR kod</string>
     <string name="card_type_code128">Crtični kod (Code 128)</string>
     <string name="card_type_ean13">Crtični kod (EAN-13)</string>
