@@ -43,10 +43,11 @@ companies' services.
   the app installation to that service and is used for nothing else.
 
 ## Watches
-You choose whether to put the membership card on a watch. When you transfer
-it, the card details, the photo and the device identifier move to the watch;
-the phone keeps only a one-way fingerprint (SHA-256) of the identifier, to
-check the card when it comes back.
+If you have a watch with the Fitnesska watch app, the phone sends it a copy of
+your membership card after you sign in: the card details, your photo and the
+device identifier, from which the watch draws the check-in code. Every such
+watch gets the same copy and shows the same code as the phone. Your username,
+password and session never leave the phone.
 
 - **Apple Watch** - sent over Apple's encrypted WatchConnectivity link.
 - **Wear OS** - sent over the Wear OS Data Layer provided by Google Play
@@ -59,39 +60,40 @@ Fitnesska phone app through the **Garmin Connect** app on your phone, using
 Garmin's Connect IQ messaging.
 
 **What the Garmin app uses.** It asks for one Connect IQ permission:
-**Communications**, to exchange messages with the phone app and to make the
-membership check described below. It does not ask for, read or store your
-heart rate, activities, sleep, steps, position, user profile, sensors or any
-other data from the watch or from your Garmin Connect account. It does not use
-the Garmin Connect Developer Program (Health, Activity or other cloud) APIs.
+**Communications**, to exchange messages with the phone app. It does not ask
+for, read or store your heart rate, activities, sleep, steps, position, user
+profile, sensors or any other data from the watch or from your Garmin Connect
+account. It does not use the Garmin Connect Developer Program (Health,
+Activity or other cloud) APIs.
 
-**What is stored on the Garmin watch**, in the app's own storage, once you
-transfer the card to it:
+**What is stored on the Garmin watch**, in the app's own storage, once the
+phone has sent the card:
 - card number, plan, card holder's name, status and visits left;
-- your photo, so the staff at the desk can compare it with your face;
-- the device identifier that the membership service registered to you, and
-  the time it was last confirmed;
-- your membership sign-in (username and password) and a short-lived access
-  token from the membership service, so the watch can confirm the card on its
-  own when the phone app is not running.
+- your photo and the card's picture, so the staff at the desk can compare the
+  photo with your face;
+- the device identifier that the membership service registered to you, from
+  which the watch draws the check-in code;
+- the app's language and when the phone last sent an update.
 
-**Where it goes.** A Garmin watch has no internet connection of its own. Every
-message between the watch and the Fitnesska phone app passes through the
-Garmin Connect app on your phone. When the watch confirms the card itself, it
-sends a request to the membership service - with the sign-in or the access
-token above - through the Garmin Connect app, and keeps only the answer it
-needs (whether the registered device identifier still matches). Nothing goes
-to the developer. Garmin's handling of data that passes through Garmin Connect
-is covered by [Garmin's privacy policy](https://www.garmin.com/privacy/).
+The watch does **not** store your username, password or any access token, and
+makes no requests to the membership service or anywhere else.
+
+**Where it goes.** A Garmin watch has no internet connection of its own, and
+the Fitnesska watch app uses none. Every message between the watch and the
+Fitnesska phone app passes through the Garmin Connect app on your phone.
+The data the watch app handles is the developer's responsibility, not
+Garmin's: Garmin only carries the messages between watch and phone, and the
+app gives Garmin nothing for Garmin's own use. The developer receives none of
+it either; it stays on your phone and your watch. Garmin's handling of data
+that passes through Garmin Connect is covered by
+[Garmin's privacy policy](https://www.garmin.com/privacy/).
 
 **How it is removed.** Signing out on the phone deletes everything the app
-stored on the watch: card, photo, identifier, sign-in and token (for a watch
-that is out of reach, the next time it connects). Returning the card to the
-phone, or removing it from the watch in the phone app's Settings, takes the
-device identifier off the watch; the card details, photo and sign-in stay on
-the watch until you sign out or remove the watch app. Removing the Fitnesska
-app from the watch in Garmin Connect or the Connect IQ Store deletes all of
-its storage.
+stored on the watch. If the card is activated on another device, the phone
+tells the watch to delete the device identifier, so it stops showing a code.
+A watch that is out of reach, or whose app is closed, gets either message the
+next time it connects to the phone. Removing the Fitnesska app from the watch
+in Garmin Connect or the Connect IQ Store deletes all of its storage.
 
 ## Where your information goes
 - To **the membership service you sign in to**, to sign in and fetch your
@@ -119,8 +121,6 @@ to keep anywhere else.
 - **Signing out** removes the session, sign-in, cached membership card and
   photo from the phone, and tells your watch to clear its copy. Cards you
   added yourself stay until you remove them.
-- **Returning the card** from a watch takes the device identifier back to
-  the phone. On a Garmin watch the rest stays until you sign out (see above).
 - **Deleting the app** removes its data from the device; on Android, clearing
   the app's storage does the same. Removing the watch app from a watch removes
   the watch's copy.
