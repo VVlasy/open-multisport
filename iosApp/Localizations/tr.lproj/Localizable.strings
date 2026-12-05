@@ -347,3 +347,7 @@
 "Garmin" = "Garmin";
 "Bluetooth" = "Bluetooth";
 "Every Garmin with the app shows the same code as this iPhone. A Garmin reaches this iPhone through Garmin Connect, over Bluetooth; pick it there once and it is remembered." = "Uygulamanın yüklü olduğu her Garmin bu iPhone ile aynı kodu gösterir. Garmin bu iPhone'a Garmin Connect üzerinden, Bluetooth ile ulaşır; orada bir kez seçin, hatırlanır.";
+
+/* Default card (Settings) */
+"Default card" = "Varsayılan kart";
+"Opens first in the app and on the watch. The watch lists the other cards behind it." = "Uygulamada ve saatte ilk bu kart açılır. Saat, diğer kartları bunun arkasında bir listede gösterir.";

@@ -30,11 +30,6 @@ struct LocalCardScreen: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Text("Cards added by hand stay on the phone for now. The watch shows the membership card.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 8)
                 }
                 .padding()
             }

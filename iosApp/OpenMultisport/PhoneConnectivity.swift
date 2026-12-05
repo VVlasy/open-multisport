@@ -127,10 +127,19 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// retained sign-out or revoke the watch replays on launch.
     func sendPreferences() {
         guard let session, session.activationState == .activated, session.isPaired else { return }
-        session.transferUserInfo([
+        var payload: [String: Any] = [
             WatchLanguage.key: Localization.effective.code,
             WatchTheme.key: Appearance.theme.rawValue,
-        ])
+        ]
+        payload.merge(Self.walletFields) { _, new in new }
+        session.transferUserInfo(payload)
+    }
+
+    /// The person's own cards and the default card, for every payload: the
+    /// watch lists the whole wallet. Stamped now, so the newest copy wins on
+    /// the watch whichever channel it came by. See `WatchWallet`.
+    private static var walletFields: [String: Any] {
+        WatchWallet.fields(cards: CoreEnvironment.localCards().list(), defaultCard: DefaultCard.stored)
     }
 
     /// Tells the watch the account is gone, so it keeps nothing.
@@ -146,6 +155,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: stamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
         payload[WatchTheme.key] = Appearance.theme.rawValue
+        payload.merge(Self.walletFields) { _, new in new }
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // The retained context too, not only the queued transfer. A transfer
@@ -171,6 +181,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         ) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
         payload[WatchTheme.key] = Appearance.theme.rawValue
+        payload.merge(Self.walletFields) { _, new in new }
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
         // Both channels, like the sign-out: the queue survives the watch being
@@ -283,6 +294,7 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         if let art = cardArtData(for: snapshot) {
             payload[WatchCardArt.key] = art
         }
+        payload.merge(Self.walletFields) { _, new in new }
         do {
             try session.updateApplicationContext(payload)
             markSynced()

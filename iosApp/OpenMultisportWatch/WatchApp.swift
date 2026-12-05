@@ -19,7 +19,7 @@ struct OpenMultisportWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WatchCardScreen()
+            WatchWalletScreen()
                 .environmentObject(model)
                 .environment(\.locale, Localization.locale)
                 .environment(\.appTheme, Appearance.theme)
@@ -64,6 +64,22 @@ final class WatchCardModel: ObservableObject {
     /// launch with no phone in range.
     @Published private(set) var avatar: UIImage?
     @Published private(set) var cardArt: UIImage?
+
+    /// The person's own cards, mirrored from the phone like the membership
+    /// card is. Fixed codes: nothing to re-derive, nothing that expires.
+    @Published private(set) var localCards: [LocalCard] = []
+    /// Which card opens first, as chosen on the phone. See `DefaultCard`.
+    @Published private(set) var defaultCardId: String?
+
+    /// Whether the provider's card belongs in the list: there is an account,
+    /// or a card withdrawn from this watch whose notice still has something
+    /// to say. Signed out, the slot is simply empty.
+    var hasMembership: Bool { !isSignedOut && snapshot != nil }
+
+    /// The card to open on launch, among the cards there are.
+    var resolvedDefaultCard: String? {
+        DefaultCard.resolve(stored: defaultCardId, hasMembership: hasMembership, localIds: localCards.map(\.id))
+    }
 
     /// When the code on screen will next be re-derived. Display-only: the
     /// status line counts down to it, which is honest feedback that the code
@@ -232,6 +248,7 @@ final class WatchCardModel: ObservableObject {
         if let cached = receiver.cachedSnapshot() {
             apply(cached)
         }
+        loadWallet()
 
         receiver.onSnapshot = { [weak self] snapshot in
             self?.apply(snapshot)
@@ -251,6 +268,9 @@ final class WatchCardModel: ObservableObject {
         }
         receiver.onCustodyChange = { [weak self] in
             self?.syncCustody()
+        }
+        receiver.onWallet = { [weak self] in
+            self?.loadWallet()
         }
 
         receiver.activate()
@@ -302,6 +322,12 @@ final class WatchCardModel: ObservableObject {
             SharedCardFace.clear()
             WidgetCenter.shared.reloadAllTimelines()
         }
+    }
+
+    private func loadWallet() {
+        let wallet = receiver.cachedWallet()
+        localCards = wallet.cards
+        defaultCardId = wallet.defaultCard
     }
 
     /// Nothing worth drawing while the screen is off.
