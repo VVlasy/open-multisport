@@ -19,23 +19,18 @@ enum FreshInstall {
 
     private static let markerKey = "installMarker.v1"
 
+    /// Every provider's keys, in both storage layouts - see `ProviderStorage`.
+    private static var allProviderIds: [String] {
+        ProviderChoice.allCases.map { CardTypes.type(for: $0).id }
+    }
+
     /// Must run before anything reads the store - i.e. before the shared client
     /// is built - or the values are already in memory by the time they go.
     static func purgeKeychainIfReinstalled() {
         guard !UserDefaults.standard.bool(forKey: markerKey) else { return }
 
         let store = KeychainSecureStore()
-        let keys = [
-            StoreKeys.shared.SESSION,
-            StoreKeys.shared.SNAPSHOT,
-            StoreKeys.shared.CREDENTIALS,
-            StoreKeys.shared.TRANSFER_STATE,
-            StoreKeys.shared.DEVICE_BINDING,
-            StoreKeys.shared.SETUP_PHONE,
-            StoreKeys.shared.WATCH_CONTACT,
-            StoreKeys.shared.DEMO_BACKEND,
-            StoreKeys.shared.LOCAL_CARDS,
-        ]
+        let keys = ProviderStorage.shared.allKeys(providerIds: allProviderIds)
         for key in keys {
             store.delete(key: key)
         }
@@ -50,17 +45,7 @@ enum FreshInstall {
     /// is then indistinguishable from a first one.
     static func resetToFactory() {
         let store = KeychainSecureStore()
-        for key in [
-            StoreKeys.shared.SESSION,
-            StoreKeys.shared.SNAPSHOT,
-            StoreKeys.shared.CREDENTIALS,
-            StoreKeys.shared.TRANSFER_STATE,
-            StoreKeys.shared.DEVICE_BINDING,
-            StoreKeys.shared.SETUP_PHONE,
-            StoreKeys.shared.WATCH_CONTACT,
-            StoreKeys.shared.DEMO_BACKEND,
-            StoreKeys.shared.LOCAL_CARDS,
-        ] {
+        for key in ProviderStorage.shared.allKeys(providerIds: allProviderIds) {
             store.delete(key: key)
         }
 

@@ -14,7 +14,8 @@ import app.openmultisport.core.provider.multisport.MultisportEndpoints
 import app.openmultisport.core.provider.multisport.MultisportProvider
 import app.openmultisport.core.provider.multisport.MultisportRegion
 import app.openmultisport.core.store.AndroidKeystoreSecureStore
-import app.openmultisport.core.store.StoreKeys
+import app.openmultisport.core.store.ProviderStorage
+import app.openmultisport.android.cards.CardTypes
 import java.io.File
 import java.util.UUID
 
@@ -225,10 +226,15 @@ object CoreEnvironment {
                 )
             }
         }
-        val store = AndroidKeystoreSecureStore(app)
+        val keystore = AndroidKeystoreSecureStore(app)
         // The demo's "server side" lives in the same store, attached here so a
         // demo registration survives a relaunch the way a real one does.
-        DemoBackend.attach(store)
+        DemoBackend.attach(keystore)
+        // Each provider's account under its own keys, so another service's
+        // sign-in can sit beside this one. Opening it moves the single-account
+        // layout of 1.2 and 1.3 under the selected provider, once - see
+        // ProviderStorage - before the client reads anything.
+        val store = ProviderStorage.open(keystore, CardTypes.account(providerChoice(app)).id)
         return OpenMultisportClient(
             provider = provider,
             secureStore = store,
@@ -248,11 +254,8 @@ object CoreEnvironment {
     fun resetToFactory(context: Context) {
         val app = context.applicationContext
         val store = AndroidKeystoreSecureStore(app)
-        for (key in listOf(
-            StoreKeys.SESSION, StoreKeys.SNAPSHOT, StoreKeys.CREDENTIALS, StoreKeys.TRANSFER_STATE,
-            StoreKeys.DEVICE_BINDING, StoreKeys.SETUP_PHONE, StoreKeys.WATCH_CONTACT, StoreKeys.DEMO_BACKEND,
-            StoreKeys.LOCAL_CARDS,
-        )) {
+        // Both storage layouts, every provider - see ProviderStorage.
+        for (key in ProviderStorage.allKeys(CardTypes.ALL.filter { it.isAccount }.map { it.id })) {
             store.delete(key)
         }
         synchronized(this) { cachedClient = null }
