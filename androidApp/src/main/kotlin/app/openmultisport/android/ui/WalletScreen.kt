@@ -140,6 +140,8 @@ fun WalletScreen(
                             artUrl = card?.imageUrl,
                             title = card?.holderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wallet_membership_card),
                             subtitle = listOfNotNull(providerName, card?.planName?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                            // The art already says MultiSport, so its face names the plan alone.
+                            plan = card?.planName?.takeIf { it.isNotBlank() },
                             trailing = when {
                                 facts.needsCardSetup -> stringResource(R.string.setup_chip_not_set_up)
                                 card == null -> null
@@ -343,6 +345,7 @@ private data class WalletTile(
     val trailing: String?,
     val onClick: () -> Unit,
     val artUrl: String? = null,
+    val plan: String? = null,
 )
 
 /**
@@ -416,37 +419,38 @@ private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifi
                     ),
                 )
                 // The art says which card it is, so the words sit where a
-                // printed card has them: the holder bottom left, the plan under
-                // it with its status beside it.
-                Column(
-                    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
+                // printed card has them: the holder bottom left with the plan
+                // under it, the status on the right, lifted a little off the edge.
+                Row(
+                    Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 28.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        tile.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            tile.subtitle,
+                            tile.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            tile.plan ?: tile.subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.9f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (tile.trailing != null) {
-                            Text(
-                                tile.trailing,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.22f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
+                    }
+                    if (tile.trailing != null) {
+                        Text(
+                            tile.trailing,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
                     }
                 }
                 return@Box

@@ -127,6 +127,8 @@ struct WalletEntry: Identifiable {
     let type: CardType
     let title: String
     let subtitle: String
+    /// The plan alone, for a face that already shows whose card it is.
+    let plan: String
     /// A short state worth showing beside the plan - active, suspended.
     let status: String?
     /// The service's own picture of the card, when it supplies one.
@@ -153,6 +155,7 @@ extension CardModel {
                     type: type,
                     title: holder.isEmpty ? L("Membership card") : holder,
                     subtitle: [type.name, card?.planName ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+                    plan: card?.planName ?? "",
                     status: accountStatus,
                     art: card?.imageUrl.flatMap(URL.init(string:)),
                     colorHex: nil,
@@ -167,6 +170,7 @@ extension CardModel {
                     type: CardTypes.other,
                     title: card.name,
                     subtitle: card.note,
+                    plan: "",
                     status: nil,
                     art: nil,
                     colorHex: card.colorHex,

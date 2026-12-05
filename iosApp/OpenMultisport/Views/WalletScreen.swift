@@ -92,7 +92,8 @@ struct WalletScreen: View {
                 // tile wears the card it opens.
                 art: entry.art,
                 title: entry.title,
-                subtitle: entry.subtitle,
+                // The art already says MultiSport, so its face names the plan alone.
+                subtitle: entry.art != nil && !entry.plan.isEmpty ? entry.plan : entry.subtitle,
                 trailing: entry.status,
                 onTap: onOpenMembership
             )
@@ -195,19 +196,22 @@ private struct WalletCard: View {
     }
 
     /// The provider's card: the art says which card it is, so the words sit
-    /// where a printed card has them - the holder bottom left, the plan under
-    /// it with its status beside it.
+    /// where a printed card has them - the holder bottom left with the plan
+    /// under it, the status on the right - lifted a little off the edge.
     private var artFace: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(spacing: 0) {
             Spacer()
-            Text(tile.title)
-                .font(.headline)
-                .lineLimit(1)
-            HStack(spacing: 8) {
-                Text(tile.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tile.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(tile.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
                 if let trailing = tile.trailing {
                     Text(trailing)
                         .font(.caption.weight(.medium))
@@ -218,6 +222,7 @@ private struct WalletCard: View {
                 }
             }
         }
+        .padding(.bottom, 10)
         .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
     }
 
