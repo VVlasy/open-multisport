@@ -93,8 +93,9 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         restorePersistedFacts()
     }
 
-    /// Pushes the snapshot to the watch.
+    /// Pushes the snapshot to the watch, and to every Garmin: each is a mirror.
     func send(_ snapshot: CardSnapshot) {
+        GarminConnectivity.shared.sendSync(snapshot)
         guard let session else { return }
         guard session.activationState == .activated else {
             lock.withLock { pendingSnapshot = snapshot }
@@ -140,7 +141,9 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     func sendSignOut() {
         // The connection facts describe this account's watch; they go with it.
         forgetPersistedFacts()
-        var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: Self.freshCustodyStamp) as [String: Any]
+        let stamp = Self.freshCustodyStamp
+        GarminConnectivity.shared.sendSignOut(stamp: stamp)
+        var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: stamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
         payload[WatchTheme.key] = Appearance.theme.rawValue
         guard let session, session.activationState == .activated, session.isPaired else { return }
@@ -160,8 +163,10 @@ final class PhoneConnectivity: NSObject, ObservableObject {
     /// - Parameter reason: which of the two, so the watch says the same as the
     ///   phone; it cannot work out which happened.
     func sendRevoke(reason: String) {
+        let stamp = Self.freshCustodyStamp
+        GarminConnectivity.shared.sendRevoke(reason: reason, stamp: stamp)
         var payload = WatchSync.shared.encodeRevoke(
-            custodyAtMillis: Self.freshCustodyStamp,
+            custodyAtMillis: stamp,
             reason: reason
         ) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code

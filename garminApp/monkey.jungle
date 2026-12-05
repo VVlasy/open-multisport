@@ -1,0 +1,9 @@
+project.manifest = manifest.xml
+
+# One source tree for every product. Per-device resource overrides would go
+# under resources-<product>/ if a screen ever needs them; the card screen
+# measures the display at draw time instead.
+# test/ holds (:test) functions, which the compiler drops unless asked
+# for them (-t); build.sh --test / build.ps1 -Test build and run them.
+base.sourcePath = source;test
+base.resourcePath = resources

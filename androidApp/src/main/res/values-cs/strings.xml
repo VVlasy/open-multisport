@@ -208,6 +208,13 @@
     <string name="watch_not_installed">Nenainstalováno</string>
     <string name="watch_connected_now">Hodinky právě připojeny</string>
     <string name="watch_last_contact">Poslední kontakt s hodinkami</string>
+    <string name="garmin_section">Garmin</string>
+    <string name="garmin_connect_missing">Garmin Connect není nainstalován</string>
+    <string name="garmin_no_devices">V Garmin Connect nejsou spárované žádné hodinky</string>
+    <string name="garmin_app_installed">Aplikace nainstalována</string>
+    <string name="garmin_app_missing">Aplikace není nainstalována</string>
+    <string name="garmin_install_from_store">Nainstalovat z obchodu Connect IQ</string>
+    <string name="garmin_refresh">Zkontrolovat znovu</string>
     <string name="watch_card_sent">Karta odeslána do hodinek</string>
     <string name="watch_details_note">„Hodinky právě připojeny“ platí jen tehdy, když jsou hodinky v dosahu Bluetooth nebo Wi-Fi tohoto telefonu. Pro odbavení ze zápěstí to není potřeba.</string>
     <string name="watch_checked_in">Odbaveno %1$s</string>

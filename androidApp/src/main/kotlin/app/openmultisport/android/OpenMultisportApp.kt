@@ -15,6 +15,9 @@ class OpenMultisportApp : Application() {
     override fun onCreate() {
         super.onCreate()
         WearLink.get(this).activate()
+        // Garmin watches mirror the phone too. Binding to Garmin Connect
+        // Mobile shows nothing: without it installed the SDK just says so.
+        GarminLink.get(this).activate()
         BackgroundRefresh.schedule(this)
     }
 }

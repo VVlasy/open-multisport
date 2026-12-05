@@ -98,4 +98,6 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
+    // The Garmin side of the watch link: an AAR, so the @aar classifier.
+    implementation("${libs.garmin.connectiq.get()}@aar")
 }

@@ -1,0 +1,72 @@
+<?xml version="1.0"?>
+<!--
+  Connect IQ manifest. The product list is the set of watches the store
+  listing offers and the simulator can run; trim it to what has actually been
+  tested before a store submission (docs/GARMIN-STORE.md). The id is this
+  app's identity on the store and in Garmin Connect Mobile - it must never
+  change once published, and the phone apps address the watch app by it
+  (GarminSync.APP_ID in the shared core must match).
+-->
+<iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+    <iq:application
+        id="4f0e4b7a2d1c4e0f9b7a6c5d3e2f1a0b"
+        type="watch-app"
+        name="@Strings.AppName"
+        entry="OpenMultisportApp"
+        launcherIcon="@Drawables.LauncherIcon"
+        minApiLevel="3.3.0">
+        <iq:products>
+            <!-- fenix 7 family -->
+            <iq:product id="fenix7"/>
+            <iq:product id="fenix7s"/>
+            <iq:product id="fenix7x"/>
+            <iq:product id="fenix7pro"/>
+            <iq:product id="fenix7spro"/>
+            <iq:product id="fenix7xpro"/>
+            <!-- fenix 8 family -->
+            <iq:product id="fenix843mm"/>
+            <iq:product id="fenix847mm"/>
+            <iq:product id="fenix8solar47mm"/>
+            <iq:product id="fenix8solar51mm"/>
+            <iq:product id="fenixe"/>
+            <!-- epix -->
+            <iq:product id="epix2"/>
+            <iq:product id="epix2pro42mm"/>
+            <iq:product id="epix2pro47mm"/>
+            <iq:product id="epix2pro51mm"/>
+            <!-- Forerunner -->
+            <iq:product id="fr165"/>
+            <iq:product id="fr165m"/>
+            <iq:product id="fr255"/>
+            <iq:product id="fr255m"/>
+            <iq:product id="fr255s"/>
+            <iq:product id="fr255sm"/>
+            <iq:product id="fr265"/>
+            <iq:product id="fr265s"/>
+            <iq:product id="fr955"/>
+            <iq:product id="fr965"/>
+            <!-- Venu / vivoactive -->
+            <iq:product id="venu2"/>
+            <iq:product id="venu2plus"/>
+            <iq:product id="venu2s"/>
+            <iq:product id="venu3"/>
+            <iq:product id="venu3s"/>
+            <iq:product id="vivoactive5"/>
+        </iq:products>
+        <iq:permissions>
+            <!-- Communications: the only one. Messages to and from the phone
+                 over Garmin Connect Mobile. No Background (the lease is read
+                 at draw time, nothing polls), no Fit, no Positioning. -->
+            <iq:uses-permission id="Communications"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>eng</iq:language>
+            <iq:language>ces</iq:language>
+            <iq:language>slo</iq:language>
+            <iq:language>bul</iq:language>
+            <iq:language>hrv</iq:language>
+            <iq:language>tur</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

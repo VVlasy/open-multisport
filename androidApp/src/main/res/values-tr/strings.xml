@@ -208,6 +208,13 @@
     <string name="watch_not_installed">Kurulu değil</string>
     <string name="watch_connected_now">Saat şu anda bağlı</string>
     <string name="watch_last_contact">Saatle son bağlantı</string>
+    <string name="garmin_section">Garmin</string>
+    <string name="garmin_connect_missing">Garmin Connect yüklü değil</string>
+    <string name="garmin_no_devices">Garmin Connect\'te eşlenmiş saat yok</string>
+    <string name="garmin_app_installed">Uygulama yüklü</string>
+    <string name="garmin_app_missing">Uygulama yüklü değil</string>
+    <string name="garmin_install_from_store">Connect IQ mağazasından yükle</string>
+    <string name="garmin_refresh">Yeniden denetle</string>
     <string name="watch_card_sent">Kart saate gönderildi</string>
     <string name="watch_details_note">\"Saat şu anda bağlı\" yalnızca saat bu telefonun Bluetooth veya Wi-Fi menzilindeyken evet olur. Bileğinizden giriş yapmak için gerekli değildir.</string>
     <string name="watch_checked_in">Son bağlantı %1$s</string>

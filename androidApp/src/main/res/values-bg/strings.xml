@@ -208,6 +208,13 @@
     <string name="watch_not_installed">Не е инсталирано</string>
     <string name="watch_connected_now">Часовникът е свързан сега</string>
     <string name="watch_last_contact">Последен контакт с часовника</string>
+    <string name="garmin_section">Garmin</string>
+    <string name="garmin_connect_missing">Garmin Connect не е инсталиран</string>
+    <string name="garmin_no_devices">Няма сдвоени часовници в Garmin Connect</string>
+    <string name="garmin_app_installed">Приложението е инсталирано</string>
+    <string name="garmin_app_missing">Приложението не е инсталирано</string>
+    <string name="garmin_install_from_store">Инсталирай от магазина Connect IQ</string>
+    <string name="garmin_refresh">Провери отново</string>
     <string name="watch_card_sent">Картата е изпратена към часовника</string>
     <string name="watch_details_note">„Часовникът е свързан сега“ е „да“ само докато часовникът е в обхвата на Bluetooth или Wi-Fi на този телефон. За чекиране от китката това не е нужно.</string>
     <string name="watch_checked_in">Обадил се %1$s</string>

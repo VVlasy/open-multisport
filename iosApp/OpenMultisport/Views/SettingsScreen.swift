@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsScreen: View {
     @EnvironmentObject private var model: CardModel
     @EnvironmentObject private var connectivity: PhoneConnectivity
+    @ObservedObject private var garmin = GarminConnectivity.shared
     /// Set when shown as a sheet (from the welcome and sign-in screens), where
     /// a Done button is the way out; nil on the tab.
     var onClose: (() -> Void)?
@@ -195,6 +196,7 @@ struct SettingsScreen: View {
                     }
 
                     watchSection
+                    garminSection
                 }
 
                 if model.isSignedIn || developerMode {
@@ -349,6 +351,64 @@ struct SettingsScreen: View {
         Text("\"Watch app open now\" is only yes while \(Brand.name) is on screen on the watch. Checking in from your wrist does not need it.")
             .font(.footnote)
             .foregroundStyle(.secondary)
+    }
+
+    // MARK: - Garmin
+
+    /// Garmin watches, picked once in Garmin Connect. Every one with the app
+    /// mirrors the card like the Apple Watch does; this only says which do.
+    @ViewBuilder
+    private var garminSection: some View {
+        Section {
+            if garmin.isReady && !garmin.isConnectMobileInstalled {
+                LabeledContent("Garmin") {
+                    StatusPill(text: L("Garmin Connect not installed"), systemImage: "applewatch.slash", color: .secondary)
+                }
+            } else if garmin.devices.isEmpty {
+                LabeledContent("Garmin") {
+                    StatusPill(text: L("No Garmin chosen yet"), systemImage: "applewatch.slash", color: .secondary)
+                }
+            }
+            ForEach(garmin.devices) { device in
+                LabeledContent(device.name) {
+                    if !device.appChecked {
+                        StatusPill(text: L("Checking"), color: .secondary)
+                    } else if device.appInstalled {
+                        StatusPill(text: L("Installed"), systemImage: "applewatch", color: .green)
+                    } else {
+                        StatusPill(text: L("Not installed"), systemImage: "applewatch.slash", color: .orange)
+                    }
+                }
+            }
+            if garmin.bluetoothOff {
+                LabeledContent("Bluetooth") {
+                    StatusPill(text: L("Bluetooth is off"), systemImage: "antenna.radiowaves.left.and.right.slash", color: .orange)
+                }
+            } else if garmin.bluetoothDenied {
+                LabeledContent("Bluetooth") {
+                    StatusPill(text: L("Not allowed"), systemImage: "antenna.radiowaves.left.and.right.slash", color: .orange)
+                }
+            }
+            if !garmin.devices.isEmpty {
+                LabeledContent("Last watch contact") {
+                    if let seen = garmin.lastContactAt {
+                        Text(seen, format: .relative(presentation: .named))
+                    } else {
+                        Text("Not yet").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Button(L("Choose Garmin watches in Garmin Connect")) {
+                garmin.chooseDevices()
+            }
+            if garmin.devices.contains(where: { $0.appChecked && !$0.appInstalled }) {
+                Link(L("Install from the Connect IQ store"), destination: GarminConnectivity.storeURL)
+            }
+        } header: {
+            Text("Garmin")
+        } footer: {
+            Text("Every Garmin with the app shows the same code as this iPhone. A Garmin reaches this iPhone through Garmin Connect, over Bluetooth; pick it there once and it is remembered.")
+        }
     }
 
     /// Applies the language before the tree is rebuilt.

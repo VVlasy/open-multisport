@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openmultisport.android.AvatarStore
 import app.openmultisport.android.CardViewModel
 import app.openmultisport.android.CoreEnvironment
+import app.openmultisport.android.GarminLink
 import app.openmultisport.android.LoginDeviceMode
 import app.openmultisport.android.ProviderChoice
 import app.openmultisport.android.R
@@ -311,6 +312,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                             Text(lastSynced?.let { formatDateTime(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
                         }
                         Text(stringResource(R.string.watch_details_note), style = MaterialTheme.typography.bodySmall, color = Tone.secondary, modifier = Modifier.padding(vertical = 6.dp))
+                        GarminDetails(viewModel.garmin)
                     }
                 }
             }
@@ -769,4 +771,43 @@ private fun ChoiceDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
+}
+
+/**
+ * The Garmin watches, as Garmin Connect reports them. Every one with the app
+ * mirrors the card like the Wear OS watch does; this only says which do.
+ */
+@Composable
+private fun GarminDetails(garmin: GarminLink) {
+    val context = LocalContext.current
+    val ready by garmin.isReady.collectAsStateWithLifecycle()
+    val available by garmin.isConnectMobileAvailable.collectAsStateWithLifecycle()
+    val devices by garmin.devices.collectAsStateWithLifecycle()
+    val lastContact by garmin.lastContactAt.collectAsStateWithLifecycle()
+    RowDivider()
+    LabeledValue(stringResource(R.string.garmin_section)) {
+        when {
+            !ready -> StatusPill(stringResource(R.string.watch_checking), Tone.secondary)
+            !available -> StatusPill(stringResource(R.string.garmin_connect_missing), Tone.secondary, Icons.Default.WatchOff)
+            devices.isEmpty() -> StatusPill(stringResource(R.string.garmin_no_devices), Tone.secondary, Icons.Default.WatchOff)
+            else -> StatusPill(devices.size.toString(), Tone.green, Icons.Default.Watch)
+        }
+    }
+    for (device in devices) {
+        LabeledValue(device.name) {
+            if (device.appInstalled) StatusPill(stringResource(R.string.garmin_app_installed), Tone.green, Icons.Default.Watch)
+            else StatusPill(stringResource(R.string.garmin_app_missing), Tone.orange, Icons.Default.WatchOff)
+        }
+    }
+    if (devices.isNotEmpty()) {
+        LabeledValue(stringResource(R.string.watch_last_contact)) {
+            Text(lastContact?.let { formatRelative(it) } ?: stringResource(R.string.common_not_yet), color = Tone.secondary)
+        }
+    }
+    if (available) {
+        if (devices.any { !it.appInstalled }) {
+            ActionRow(Icons.Default.Watch, stringResource(R.string.garmin_install_from_store)) { garmin.openStore(context) }
+        }
+        ActionRow(Icons.Default.Sync, stringResource(R.string.garmin_refresh)) { garmin.refreshDevices() }
+    }
 }

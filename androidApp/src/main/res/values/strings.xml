@@ -229,6 +229,13 @@
     <string name="watch_not_installed">Not installed</string>
     <string name="watch_connected_now">Watch connected now</string>
     <string name="watch_last_contact">Last watch contact</string>
+    <string name="garmin_section">Garmin</string>
+    <string name="garmin_connect_missing">Garmin Connect not installed</string>
+    <string name="garmin_no_devices">No Garmin paired in Garmin Connect</string>
+    <string name="garmin_app_installed">Installed</string>
+    <string name="garmin_app_missing">Not installed</string>
+    <string name="garmin_install_from_store">Install from the Connect IQ store</string>
+    <string name="garmin_refresh">Check again</string>
     <string name="watch_card_sent">Card sent to watch</string>
     <string name="watch_details_note">"Watch connected now" is only yes while the watch is in Bluetooth or Wi-Fi range of this phone. Checking in from your wrist does not need it.</string>
     <string name="watch_checked_in">Checked in %1$s</string>

@@ -1,0 +1,31 @@
+<strings>
+    <string id="AppName" scope="glance">Fitnesska</string>
+    <string id="NoCard" scope="glance">Няма карта</string>
+    <string id="NoCardDetail">Влезте във Fitnesska на телефона и картата ще дойде тук сама.</string>
+    <string id="CardElsewhere">Картата е на друго устройство</string>
+    <string id="CardElsewhereDetail">Картата е активирана на друго устройство, затова код от този часовник ще бъде отхвърлен. Настройте я отново от телефона.</string>
+    <string id="NotSetUp">Картата още не е настроена</string>
+    <string id="NotSetUpDetail">Картата още не е настроена на никое устройство. Завършете настройката на телефона.</string>
+    <string id="CardRemoved" scope="glance">Картата е премахната</string>
+    <string id="CardRemovedDetail">Тази карта вече не е активна на този часовник. Отворете Fitnesska на телефона, за да я върнете.</string>
+    <string id="CodeTooLong">Кодът не може да се начертае</string>
+    <string id="PreparingCode">Подготовка на кода…</string>
+    <string id="Inactive">Картата е неактивна</string>
+    <string id="CodeHere">Активна · код на този часовник</string>
+    <string id="CodeWithheld">Кодът е задържан · вижте страницата с кода</string>
+    <string id="StatusActive">Активна</string>
+    <string id="StatusSuspended">Спряна</string>
+    <string id="StatusExpired">Изтекла</string>
+    <string id="StatusUnknown">Неизвестен статус</string>
+    <string id="LeftThisPeriod" scope="glance">Остават $1$ за този период</string>
+    <string id="VisitsUsed">$1$ посещения</string>
+    <string id="PhotoRejected">Снимката е отхвърлена</string>
+    <string id="PhotoRejectedDetail">Снимката на картата ви беше отхвърлена. Сменете я на телефона и кодът ще се върне тук веднага щом новата бъде приета.</string>
+    <string id="PhotoPending">Снимката чака проверка</string>
+    <string id="PhotoPendingDetail">Снимката ви още не е проверена. Дотогава използвайте картата на телефона.</string>
+    <string id="PhotoRejectedLine">Снимката е отхвърлена · поправете на телефона</string>
+    <string id="PhotoPendingLine">Снимката чака проверка</string>
+    <string id="WaitingForCard">Изчакване на картата</string>
+    <string id="WaitingForCardDetail">Отворете Fitnesska на телефона, докато Garmin Connect работи, за да изпратите картата тук.</string>
+    <string id="CardReady" scope="glance">Картата е готова</string>
+</strings>

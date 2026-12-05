@@ -59,8 +59,21 @@ struct OpenMultisportApp: App {
                     connectivity.activate()
                     await model.load()
                 }
+                // Garmin Connect Mobile answering the device picker. A SwiftUI
+                // app runs the scene lifecycle, in which the UIKit delegate's
+                // open-URL method is never called; this is where the URL
+                // lands, on a cold launch too.
+                .onOpenURL { url in
+                    GarminConnectivity.shared.handle(url: url)
+                }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { model.resume() } else { model.suspend() }
+                    if phase == .active {
+                        model.resume()
+                        // The Garmin link, made afresh: see refreshLink.
+                        GarminConnectivity.shared.refreshLink()
+                    } else {
+                        model.suspend()
+                    }
                 }
                 .onReceive(model.$snapshot.compactMap { $0 }) { snapshot in
                     // Handles both halves: sync while the card is on the phone,

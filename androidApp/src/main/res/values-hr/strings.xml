@@ -208,6 +208,13 @@
     <string name="watch_not_installed">Nije instalirano</string>
     <string name="watch_connected_now">Sat je trenutno povezan</string>
     <string name="watch_last_contact">Zadnji kontakt sa satom</string>
+    <string name="garmin_section">Garmin</string>
+    <string name="garmin_connect_missing">Garmin Connect nije instaliran</string>
+    <string name="garmin_no_devices">U Garmin Connectu nema uparenih satova</string>
+    <string name="garmin_app_installed">Aplikacija instalirana</string>
+    <string name="garmin_app_missing">Aplikacija nije instalirana</string>
+    <string name="garmin_install_from_store">Instaliraj iz trgovine Connect IQ</string>
+    <string name="garmin_refresh">Provjeri ponovno</string>
     <string name="watch_card_sent">Kartica poslana na sat</string>
     <string name="watch_details_note">„Sat je trenutno povezan“ vrijedi samo dok je sat u Bluetooth ili Wi-Fi dometu ovog telefona. Za prijavu sa zapešća to nije potrebno.</string>
     <string name="watch_checked_in">Javio se %1$s</string>

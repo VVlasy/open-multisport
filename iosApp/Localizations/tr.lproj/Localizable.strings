@@ -337,3 +337,13 @@
 "This card is not active on this watch right now. Open the app on your iPhone and it comes back here." = "Kart şu anda bu saatte etkin değil. iPhone'unuzda uygulamayı açın, buraya geri gelir.";
 "Your watch shows no code until the photo has been checked — that happens at reception on your next visit." = "Fotoğraf kontrol edilene kadar saatiniz kod göstermez — bu, bir sonraki ziyaretinizde resepsiyonda olur.";
 "Your watch shows no code while the photo is rejected. Change the photo on this iPhone first." = "Fotoğraf reddedilmişken saatiniz kod göstermez. Önce bu iPhone'da fotoğrafı değiştirin.";
+
+/* Garmin */
+"Garmin Connect not installed" = "Garmin Connect yüklü değil";
+"No Garmin chosen yet" = "Henüz Garmin seçilmedi";
+"Choose Garmin watches in Garmin Connect" = "Garmin Connect'te Garmin saatlerini seçin";
+"Install from the Connect IQ store" = "Connect IQ mağazasından yükle";
+"Bluetooth is off" = "Bluetooth kapalı";
+"Garmin" = "Garmin";
+"Bluetooth" = "Bluetooth";
+"Every Garmin with the app shows the same code as this iPhone. A Garmin reaches this iPhone through Garmin Connect, over Bluetooth; pick it there once and it is remembered." = "Uygulamanın yüklü olduğu her Garmin bu iPhone ile aynı kodu gösterir. Garmin bu iPhone'a Garmin Connect üzerinden, Bluetooth ile ulaşır; orada bir kez seçin, hatırlanır.";

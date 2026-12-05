@@ -100,6 +100,8 @@ class MainActivity : ComponentActivity() {
         viewModel.resume()
         viewModel.load()
         lifecycleScope.launch { WearLink.get(this@MainActivity).refreshWatchFacts() }
+        // The SDK's device list goes stale in the background; ask again.
+        GarminLink.get(application).refreshDevices()
     }
 
     override fun onPause() {

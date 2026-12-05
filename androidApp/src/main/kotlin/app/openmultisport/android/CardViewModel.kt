@@ -89,6 +89,9 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     private var client: OpenMultisportClient = CoreEnvironment.client(application)
     val link: WearLink = WearLink.get(application)
 
+    /** Garmin watches: mirrors like the Wear OS watch, reached through Garmin Connect. */
+    val garmin: GarminLink = GarminLink.get(application)
+
     private val _snapshot = MutableStateFlow<CardSnapshot?>(null)
     val snapshot: StateFlow<CardSnapshot?> = _snapshot.asStateFlow()
 

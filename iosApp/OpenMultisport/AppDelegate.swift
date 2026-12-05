@@ -23,6 +23,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         FreshInstall.purgeKeychainIfReinstalled()
 
         PhoneConnectivity.shared.activate()
+        // Binds to Garmin Connect Mobile - only once a Garmin has been
+        // connected, because starting the SDK opens Bluetooth and iOS asks
+        // for permission then. An Apple Watch wearer never sees that prompt.
+        GarminConnectivity.shared.activateIfConnected()
         SpotlightIndex.index()
 
         // Registration has to happen before launch finishes, hence here.

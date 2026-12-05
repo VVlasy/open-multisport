@@ -82,6 +82,9 @@ class WearLink private constructor(context: Context) {
 
     private val client: OpenMultisportClient get() = CoreEnvironment.client(app)
 
+    /** Garmin watches get the same three messages as the Wear OS watch, over their own link. */
+    private val garmin: GarminLink get() = GarminLink.get(app)
+
     /**
      * False until the first capability query has answered. Before that "no
      * watch paired" and "watch paired" are indistinguishable, and nothing may
@@ -174,9 +177,10 @@ class WearLink private constructor(context: Context) {
         return true
     }
 
-    /** Pushes the snapshot to every watch. */
+    /** Pushes the snapshot to every watch, Garmins included. */
     fun send(snapshot: CardSnapshot) {
         scope.launch { push(snapshot) }
+        garmin.sendSync(snapshot)
     }
 
     private suspend fun push(snapshot: CardSnapshot) {
@@ -203,6 +207,7 @@ class WearLink private constructor(context: Context) {
      * @param reason which of the two, so the watch says the same as the phone.
      */
     fun sendRevoke(reason: String, stamp: Long = freshStamp()) {
+        garmin.sendRevoke(reason, stamp)
         scope.launch {
             putItem(WearKeys.CARD_PATH) {
                 fill(WatchSync.encodeRevoke(stamp, reason))
@@ -222,6 +227,7 @@ class WearLink private constructor(context: Context) {
         // The connection facts describe this account's watch; they go with it.
         forgetPersistedFacts()
         val stamp = freshStamp()
+        garmin.sendSignOut(stamp)
         scope.launch {
             putItem(WearKeys.CARD_PATH) {
                 fill(WatchSync.encodeSignOut(stamp))

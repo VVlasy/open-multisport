@@ -337,3 +337,13 @@
 "This card is not active on this watch right now. Open the app on your iPhone and it comes back here." = "Karta teď na těchto hodinkách není aktivní. Otevřete aplikaci na iPhonu a bude tu znovu.";
 "Your watch shows no code until the photo has been checked — that happens at reception on your next visit." = "Hodinky nezobrazí žádný kód, dokud fotografii nezkontrolují — proběhne to na recepci při příští návštěvě.";
 "Your watch shows no code while the photo is rejected. Change the photo on this iPhone first." = "Při zamítnuté fotografii hodinky nezobrazí žádný kód. Nejdřív fotografii změňte na tomto iPhonu.";
+
+/* Garmin */
+"Garmin Connect not installed" = "Garmin Connect není nainstalován";
+"No Garmin chosen yet" = "Zatím nejsou vybrány žádné hodinky Garmin";
+"Choose Garmin watches in Garmin Connect" = "Vybrat hodinky Garmin v Garmin Connect";
+"Install from the Connect IQ store" = "Nainstalovat z obchodu Connect IQ";
+"Bluetooth is off" = "Bluetooth je vypnutý";
+"Garmin" = "Garmin";
+"Bluetooth" = "Bluetooth";
+"Every Garmin with the app shows the same code as this iPhone. A Garmin reaches this iPhone through Garmin Connect, over Bluetooth; pick it there once and it is remembered." = "Každé hodinky Garmin s aplikací ukazují stejný kód jako tento iPhone. Garmin se s iPhonem spojuje přes Garmin Connect, Bluetoothem; vyberte je tam jednou a zůstanou zapamatované.";
