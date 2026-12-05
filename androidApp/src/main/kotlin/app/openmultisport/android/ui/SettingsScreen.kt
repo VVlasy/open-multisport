@@ -1,5 +1,9 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import app.openmultisport.android.cards.CardTypes
 import app.openmultisport.android.cards.DefaultCard
 import android.content.Intent
@@ -92,7 +96,17 @@ import kotlin.system.exitProcess
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAddMembership: (() -> Unit)? = null) {
+fun SettingsScreen(
+    viewModel: CardViewModel,
+    onClose: (() -> Unit)? = null,
+    onAddMembership: (() -> Unit)? = null,
+    /**
+     * One card's own page instead of the whole of Settings: a wallet entry
+     * id - the account type's id, or a card of the person's own. The card
+     * screen's gear and the Cards rows here open it.
+     */
+    card: String? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val facts by viewModel.facts.collectAsStateWithLifecycle()
@@ -135,6 +149,13 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     val cardChoices: List<Pair<String, String>> =
         (if (isSignedIn) listOf(accountType.id to accountType.name()) else emptyList()) +
             localCards.map { it.id to it.name }
+    // The whole of Settings, or one card's page of it.
+    val topLevel = card == null
+    val accountPage = card != null && card == accountType.id && isSignedIn
+    val localPage = card?.let { id -> localCards.firstOrNull { it.id == id } }
+    var openPage by remember { mutableStateOf<String?>(null) }
+    var showLocalEditor by remember { mutableStateOf(false) }
+    var showLocalRemove by remember { mutableStateOf(false) }
     var showDeviceModePicker by remember { mutableStateOf(false) }
     var showPhotoOverridePicker by remember { mutableStateOf(false) }
     var photoOverride by remember { mutableStateOf(viewModel.photoStatusOverrideName) }
@@ -189,7 +210,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.tab_settings)) },
+                title = { Text(localPage?.name ?: if (accountPage) accountType.name() else stringResource(R.string.tab_settings)) },
                 navigationIcon = {
                     if (onClose != null) TextButton(onClick = onClose) { Text(stringResource(R.string.common_done)) }
                 },
@@ -204,11 +225,60 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            // ── Cards: a row into each card's own page ───────────────
+            if (topLevel) {
+                SettingsSection(
+                    title = stringResource(R.string.tab_card),
+                    footer = if (cardChoices.size > 1) stringResource(R.string.settings_default_card_footer) else null,
+                ) {
+                    cardChoices.forEachIndexed { index, (id, name) ->
+                        if (index > 0) RowDivider()
+                        PickerRow(label = name, value = "") { openPage = id }
+                    }
+                    if (!isSignedIn && onAddMembership != null) {
+                        if (cardChoices.isNotEmpty()) RowDivider()
+                        ActionRow(Icons.Default.CreditCard, stringResource(R.string.settings_add_membership)) { onAddMembership() }
+                    }
+                    if (cardChoices.size > 1) {
+                        RowDivider()
+                        PickerRow(
+                            label = stringResource(R.string.settings_default_card),
+                            value = cardChoices.firstOrNull { it.first == DefaultCard.resolve(defaultCard, cardChoices.map { c -> c.first }) }?.second ?: "—",
+                        ) { showDefaultCardPicker = true }
+                    }
+                }
+            }
+
+            // ── One of the person's own cards ────────────────────────
+            if (localPage != null) {
+                SettingsSection(footer = stringResource(R.string.local_card_page_footer)) {
+                    PickerRow(stringResource(R.string.local_card_name), localPage.name) {}
+                    RowDivider()
+                    PickerRow(stringResource(R.string.local_card_code), localPage.payload) {}
+                    if (localPage.note.isNotBlank()) {
+                        RowDivider()
+                        PickerRow(stringResource(R.string.local_card_note), localPage.note) {}
+                    }
+                }
+                SettingsSection {
+                    ActionRow(Icons.Default.Edit, stringResource(R.string.local_card_edit)) { showLocalEditor = true }
+                    RowDivider()
+                    ActionRow(Icons.Default.Delete, stringResource(R.string.local_card_delete), tint = Tone.red) { showLocalRemove = true }
+                }
+            }
+
+            // ── The account's region ─────────────────────────────────
+            if (accountPage && facts.providerChoice == ProviderChoice.MULTISPORT) {
+                SettingsSection(title = stringResource(R.string.region), footer = stringResource(R.string.settings_region_footer)) {
+                    PickerRow(
+                        label = stringResource(R.string.region),
+                        value = CoreEnvironment.currentRegion(context)?.displayName ?: "—",
+                    ) { showRegionPicker = true }
+                }
+            }
+
             // ── General ──────────────────────────────────────────────
-            SettingsSection(
-                title = stringResource(R.string.settings_general),
-                footer = if (isSignedIn && facts.providerChoice == ProviderChoice.MULTISPORT) stringResource(R.string.settings_region_footer) else null,
-            ) {
+            if (topLevel) SettingsSection(title = stringResource(R.string.settings_general)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(stringResource(R.string.settings_full_brightness), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Switch(checked = fullBrightness, onCheckedChange = { fullBrightness = it; CoreEnvironment.setCardFullBrightness(context, it) })
@@ -218,35 +288,11 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                     label = stringResource(R.string.settings_language),
                     value = AppLanguage.named(Localization.preference(context))?.endonym ?: stringResource(R.string.settings_phone_language),
                 ) { showLanguagePicker = true }
-                if (isSignedIn && facts.providerChoice == ProviderChoice.MULTISPORT) {
-                    RowDivider()
-                    PickerRow(
-                        label = stringResource(R.string.region),
-                        value = CoreEnvironment.currentRegion(context)?.displayName ?: "—",
-                    ) { showRegionPicker = true }
-                }
             }
 
-            // Which card opens first, once there is more than one to choose from.
-            if (cardChoices.size > 1) {
-                SettingsSection(title = stringResource(R.string.tab_card), footer = stringResource(R.string.settings_default_card_footer)) {
-                    PickerRow(
-                        label = stringResource(R.string.settings_default_card),
-                        value = cardChoices.firstOrNull { it.first == DefaultCard.resolve(defaultCard, cardChoices.map { c -> c.first }) }?.second ?: "—",
-                    ) { showDefaultCardPicker = true }
-                }
-            }
-
-            // No membership account: the one thing to offer about it is adding one.
-            if (!isSignedIn && onAddMembership != null) {
-                SettingsSection(title = stringResource(R.string.settings_membership)) {
-                    ActionRow(Icons.Default.CreditCard, stringResource(R.string.settings_add_membership)) { onAddMembership() }
-                }
-            }
-
-            // Signed out, most of this page is dead controls - consents and
-            // photos belong to an account, the watch belongs to a card.
-            if (isSignedIn) {
+            // The account's own page: consents, photo, watch - all of it
+            // belongs to the account and its card.
+            if (accountPage) {
                 SettingsSection(
                     title = stringResource(R.string.notif_title),
                     footer = consentError ?: stringResource(R.string.consent_footer),
@@ -342,7 +388,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
             // of this phone - but always for a developer, who needs the row
             // that opens this section.
             val registration = registrationStatus(facts, isSignedIn)
-            if (isSignedIn || developerMode) SettingsSection(title = stringResource(R.string.settings_device_registration), footer = registration.explanation) {
+            if (accountPage || (topLevel && !isSignedIn && developerMode)) SettingsSection(title = stringResource(R.string.settings_device_registration), footer = registration.explanation) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Icon(registration.icon, contentDescription = null, tint = registration.tint, modifier = Modifier.size(24.dp))
                     Text(registration.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -409,7 +455,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
             }
 
             // ── Developer ────────────────────────────────────────────
-            if (developerMode) {
+            if (topLevel && developerMode) {
                 SettingsSection(
                     title = stringResource(R.string.settings_developer),
                     footer = stringResource(R.string.settings_photo_override_footer),
@@ -494,7 +540,7 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
                 }
             }
 
-            if (isSignedIn) {
+            if (accountPage) {
                 SettingsSection(
                     title = stringResource(R.string.settings_membership),
                     footer = stringResource(R.string.settings_membership_footer, facts.providerChoice.displayName),
@@ -546,6 +592,30 @@ fun SettingsScreen(viewModel: CardViewModel, onClose: (() -> Unit)? = null, onAd
             showRegionPicker = false
             if (code != null && code != CoreEnvironment.region(context)) viewModel.changeRegion(code)
         }
+    }
+    // A card's own page, over Settings.
+    openPage?.let { id ->
+        Dialog(onDismissRequest = { openPage = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            SettingsScreen(viewModel, onClose = { openPage = null }, card = id)
+        }
+    }
+    if (localPage != null && showLocalEditor) {
+        LocalCardEditor(viewModel, initial = localPage, onClose = { showLocalEditor = false })
+    }
+    if (localPage != null && showLocalRemove) {
+        AlertDialog(
+            onDismissRequest = { showLocalRemove = false },
+            title = { Text(stringResource(R.string.local_card_delete)) },
+            text = { Text(stringResource(R.string.local_card_delete_confirm, localPage.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLocalRemove = false
+                    viewModel.deleteLocalCard(localPage.id)
+                    onClose?.invoke()
+                }) { Text(stringResource(R.string.local_card_delete), color = Tone.red) }
+            },
+            dismissButton = { TextButton(onClick = { showLocalRemove = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
     }
     if (showDefaultCardPicker) {
         ChoiceDialog(

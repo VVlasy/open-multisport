@@ -1,5 +1,12 @@
 package app.openmultisport.android
 
+import app.openmultisport.android.ui.zoomFromTile
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -150,6 +157,26 @@ private fun AppRoot(viewModel: CardViewModel) {
     var showSignInSettings by remember { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(Tab.CARDS.ordinal) }
     var openCard by rememberSaveable { mutableStateOf<String?>(null) }
+    // The Dock-style zoom: the tile the card came out of, the area it opens
+    // into, and how far open it is (1 open, 0 back in the tile). The card on
+    // screen lags `openCard` on the way back, so it can shrink before it goes.
+    var zoomSource by remember { mutableStateOf(Rect.Zero) }
+    var cardsArea by remember { mutableStateOf(Rect.Zero) }
+    var shownCard by remember { mutableStateOf<String?>(null) }
+    val zoom = remember { Animatable(0f) }
+    LaunchedEffect(openCard) {
+        val target = openCard
+        val dock = spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
+        if (target != null) {
+            shownCard = target
+            // Opened by the app rather than by a tap: no tile to come from.
+            if (zoomSource == Rect.Zero) zoom.snapTo(1f) else { zoom.snapTo(0f); zoom.animateTo(1f, dock) }
+        } else if (shownCard != null) {
+            if (zoomSource != Rect.Zero) zoom.animateTo(0f, dock)
+            shownCard = null
+            zoomSource = Rect.Zero
+        }
+    }
     var membershipStep by rememberSaveable { mutableStateOf<MembershipStep?>(null) }
     var showAddChooser by rememberSaveable { mutableStateOf(false) }
     var editorChoice by rememberSaveable { mutableStateOf<AddCardChoice?>(null) }
@@ -258,43 +285,41 @@ private fun AppRoot(viewModel: CardViewModel) {
         ) { padding ->
             val content = Modifier.padding(padding)
             when (Tab.entries[selectedTab]) {
-                // Opening a card is animated: the wallet steps back and fades
-                // while the card grows in from the top, where the stack's
-                // tiles are - and the reverse on the way back.
-                Tab.CARDS -> AnimatedContent(
-                    targetState = openCard,
-                    modifier = content,
-                    transitionSpec = {
-                        val spring = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
-                        if (targetState != null) {
-                            (scaleIn(spring, initialScale = 0.86f, transformOrigin = TransformOrigin(0.5f, 0f)) + fadeIn(spring)) togetherWith
-                                (scaleOut(spring, targetScale = 0.94f) + fadeOut(spring))
-                        } else {
-                            (scaleIn(spring, initialScale = 0.94f) + fadeIn(spring)) togetherWith
-                                (scaleOut(spring, targetScale = 0.92f, transformOrigin = TransformOrigin(0.5f, 0f)) + fadeOut(spring))
-                        }
-                    },
-                    label = "card",
-                ) { open ->
-                    val localOpen = open?.takeIf { it != OPEN_MEMBERSHIP }?.let { id -> localCards.firstOrNull { it.id == id } }
-                    when {
-                        open == OPEN_MEMBERSHIP && isSignedIn -> Column {
-                            // The membership card keeps its own masthead; a
-                            // way back to the wallet sits above it.
-                            TextButton(onClick = { openCard = null }, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                                Text(stringResource(R.string.tab_card))
-                                Spacer(Modifier.weight(1f))
+                // Opening a card is the Dock's: the card grows out of the very
+                // tile that was tapped - from its place and size, corners
+                // rounded like the tile's - to the whole screen, and shrinks
+                // back into it. The wallet stays put underneath.
+                Tab.CARDS -> Box(content.onGloballyPositioned { cardsArea = it.boundsInWindow() }) {
+                    WalletScreen(
+                        viewModel,
+                        onOpenMembership = { zoomSource = it; openCard = OPEN_MEMBERSHIP },
+                        onOpenLocal = { card, bounds -> zoomSource = bounds; openCard = card.id },
+                        onAdd = { showAddChooser = true },
+                    )
+                    val shown = shownCard
+                    val localShown = shown?.takeIf { it != OPEN_MEMBERSHIP }?.let { id -> localCards.firstOrNull { it.id == id } }
+                    if (shown != null && (localShown != null || (shown == OPEN_MEMBERSHIP && isSignedIn))) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .zoomFromTile(zoomSource, cardsArea, zoom.value)
+                                .background(MaterialTheme.colorScheme.background),
+                        ) {
+                            if (localShown != null) {
+                                LocalCardScreen(viewModel, localShown, onBack = { openCard = null })
+                            } else {
+                                Column {
+                                    // The membership card keeps its own masthead; a
+                                    // way back to the wallet sits above it.
+                                    TextButton(onClick = { openCard = null }, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                                        Text(stringResource(R.string.tab_card))
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                    CardScreen(viewModel)
+                                }
                             }
-                            CardScreen(viewModel)
                         }
-                        localOpen != null -> LocalCardScreen(viewModel, localOpen, onBack = { openCard = null })
-                        else -> WalletScreen(
-                            viewModel,
-                            onOpenMembership = { openCard = OPEN_MEMBERSHIP },
-                            onOpenLocal = { openCard = it.id },
-                            onAdd = { showAddChooser = true },
-                        )
                     }
                 }
                 Tab.ALERTS -> Box(content) { if (isSignedIn) NotificationsScreen(viewModel) }

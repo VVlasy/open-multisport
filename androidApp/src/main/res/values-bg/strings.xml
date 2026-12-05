@@ -333,4 +333,9 @@
     <string name="failed_visit_title_fallback">Отказан вход</string>
     <string name="settings_default_card">Карта по подразбиране</string>
     <string name="settings_default_card_footer">Отваря се първа в приложението и на часовника. Часовникът показва останалите карти в списък зад нея.</string>
+    <string name="local_card_name">Име</string>
+    <string name="local_card_code">Код</string>
+    <string name="local_card_note">Бележка</string>
+    <string name="local_card_page_footer">Фиксиран код, съхраняван само на този телефон и изпращан към часовника.</string>
+    <string name="card_settings">Настройки на картата</string>
 </resources>

@@ -333,4 +333,9 @@
     <string name="failed_visit_title_fallback">Ulaz odbijen</string>
     <string name="settings_default_card">Zadana kartica</string>
     <string name="settings_default_card_footer">Otvara se prva u aplikaciji i na satu. Sat iza nje prikazuje popis ostalih kartica.</string>
+    <string name="local_card_name">Naziv</string>
+    <string name="local_card_code">Kod</string>
+    <string name="local_card_note">Napomena</string>
+    <string name="local_card_page_footer">Fiksni kod, spremljen samo na ovom telefonu i poslan na sat.</string>
+    <string name="card_settings">Postavke kartice</string>
 </resources>

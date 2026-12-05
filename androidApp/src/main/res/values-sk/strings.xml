@@ -333,4 +333,9 @@
     <string name="failed_visit_title_fallback">Vstup odmietnutý</string>
     <string name="settings_default_card">Predvolená karta</string>
     <string name="settings_default_card_footer">Otvorí sa ako prvá v aplikácii aj na hodinkách. Hodinky za ňou zobrazia zoznam ostatných kariet.</string>
+    <string name="local_card_name">Názov</string>
+    <string name="local_card_code">Kód</string>
+    <string name="local_card_note">Poznámka</string>
+    <string name="local_card_page_footer">Pevný kód, uložený len v tomto telefóne a posielaný do hodiniek.</string>
+    <string name="card_settings">Nastavenia karty</string>
 </resources>

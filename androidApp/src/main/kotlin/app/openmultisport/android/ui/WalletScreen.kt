@@ -1,5 +1,8 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
 import app.openmultisport.android.cards.CardTypes
 import app.openmultisport.android.cards.CardType
 import app.openmultisport.android.cards.CardTypeBadge
@@ -88,8 +91,9 @@ enum class AddCardChoice { SCAN, MANUAL, MEMBERSHIP }
 @Composable
 fun WalletScreen(
     viewModel: CardViewModel,
-    onOpenMembership: () -> Unit,
-    onOpenLocal: (LocalCard) -> Unit,
+    /** With the tapped tile's bounds in the window: the card opens out of it. */
+    onOpenMembership: (Rect) -> Unit,
+    onOpenLocal: (LocalCard, Rect) -> Unit,
     onAdd: () -> Unit,
 ) {
     val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
@@ -165,7 +169,7 @@ fun WalletScreen(
                             title = card.name,
                             subtitle = card.note.ifBlank { symbologyLabel(card.symbology) },
                             trailing = null,
-                            onClick = { onOpenLocal(card) },
+                            onClick = { onOpenLocal(card, it) },
                         ),
                     )
                 }
@@ -343,7 +347,8 @@ private data class WalletTile(
     val title: String,
     val subtitle: String,
     val trailing: String?,
-    val onClick: () -> Unit,
+    /** With the tile's bounds in the window, so the card can open out of it. */
+    val onClick: (Rect) -> Unit,
     val artUrl: String? = null,
     val plan: String? = null,
 )
@@ -389,6 +394,7 @@ private const val CARD_ASPECT = 85.60f / 53.98f
 private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifier) {
     val top = tile.colour
     val bottom = lerp(tile.colour, Color.Black, 0.28f)
+    var bounds by remember { mutableStateOf(Rect.Zero) }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
@@ -397,7 +403,8 @@ private fun WalletCard(tile: WalletTile, height: Dp, modifier: Modifier = Modifi
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clickable(onClick = tile.onClick),
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .clickable { tile.onClick(bounds) },
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
             if (tile.artUrl != null) {
