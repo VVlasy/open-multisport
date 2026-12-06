@@ -182,9 +182,6 @@ struct CardStack: View {
                 let distance = openIndex.map { abs(index - $0) } ?? 0
                 WalletCard(tile: tile, height: cardHeight, onTap: { onOpen(tile.id, $0) }, onFrame: { onTileFrame(tile.id, $0) })
                     .opacity(tile.id == hiddenCard ? 0 : 1)
-                    // At once, never eased: the tile takes over from the
-                    // flying card in the same frame that one goes.
-                    .animation(nil, value: hiddenCard)
                     .offset(y: peek * CGFloat(index) + (away ? screenHeight : 0))
                     .animation(Self.slide.delay(0.025 * Double(max(distance - 1, 0))), value: openCard)
                     .zIndex(Double(index))
@@ -235,18 +232,28 @@ struct WalletCardFace: View {
     static let cornerRadius: CGFloat = 14
 
     var body: some View {
-        Group {
-            if tile.art != nil || tile.artAsset != nil {
-                artFace
-            } else {
-                plainFace
+        // The words lie over the card rather than making it: laid out in
+        // line, their padding was a size the card could not go below, and a
+        // card flying to a small place on its page stopped shrinking half as
+        // big again as that place and then jumped to it.
+        Color.clear
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .leading) {
+            if textOpacity > 0 {
+                Group {
+                    if tile.art != nil || tile.artAsset != nil {
+                        artFace
+                    } else {
+                        plainFace
+                    }
+                }
+                .opacity(textOpacity)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .foregroundStyle(.white)
             }
         }
-        .opacity(textOpacity)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .foregroundStyle(.white)
         .background {
             let gradient = LinearGradient(
                 colors: [tile.colour, tile.colour.mixedWithBlack(0.28)],
