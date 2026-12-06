@@ -52,8 +52,11 @@ object JsonShape {
             date.matches(text) -> if (text.length > 10) "date and time" else "date"
             text.all { it.isDigit() } -> "digits(${text.length})"
             '@' in text && ' ' !in text -> "email"
-            text.startsWith("/") || (('/' in text) && ' ' !in text && '.' in text.substringAfterLast('/')) -> "path(${text.length})"
+            // Before paths: an encoded JPEG begins with a slash too.
+            text.startsWith("/9j/") && text.length >= 64 -> "encoded jpeg(${text.length})"
+            text.startsWith("iVBOR") && text.length >= 64 -> "encoded png(${text.length})"
             text.length >= 64 && encoded.matches(text) -> "encoded(${text.length})"
+            text.startsWith("/") || (('/' in text) && ' ' !in text && '.' in text.substringAfterLast('/')) -> "path(${text.length})"
             else -> "text(${text.length})"
         }
     }

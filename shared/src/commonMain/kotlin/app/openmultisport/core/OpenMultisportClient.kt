@@ -409,6 +409,17 @@ class OpenMultisportClient(
         Outcome.Success(provider.currentInstallation(session))
     }
 
+    /**
+     * The member's photo itself, base64-encoded, for a service that sends it
+     * with the profile rather than a link to it - see
+     * [SportsProvider.loadMemberPhoto]. Null for every other service, when
+     * there is no photo, and when it cannot be had; never throws.
+     */
+    suspend fun memberPhotoBase64(): String? {
+        val session = validSession() ?: return null
+        return runCatchingCancellable { provider.loadMemberPhoto(session) }.getOrNull()
+    }
+
     suspend fun isSmsViaEmailAllowed(): Outcome<Boolean?> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
         Outcome.Success(provider.isSmsViaEmailAllowed(session))

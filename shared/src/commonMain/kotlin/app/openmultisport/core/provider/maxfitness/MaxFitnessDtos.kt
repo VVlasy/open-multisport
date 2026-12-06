@@ -52,35 +52,47 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
     /**
      * Where the member's photo is, when the profile gives a link to it: the
      * approved `image` first, then the member's own `custom_image`. A full
-     * link is taken as it is and a path is read against [baseUrl]; anything
-     * else - no photo, or the picture itself inlined - gives null, and the
-     * card shows initials instead.
+     * link is taken as it is and a short path is read against [baseUrl].
+     *
+     * This service sends the picture itself in those fields, not a link -
+     * see [photoBase64] - and an encoded JPEG begins with a slash, so
+     * anything long is not a path.
      */
     fun photoUrl(baseUrl: String): String? = profile?.let { obj ->
-        listOf("image", "custom_image").firstNotNullOfOrNull { key ->
+        PHOTO_KEYS.firstNotNullOfOrNull { key ->
             val value = text(obj, key)?.trim() ?: return@firstNotNullOfOrNull null
             when {
+                value.length > MAX_LINK -> null
                 value.startsWith("https://") || value.startsWith("http://") -> value
-                value.startsWith("/") && !value.startsWith("//") && ' ' !in value -> baseUrl.trimEnd('/') + value
+                value.startsWith("/") && !value.startsWith("//") && ' ' !in value && '.' in value -> baseUrl.trimEnd('/') + value
                 else -> null
             }
         }
     }
 
     /**
-     * Whether the membership is usable, as far as the profile says: `banned`
-     * set means no, `active` cleared means no, and a profile that carries
-     * neither says nothing (null). The service writes both as 0 or 1.
+     * The member's photo itself, base64-encoded, when the profile carries it
+     * inline: the approved `image` first, then the member's own
+     * `custom_image`. Recognised by how an encoded JPEG or PNG begins; a
+     * `data:` prefix is dropped. Null when there is none.
      */
-    val usable: Boolean? = profile?.let { obj ->
-        val banned = flag(obj, "banned")
-        val active = flag(obj, "active")
-        when {
-            banned == true || active == false -> false
-            banned == null && active == null -> null
-            else -> true
+    val photoBase64: String? = profile?.let { obj ->
+        PHOTO_KEYS.firstNotNullOfOrNull { key ->
+            val value = text(obj, key)?.trim()?.substringAfter("base64,") ?: return@firstNotNullOfOrNull null
+            value.takeIf { it.length > MAX_LINK && (it.startsWith("/9j/") || it.startsWith("iVBOR")) }
         }
     }
+
+    /**
+     * Whether the service has barred the member: `banned` set (it writes 0
+     * or 1). Null when the profile does not say.
+     *
+     * `active` is deliberately not read as the card's state. A member with
+     * no paid membership has `active: 0` and still enters on this code -
+     * with a partner card shown after it - so "inactive" is not "cannot
+     * enter", and calling such a card suspended was wrong.
+     */
+    val banned: Boolean? = profile?.let { flag(it, "banned") }
 
     /**
      * The profile's key names, with no values: what an error can say about a
@@ -91,6 +103,10 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
     private companion object {
         val WRAPPERS = listOf("data", "member", "user", "result")
         val ID_KEYS = listOf("id", "member_id", "memberId")
+        val PHOTO_KEYS = listOf("image", "custom_image")
+
+        /** Longer than any link or path; shorter than any picture. */
+        const val MAX_LINK = 2048
 
         /** The root, then each wrapper under it, then each wrapper under those. */
         fun candidates(root: JsonElement): List<JsonObject> {

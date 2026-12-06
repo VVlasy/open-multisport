@@ -189,7 +189,12 @@ struct CardScreen: View {
                             // Max Fitness has the member up here, as its
                             // own app does; they open the same settings.
                             if CoreEnvironment.provider == .maxfitness {
-                                MaxFitnessAvatar(snapshot: model.snapshot)
+                                MaxFitnessAvatar(
+                                    snapshot: model.snapshot,
+                                    stored: AvatarStore.load(for: model.client.providerId, account: model.accountId)
+                                )
+                                // Drawn again when the stored face changes.
+                                .id(model.avatarRevision)
                             } else {
                                 Image(systemName: "gearshape")
                                     .foregroundStyle(brandGlyph)

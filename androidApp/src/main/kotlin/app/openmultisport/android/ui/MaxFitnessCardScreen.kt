@@ -2,6 +2,10 @@ package app.openmultisport.android.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import app.openmultisport.android.AvatarStore
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.remember
 import app.openmultisport.android.CachedRemoteImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.Icon
@@ -97,7 +101,14 @@ internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.padding(horizontal = 20.dp)) {
-                    CardPageBar(actions, tint = MaxFitnessBrand.gold, settings = { Avatar(content.snapshot, onClick = actions.onOpenSettings) })
+                    val context = LocalContext.current
+                    val facts = content.facts
+                    // The face kept on the phone: this service sends the
+                    // picture with the profile, and the view model stores it.
+                    val stored = remember(facts.providerId, facts.accountId, content.avatarRevision) {
+                        AvatarStore.load(context, facts.providerId, facts.accountId)
+                    }
+                    CardPageBar(actions, tint = MaxFitnessBrand.gold, settings = { Avatar(content.snapshot, stored, onClick = actions.onOpenSettings) })
                 }
 
                 // The mark on black - and where the wallet's card flies to:
@@ -209,7 +220,7 @@ private fun Holder(snapshot: CardSnapshot) {
  * settings.
  */
 @Composable
-private fun Avatar(snapshot: CardSnapshot?, onClick: () -> Unit) {
+private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?, onClick: () -> Unit) {
     val name = snapshot?.card?.holderName ?: snapshot?.member?.displayName.orEmpty()
     val words = name.split(' ').filter { it.isNotBlank() }
     val initials = listOfNotNull(words.firstOrNull()?.firstOrNull(), words.takeIf { it.size > 1 }?.lastOrNull()?.firstOrNull())
@@ -230,7 +241,9 @@ private fun Avatar(snapshot: CardSnapshot?, onClick: () -> Unit) {
             .clickable(onClickLabel = stringResource(R.string.card_settings), onClick = onClick),
     ) {
         val photo = snapshot?.card?.photoUrl
-        if (photo != null) {
+        if (stored != null) {
+            Image(stored.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (photo != null) {
             CachedRemoteImage(photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, placeholder = standIn)
         } else {
             standIn()

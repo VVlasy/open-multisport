@@ -281,12 +281,39 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         if (generation != loadGeneration) return
         val fresh = result.snapshot
         when {
-            fresh != null -> apply(fresh)
+            fresh != null -> {
+                apply(fresh)
+                adoptMemberPhoto()
+            }
             result.requiresSignIn -> _status.value = Status.NeedsSignIn
             result.isOffline && _snapshot.value != null ->
                 _status.value = Status.Offline(result.failureMessage ?: "")
             else -> _status.value = Status.Failed(result.failureMessage ?: "")
         }
+    }
+
+    /** Which inline photo was last stored, so the same one is not decoded and written again on every refresh. */
+    private var memberPhotoSignature: Int? = null
+
+    /**
+     * A service that sends the member's photo with the profile, rather than a
+     * link to it, has it kept as the card's stored face - the same file a
+     * photo set by hand goes in. Does nothing for every other service.
+     */
+    private suspend fun adoptMemberPhoto() {
+        val source = client
+        val base64 = source.memberPhotoBase64() ?: return
+        val signature = base64.hashCode()
+        if (signature == memberPhotoSignature || source !== client) return
+        val photo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+        } ?: return
+        memberPhotoSignature = signature
+        AvatarStore.save(app, photo, client.providerId, _facts.value.accountId)
+        _avatarRevision.value += 1
     }
 
     /** @return an error sentence, or null on success. */
@@ -369,6 +396,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     fun replaceClient(newClient: OpenMultisportClient) {
         ticker?.cancel()
         ticker = null
+        memberPhotoSignature = null
         loadGeneration += 1
         hasAnnouncedElsewhere = false
         hasOfferedSetup = false

@@ -106,13 +106,16 @@ class MaxFitnessProvider(
             id = id ?: "card",
             holderName = dto.holderName,
             displayNumber = id,
-            // The profile says whether the member is active and whether they
-            // are banned; a member who is not usable shows as suspended. A
-            // profile that says neither is a member who just authenticated.
-            status = if (dto.usable == false) CardStatus.SUSPENDED else CardStatus.ACTIVE,
+            // Only a member the service has banned shows as suspended. Its
+            // `active` flag is about a paid membership, not about entry - see
+            // MaxFitnessMemberDto.banned.
+            status = if (dto.banned == true) CardStatus.SUSPENDED else CardStatus.ACTIVE,
             photoUrl = dto.photoUrl(endpoints.baseUrl),
         )
     }
+
+    /** The profile carries the picture inline; it is read from the same answer the card is. */
+    override suspend fun loadMemberPhoto(session: Session): String? = member(session).photoBase64
 
     override suspend fun loadCredential(session: Session): CheckInCredential {
         val profile = member(session)

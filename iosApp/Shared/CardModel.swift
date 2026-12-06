@@ -1,3 +1,4 @@
+import UIKit
 import Combine
 import Foundation
 import Shared
@@ -365,6 +366,7 @@ final class CardModel: ObservableObject {
 
         if let fresh = result.snapshot {
             apply(fresh)
+            await adoptMemberPhoto()
         } else if result.requiresSignIn {
             status = .needsSignIn
         } else if result.isOffline, snapshot != nil {
@@ -490,9 +492,31 @@ final class CardModel: ObservableObject {
     }
 
     /// Replaces the underlying client (e.g. after switching provider in Settings).
+    /// Bumped when the stored face changes, so what shows it draws again.
+    @Published private(set) var avatarRevision = 0
+    /// Which inline photo was last stored, so the same one is not decoded and
+    /// written again on every refresh.
+    private var memberPhotoSignature: Int?
+
+    /// A service that sends the member's photo with the profile, rather than
+    /// a link to it, has it kept as the card's stored face - the same file a
+    /// photo set by hand goes in. Does nothing for every other service.
+    private func adoptMemberPhoto() async {
+        let source = client
+        guard let base64 = try? await source.memberPhotoBase64(), source === client else { return }
+        let signature = base64.hashValue
+        guard signature != memberPhotoSignature,
+              let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+              let image = UIImage(data: data) else { return }
+        memberPhotoSignature = signature
+        AvatarStore.save(image, for: client.providerId, account: accountId)
+        avatarRevision += 1
+    }
+
     func replaceClient(_ newClient: OpenMultisportClient) {
         ticker?.invalidate()
         ticker = nil
+        memberPhotoSignature = nil
         loadGeneration += 1
         hasAnnouncedElsewhere = false
         hasOfferedSetup = false

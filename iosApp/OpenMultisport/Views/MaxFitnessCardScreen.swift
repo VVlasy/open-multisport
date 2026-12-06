@@ -139,14 +139,19 @@ struct MaxFitnessCardBody: View {
 }
 
 /// The member, top right, where the service's own app has them: the photo
-/// when the profile gives one, the initials until then. `CardScreen` puts it
+/// when the profile has one, the initials until then. `CardScreen` puts it
 /// in the bar, where it opens the card's settings.
 struct MaxFitnessAvatar: View {
     let snapshot: CardSnapshot?
+    /// The face kept on the phone: this service sends the picture with the
+    /// profile, and `CardModel` stores it - see `adoptMemberPhoto`.
+    var stored: UIImage? = nil
 
     var body: some View {
         Group {
-            if let urlString = snapshot?.card.photoUrl, let url = URL(string: urlString) {
+            if let stored {
+                Image(uiImage: stored).resizable().scaledToFill()
+            } else if let urlString = snapshot?.card.photoUrl, let url = URL(string: urlString) {
                 CachedRemoteImage(url: url, contentMode: .fill) { standIn }
             } else {
                 standIn

@@ -84,6 +84,13 @@ interface SportsProvider {
 
     suspend fun loadPhotoVerificationStatus(session: Session): PhotoVerificationStatus? = null
 
+    /**
+     * The member's photo itself, base64-encoded, for a service that sends the
+     * picture with the profile rather than a link to it (a link goes in
+     * `Card.photoUrl`). Null for every other service, and when there is none.
+     */
+    suspend fun loadMemberPhoto(session: Session): String? = null
+
     // ── Failed visits ────────────────────────────────────────────────
     /**
      * A check-in a reader has just refused, or null - the normal answer.

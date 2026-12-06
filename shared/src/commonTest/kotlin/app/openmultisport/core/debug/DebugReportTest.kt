@@ -34,6 +34,8 @@ class DebugReportTest {
         assertEquals("email", JsonShape.kindOf("ada@example.test"))
         assertEquals("data(22)", JsonShape.kindOf("data:image/png;base64,"))
         assertEquals("encoded(64)", JsonShape.kindOf("a".repeat(64)))
+        assertEquals("encoded jpeg(4004)", JsonShape.kindOf("/9j/" + "A".repeat(4000)))
+        assertEquals("encoded png(4005)", JsonShape.kindOf("iVBOR" + "A".repeat(4000)))
         assertEquals("text(12)", JsonShape.kindOf("Ada Lovelace"))
         assertEquals("text(empty)", JsonShape.kindOf("  "))
     }

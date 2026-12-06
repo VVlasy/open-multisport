@@ -43,23 +43,36 @@ class MaxFitnessMemberDtoTest {
     }
 
     @Test
-    fun aBannedOrInactiveMemberIsNotUsableAndASilentProfileSaysNothing() {
-        assertEquals(true, dto("""{"member":{"id":1,"active":1,"banned":0}}""").usable)
-        assertEquals(false, dto("""{"member":{"id":1,"active":1,"banned":1}}""").usable)
-        assertEquals(false, dto("""{"member":{"id":1,"active":0,"banned":0}}""").usable)
-        assertEquals(true, dto("""{"member":{"id":1,"active":true}}""").usable)
-        assertNull(dto("""{"member":{"id":1}}""").usable)
+    fun onlyABanIsReadAsBarredAndNotTheActiveFlag() {
+        assertEquals(false, dto("""{"member":{"id":1,"active":1,"banned":0}}""").banned)
+        assertEquals(true, dto("""{"member":{"id":1,"active":1,"banned":1}}""").banned)
+        // No paid membership, still let in: not barred.
+        assertEquals(false, dto("""{"member":{"id":1,"active":0,"banned":0}}""").banned)
+        assertNull(dto("""{"member":{"id":1,"active":0}}""").banned)
     }
 
     @Test
-    fun thePhotoIsALinkOrAPathOnTheServerAndNothingElse() {
+    fun thePhotoIsALinkOrAShortPathOnTheServer() {
         val base = "https://api.example.test/"
         assertEquals("https://cdn.example.test/p.jpg", dto("""{"member":{"id":1,"image":"https://cdn.example.test/p.jpg"}}""").photoUrl(base))
         assertEquals("https://api.example.test/files/p.jpg", dto("""{"member":{"id":1,"image":"/files/p.jpg"}}""").photoUrl(base))
         // The approved picture wins; the member's own stands in when there is none.
         assertEquals("https://a.test/1.jpg", dto("""{"member":{"id":1,"image":"https://a.test/1.jpg","custom_image":"https://a.test/2.jpg"}}""").photoUrl(base))
         assertEquals("https://a.test/2.jpg", dto("""{"member":{"id":1,"image":"","custom_image":"https://a.test/2.jpg"}}""").photoUrl(base))
-        assertNull(dto("""{"member":{"id":1,"image":"iVBORw0KGgoAAAANSUhEUg"}}""").photoUrl(base))
         assertNull(dto("""{"member":{"id":1}}""").photoUrl(base))
+    }
+
+    @Test
+    fun aPictureSentInlineIsNotMistakenForAPathAndIsHandedOverAsItIs() {
+        // An encoded JPEG begins with a slash, as a path does.
+        val jpeg = "/9j/" + "A".repeat(4000)
+        val inline = dto("""{"member":{"id":1,"image":"$jpeg","custom_image":"x"}}""")
+        assertNull(inline.photoUrl("https://api.example.test"))
+        assertEquals(jpeg, inline.photoBase64)
+
+        val png = "iVBOR" + "A".repeat(4000)
+        assertEquals(png, dto("""{"member":{"id":1,"image":"data:image/png;base64,$png"}}""").photoBase64)
+        assertEquals(png, dto("""{"member":{"id":1,"image":"","custom_image":"$png"}}""").photoBase64)
+        assertNull(dto("""{"member":{"id":1,"image":"/files/p.jpg"}}""").photoBase64)
     }
 }
