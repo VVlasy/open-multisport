@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
@@ -16,9 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 // Opening a card is the Wallet app's - the twin of the iPhone app's
 // CardFlight: the card itself leaves its place in the stack and flies to
@@ -62,27 +63,51 @@ fun Modifier.cardAnchor(corner: Dp): Modifier = composed {
  * colour, and the page's copy takes over.
  */
 @Composable
-fun FlyingCard(tile: WalletTile, from: Rect, to: CardAnchorFrame, area: Rect, progress: () -> Float) {
+fun FlyingCard(
+    tile: WalletTile,
+    from: Rect,
+    to: CardAnchorFrame,
+    area: Rect,
+    /**
+     * How much of the card shows in its slot when other cards lie over it in
+     * the stack: its top strip. Null for the card on top, which shows whole.
+     * Near its slot the flying card is cut down to this, so it tucks in under
+     * the cards over it instead of flying across them.
+     */
+    stripAtHome: Dp? = null,
+    progress: () -> Float,
+) {
     val density = LocalDensity.current
-    val p = progress()
-    val clamped = p.coerceIn(0f, 1f)
+    // Held between the two ends: a spring runs a touch past them, and a card
+    // that shrank past its place and then snapped to the page's own copy was
+    // a visible jump in size as it landed.
+    val p = progress().coerceIn(0f, 1f)
     val target = if (to.rect == Rect.Zero) from else to.rect
     val left = from.left + (target.left - from.left) * p - area.left
     val top = from.top + (target.top - from.top) * p - area.top
     val width = from.width + (target.width - from.width) * p
     val height = from.height + (target.height - from.height) * p
-    val lift = sin(PI * p.coerceIn(0f, 1f)).toFloat()
+    val near = (p / 0.3f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    val strip = stripAtHome?.let { with(density) { it.toPx() } }
+    val shown = if (strip != null) (strip + (height - strip) * near).coerceAtMost(height) else height
     Box(Modifier.fillMaxSize()) {
-        WalletCardFace(
-            tile,
-            modifier = Modifier
+        Box(
+            Modifier
                 .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                .size(with(density) { width.coerceAtLeast(1f).toDp() }, with(density) { height.coerceAtLeast(1f).toDp() }),
-            // Lifted while it travels, settled at both ends.
-            elevation = (6 + 10 * lift).dp,
-            textAlpha = { (1f - clamped * 1.6f).coerceAtLeast(0f) },
-            corner = CARD_CORNER + (to.corner - CARD_CORNER) * clamped,
-        )
+                .size(with(density) { width.coerceAtLeast(1f).toDp() }, with(density) { shown.coerceAtLeast(1f).toDp() })
+                .clipToBounds(),
+        ) {
+            WalletCardFace(
+                tile,
+                modifier = Modifier
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                    .size(with(density) { width.coerceAtLeast(1f).toDp() }, with(density) { height.coerceAtLeast(1f).toDp() }),
+                // One shadow the whole way, not one that changes every frame.
+                elevation = 10.dp,
+                textAlpha = { (1f - p * 1.6f).coerceAtLeast(0f) },
+                corner = CARD_CORNER + (to.corner - CARD_CORNER) * p,
+            )
+        }
     }
 }
 

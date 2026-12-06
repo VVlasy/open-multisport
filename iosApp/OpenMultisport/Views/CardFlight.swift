@@ -59,6 +59,11 @@ struct FlyingCard: View, Animatable {
     let from: CGRect
     let to: CGRect
     var toCornerRadius: CGFloat = WalletCardFace.cornerRadius
+    /// How much of the card shows in its slot when other cards lie over it
+    /// in the stack: its top strip. Nil for the card on top of the stack,
+    /// which shows whole. Near its slot the flying card is cut down to this,
+    /// so it tucks in under the cards over it instead of flying across them.
+    var stripAtHome: CGFloat? = nil
     var progress: CGFloat
 
     var animatableData: CGFloat {
@@ -67,7 +72,10 @@ struct FlyingCard: View, Animatable {
     }
 
     var body: some View {
-        let p = progress
+        // Held between the two ends: the spring runs a touch past them, and a
+        // card that shrank past its place and then snapped to the page's own
+        // copy was a visible jump in size as it landed.
+        let p = min(max(progress, 0), 1)
         let target = to.isEmpty ? from : to
         let rect = CGRect(
             x: from.minX + (target.minX - from.minX) * p,
@@ -77,11 +85,19 @@ struct FlyingCard: View, Animatable {
         )
         let clamped = min(max(p, 0), 1)
         let corner = WalletCardFace.cornerRadius + (toCornerRadius - WalletCardFace.cornerRadius) * clamped
+        // Whole for most of the way; over the last stretch home, down to the
+        // strip its slot shows.
+        let near = min(max(p / 0.3, 0), 1)
+        let shown = stripAtHome.map { $0 + (rect.height - $0) * near * near * (3 - 2 * near) } ?? rect.height
         WalletCardFace(tile: tile, textOpacity: Double(max(0, 1 - clamped * 1.6)))
             .frame(width: max(rect.width, 1), height: max(rect.height, 1))
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .frame(height: max(min(shown, rect.height), 1), alignment: .top)
+            .clipped()
             // Lifted while it travels, settled at both ends.
-            .shadow(color: .black.opacity(0.22 + 0.12 * sin(.pi * min(max(p, 0), 1))), radius: 8 + 10 * sin(.pi * min(max(p, 0), 1)), y: 3 + 6 * sin(.pi * min(max(p, 0), 1)))
+            // One shadow the whole way: a blur whose radius changed on every
+            // frame was the costliest thing in the flight.
+            .shadow(color: .black.opacity(0.26), radius: 10, y: 5)
             .offset(x: rect.minX, y: rect.minY)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)

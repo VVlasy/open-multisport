@@ -30,6 +30,9 @@ struct WalletScreen: View {
     /// The card on its way to or from its page, or on it: its tile is empty
     /// meanwhile, since the card itself is up there.
     var hiddenCard: String? = nil
+
+    /// The wallet's own bar shows only with no card's page over it.
+    private var barShown: Bool { openCard == nil && hiddenCard == nil }
     /// Each tile's frame in global coordinates, as it moves: a card closing
     /// flies back to its slot even when it was opened by the app, not a tap.
     var onTileFrame: (String, CGRect) -> Void = { _, _ in }
@@ -59,6 +62,11 @@ struct WalletScreen: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // The wallet's bar goes blank while a card's page is over it:
+                // two bars drawn through each other was what flickered at
+                // the top as a card opened and closed. Its items stay in
+                // place, unseen, so the bar keeps its height and the cards
+                // under it do not jump.
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 6) {
                         Image("AppMark")
@@ -69,12 +77,19 @@ struct WalletScreen: View {
                         Text(verbatim: Brand.name)
                             .font(.headline)
                     }
+                    .opacity(barShown ? 1 : 0)
+                    // On the items alone: on the whole wallet it also faded
+                    // the card in as it landed, a blink at the end of the way.
+                    .animation(.easeOut(duration: 0.18), value: barShown)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: onAdd) {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel(Text("Add a card"))
+                    .opacity(barShown ? 1 : 0)
+                    .animation(.easeOut(duration: 0.18), value: barShown)
+                    .disabled(!barShown)
                 }
             }
         }
@@ -138,13 +153,15 @@ extension CardModel {
 /// where it is to grow out of, and every other card slides down off the
 /// bottom of the screen, a beat apart, nearest first; closing brings them
 /// back up the same way as the card shrinks into its place.
-private struct CardStack: View {
+struct CardStack: View {
     let tiles: [WalletTile]
     var openCard: String?
     var hiddenCard: String?
     let onOpen: (String, CGRect) -> Void
     let onTileFrame: (String, CGRect) -> Void
-    private let peek: CGFloat = 76
+    private let peek = CardStack.peek
+    /// How far down each card sits from the one before: the strip of it that shows.
+    static let peek: CGFloat = 76
     /// Far enough down that a card that started at the top is gone too.
     private var screenHeight: CGFloat { UIScreen.main.bounds.height }
     /// The stack's width, measured: a card is as tall as its width makes it.
@@ -165,6 +182,9 @@ private struct CardStack: View {
                 let distance = openIndex.map { abs(index - $0) } ?? 0
                 WalletCard(tile: tile, height: cardHeight, onTap: { onOpen(tile.id, $0) }, onFrame: { onTileFrame(tile.id, $0) })
                     .opacity(tile.id == hiddenCard ? 0 : 1)
+                    // At once, never eased: the tile takes over from the
+                    // flying card in the same frame that one goes.
+                    .animation(nil, value: hiddenCard)
                     .offset(y: peek * CGFloat(index) + (away ? screenHeight : 0))
                     .animation(Self.slide.delay(0.025 * Double(max(distance - 1, 0))), value: openCard)
                     .zIndex(Double(index))

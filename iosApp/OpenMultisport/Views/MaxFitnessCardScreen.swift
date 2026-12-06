@@ -167,9 +167,11 @@ struct MaxFitnessAvatar: View {
                 Image(systemName: "clock")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.black)
-                    .frame(width: 15, height: 15)
+                    .frame(width: 14, height: 14)
                     .background(.white, in: Circle())
-                    .offset(x: 3, y: 3)
+                    // Inside the picture's own circle: the bar clips what
+                    // hangs over its edge.
+                    .padding(1)
                     .accessibilityLabel(Text("Pending verification"))
             }
         }

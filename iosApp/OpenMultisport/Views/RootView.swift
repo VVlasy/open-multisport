@@ -19,6 +19,11 @@ struct RootView: View {
     /// the account type's id for the account card, else a local card's id -
     /// the ids `walletEntries` uses.
     @State private var openCard: String?
+    /// The open card as the wallet's stack sees it: the same, but let go a
+    /// beat later on the way back - see `cardsTab`.
+    @State private var stackOpenCard: String?
+    /// The card that has just landed back in the wallet - see `cardsTab`.
+    @State private var settling: String?
     /// The card whose page is on screen. It lags `openCard` on the way back,
     /// so the card can fly home before its page goes.
     @State private var shownCard: String?
@@ -190,7 +195,7 @@ struct RootView: View {
             WalletScreen(
                 onOpen: { id, frame in open(id, from: frame) },
                 onAdd: { showAddChooser = true },
-                openCard: openCard,
+                openCard: stackOpenCard,
                 hiddenCard: shownCard,
                 onTileFrame: { id, frame in tileFrames[id] = frame }
             )
@@ -204,6 +209,8 @@ struct RootView: View {
                 }
             }
             .background(Color(.systemBackground))
+            // Faded as one picture rather than layer by layer.
+            .compositingGroup()
             .modifier(PageFade(progress: flight))
             .allowsHitTesting(landed)
             .environment(\.cardLanded, landed)
@@ -214,12 +221,17 @@ struct RootView: View {
             .transition(.identity)
             .zIndex(1)
 
-            if let id = shownCard, !landed, let tile = model.walletTile(id: id) {
+            // `settling`: the flying card stays one beat after it is home,
+            // over the tile that has taken its place, so there is no frame
+            // with neither.
+            if let id = shownCard ?? settling, !landed || settling != nil, let tile = model.walletTile(id: id) {
                 FlyingCard(
                     tile: tile,
                     from: flightSource.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
                     to: flightTarget.rect.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
                     toCornerRadius: flightTarget.cornerRadius,
+                    // Any card but the last in the stack has others over it.
+                    stripAtHome: model.walletEntries.last?.id == id ? nil : CardStack.peek,
                     progress: flight
                 )
                 .zIndex(2)
@@ -227,7 +239,19 @@ struct RootView: View {
         }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { cardsArea = $0 }
         .onChange(of: openCard) { _, id in
-            if let id { arrive(id) } else { leave() }
+            if let id {
+                stackOpenCard = id
+                arrive(id)
+            } else {
+                leave()
+                // The other cards come back a beat after the card starts
+                // home, so they arrive as it lands. Coming back at once, the
+                // ones that lie over it in the stack were back before it,
+                // and the card flew in over them and then dropped behind.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    if openCard == nil { stackOpenCard = nil }
+                }
+            }
         }
     }
 
@@ -235,6 +259,7 @@ struct RootView: View {
     private static let flightSpring = Animation.spring(response: 0.46, dampingFraction: 0.86)
 
     private func open(_ id: String, from frame: CGRect) {
+        settling = nil
         flightSource = frame
         openCard = id
     }
@@ -297,9 +322,14 @@ struct RootView: View {
             flight = 0
         } completion: {
             guard openCard == nil else { return }
+            settling = id
             shownCard = nil
             landed = true
-            flightSource = .zero
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                guard settling == id else { return }
+                settling = nil
+                if openCard == nil { flightSource = .zero }
+            }
         }
     }
 

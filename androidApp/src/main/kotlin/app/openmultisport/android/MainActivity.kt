@@ -440,6 +440,8 @@ private fun AppRoot(viewModel: CardViewModel) {
                             from = flightSource,
                             to = flightTarget,
                             area = cardsArea,
+                            // Any card but the last in the stack has others over it.
+                            stripAtHome = if (tiles.lastOrNull()?.key == flying.key) null else 76.dp,
                             progress = { flight.value },
                         )
                     }
