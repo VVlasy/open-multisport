@@ -35,6 +35,8 @@ struct WalletScreen: View {
 
     /// A card is being held and dragged to a new place.
     @State private var reordering = false
+    /// The scroll view's rubber band - see `CardStack.scrollPull`.
+    @State private var scrollPull: CGFloat?
 
     /// The wallet's own bar shows only with no card's page over it.
     private var barShown: Bool { openCard == nil && hiddenCard == nil }
@@ -58,7 +60,7 @@ struct WalletScreen: View {
                         }
                         .padding(.top, 40)
                     } else {
-                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, awayProgress: awayProgress, reordering: $reordering, onOpen: onOpen, onTileFrame: onTileFrame, onMove: { model.moveWalletCard($0, to: $1) })
+                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, awayProgress: awayProgress, reordering: $reordering, scrollPull: scrollPull, onOpen: onOpen, onTileFrame: onTileFrame, onMove: { model.moveWalletCard($0, to: $1) })
                     }
                 }
                 .padding(.horizontal, 16)
@@ -70,6 +72,7 @@ struct WalletScreen: View {
             .scrollDisabled(reordering)
             // Bounces however few cards there are, so the fan can open on a pull.
             .scrollBounceBehavior(.always)
+            .modifier(ScrollPullReader(pull: $scrollPull))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // The wallet's bar goes blank while a card's page is over it:
@@ -183,6 +186,11 @@ struct CardStack: View {
     var awayProgress: CGFloat = 0
     /// True while a card is held: the scroll view must not scroll under it.
     @Binding var reordering: Bool
+    /// How far the scroll view is pulled past its top (positive) or pushed
+    /// past its end (negative), as the scroll view itself reports it. Nil
+    /// where it cannot (before iOS 18): the stack measures its own place
+    /// then.
+    var scrollPull: CGFloat? = nil
     let onOpen: (String, CGRect) -> Void
     let onTileFrame: (String, CGRect) -> Void
     let onMove: (String, Int) -> Void
@@ -191,12 +199,6 @@ struct CardStack: View {
     /// How far the other cards go down: far enough that a card that started
     /// at the top is gone too.
     static var awayDistance: CGFloat { UIScreen.main.bounds.height }
-    /// The flight's progress held between its two ends. The spring runs a
-    /// touch past them, and the cards following it there rose a few points
-    /// above their places as a card landed home and then dropped back: a
-    /// jump, on the card under the one closing.
-    static func held(_ progress: CGFloat) -> CGFloat { min(max(progress, 0), 1) }
-
     /// The scroll view the stack is in, for measuring its rubber band.
     static let scrollSpace = "walletScroll"
     /// The stack's width, measured: a card is as tall as its width makes it.
@@ -220,8 +222,18 @@ struct CardStack: View {
     /// pulled down, half the pull per strip, as the Wallet app's fan opens;
     /// pushed up, a quarter, and never less than half a strip.
     private var stripStretch: CGFloat {
-        guard let restTop, held == nil else { return 0 }
-        let pull = top - restTop
+        guard held == nil else { return 0 }
+        let pull: CGFloat
+        if let scrollPull {
+            pull = scrollPull
+        } else {
+            guard let restTop else { return 0 }
+            // A few points either way are not a pull: measured from the
+            // stack's own place, the bars above and below coming and going
+            // read as one, and the fan moved a hair after a card landed.
+            let raw = top - restTop
+            pull = raw > 0 ? max(raw - 8, 0) : min(raw + 8, 0)
+        }
         return pull > 0 ? pull * 0.5 : max(pull * 0.25, -Self.peek * 0.5)
     }
 
@@ -253,9 +265,11 @@ struct CardStack: View {
                     onDrop: { drop(tile.id) }
                 )
                 .opacity(tile.id == hiddenCard ? 0 : 1)
-                .offset(y: isHeld
-                    ? Self.peek * CGFloat(index) + heldDrag
-                    : strip * slot + (away ? Self.awayDistance * Self.held(awayProgress) : 0))
+                .offset(y: isHeld ? Self.peek * CGFloat(index) + heldDrag : strip * slot)
+                // Off the screen and back on the flight's progress, held
+                // between its ends on every frame of the spring - see
+                // `AwayOffset`.
+                .modifier(AwayOffset(distance: away ? Self.awayDistance : 0, progress: awayProgress))
                 // Over every other card while held.
                 .zIndex(isHeld ? 1000 : Double(slot))
             }
@@ -305,6 +319,49 @@ struct CardStack: View {
 
     /// The others making room, and the held card settling into its place.
     private static let reflow = Animation.spring(response: 0.34, dampingFraction: 0.82)
+}
+
+/// How far a scroll view is pulled past its top or pushed past its end, as
+/// it reports it itself - its content offset against its insets, which the
+/// bars coming and going do not disturb. iOS 18 and later.
+private struct ScrollPullReader: ViewModifier {
+    @Binding var pull: CGFloat?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                let top = -(geometry.contentOffset.y + geometry.contentInsets.top)
+                if top > 0 { return top }
+                // Past the end: how far beyond the furthest it can scroll.
+                let maxOffset = max(geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height, 0)
+                let beyond = geometry.contentOffset.y + geometry.contentInsets.top - maxOffset
+                return beyond > 0 ? -beyond : 0
+            } action: { _, value in
+                pull = value
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// A card's slide off the screen and back as another flies, on that flight's
+/// progress. Animatable, so the progress is held between 0 and 1 on every
+/// frame of the spring: an offset animated on its own ran past its end with
+/// the spring, and the card under a closing one rose a few points above its
+/// place as that card landed, then dropped back.
+private struct AwayOffset: ViewModifier, Animatable {
+    let distance: CGFloat
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.offset(y: distance * min(max(progress, 0), 1))
+    }
 }
 
 /// A tile in the stack: the card's face, tappable, with a shadow under it.

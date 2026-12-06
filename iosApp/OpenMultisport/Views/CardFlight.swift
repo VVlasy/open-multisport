@@ -100,6 +100,11 @@ struct FlyingCard: View, Animatable {
         }
         WalletCardFace(tile: tile, textOpacity: Double(max(0, 1 - p * 1.6)), cornerRadius: corner)
             .frame(width: max(rect.width, 1), height: max(rect.height, 1))
+            // One shadow the whole way: a blur whose radius changed on every
+            // frame was the costliest thing in the flight. Before the hole
+            // below, so the hole takes the shadow too: cast into it, the
+            // shadow lay over the top edge of the next card down.
+            .shadow(color: .black.opacity(0.26), radius: 10, y: 5)
             // Under the next card, not cut off at a line: the shape of that
             // card, rounded corners and all, is taken out of this one, so its
             // corners show this card behind them as they do in the stack. A
@@ -120,10 +125,6 @@ struct FlyingCard: View, Animatable {
                     Rectangle().padding(-40)
                 }
             }
-            // Lifted while it travels, settled at both ends.
-            // One shadow the whole way: a blur whose radius changed on every
-            // frame was the costliest thing in the flight.
-            .shadow(color: .black.opacity(0.26), radius: 10, y: 5)
             .offset(x: rect.minX, y: rect.minY)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
