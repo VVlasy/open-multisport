@@ -3,6 +3,8 @@ package app.openmultisport.android
 import android.content.Context
 import android.location.Geocoder
 import app.openmultisport.core.model.Place
+import app.openmultisport.core.model.PlaceMatch
+import app.openmultisport.core.model.PlaceRef
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,34 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+
+/** A place as one card lists it. */
+data class PlaceListing(val type: ProviderChoice, val place: Place) {
+    val key: String get() = "${type.name}/${place.id}"
+}
+
+/**
+ * One spot on the map: a place, under every card that lists it. A gym that
+ * is a chain's own and a partner of a network too is one spot with two cards
+ * - see the shared [PlaceMatch] for how that is told.
+ */
+data class MapSpot(
+    /** One per card type, never empty. */
+    val listings: List<PlaceListing>,
+) {
+    val key: String = listings.joinToString("+") { it.key }
+    val types: List<ProviderChoice> get() = listings.map { it.type }
+    val detailed: Boolean get() = listings.all { it.place.detailed }
+    val latitude: Double get() = listings.firstNotNullOfOrNull { it.place.latitude } ?: 0.0
+    val longitude: Double get() = listings.firstNotNullOfOrNull { it.place.longitude } ?: 0.0
+
+    // What any of the cards says about it, the first that does.
+    val name: String? get() = listings.firstNotNullOfOrNull { it.place.name }
+    val addressLine: String? get() = listings.firstNotNullOfOrNull { it.place.addressLine }
+    val phone: String? get() = listings.firstNotNullOfOrNull { it.place.phone }
+    val website: String? get() = listings.firstNotNullOfOrNull { it.place.website }
+    val note: String? get() = listings.firstNotNullOfOrNull { it.place.note }
+}
 
 /**
  * Every card type's places, for the maps.
@@ -45,6 +75,62 @@ object PlacesStore {
     val loading: StateFlow<Set<ProviderChoice>> = _loading.asStateFlow()
 
     private val started = mutableSetOf<ProviderChoice>()
+    private var naming = false
+    private val askedNames = mutableSetOf<String>()
+
+    /**
+     * These card types' places that can go on a map, as spots: one for each
+     * place, with a place that several of the cards list given once, under
+     * all of them.
+     */
+    fun spots(all: Map<ProviderChoice, List<Place>>, types: List<ProviderChoice>): List<MapSpot> {
+        val listings = listings(all, types)
+        if (types.size < 2) return listings.map { MapSpot(listOf(it)) }
+        val byKey = listings.associateBy { it.key }
+        val head = HashMap<String, List<String>>()
+        val rest = HashSet<String>()
+        for (keys in PlaceMatch.merge(listings.map(::ref))) {
+            head[keys.first()] = keys
+            rest.addAll(keys.drop(1))
+        }
+        return listings.filter { it.key !in rest }.map { listing ->
+            MapSpot(head[listing.key]?.mapNotNull(byKey::get) ?: listOf(listing))
+        }
+    }
+
+    /**
+     * Asks for the names that telling shared places apart needs: a feed that
+     * gives pins alone (MultiSport's) says nothing of what stands beside
+     * another card's gym until each such pin is asked about. A few dozen
+     * questions, once; the answers are kept.
+     */
+    suspend fun nameNeighbours(context: Context, types: List<ProviderChoice>) {
+        if (types.size < 2 || naming) return
+        naming = true
+        try {
+            val listings = listings(_places.value, types)
+            val byKey = listings.associateBy { it.key }
+            for (key in PlaceMatch.unnamedNear(listings.map(::ref), limit = 200)) {
+                if (!askedNames.add(key)) continue
+                val listing = byKey[key] ?: continue
+                detail(context, listing.type, listing.place)
+                delay(120)
+            }
+        } finally {
+            naming = false
+        }
+    }
+
+    private fun listings(all: Map<ProviderChoice, List<Place>>, types: List<ProviderChoice>): List<PlaceListing> =
+        types.flatMap { type -> all[type].orEmpty().filter { it.hasCoordinates }.map { PlaceListing(type, it) } }
+
+    private fun ref(listing: PlaceListing) = PlaceRef(
+        key = listing.key,
+        group = listing.type.name,
+        name = listing.place.name,
+        latitude = listing.place.latitude ?: 0.0,
+        longitude = listing.place.longitude ?: 0.0,
+    )
 
     /**
      * Loads a type's places: from disk at once, from its service when there

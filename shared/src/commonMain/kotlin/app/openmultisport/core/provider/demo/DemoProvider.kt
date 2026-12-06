@@ -122,6 +122,9 @@ class DemoProvider(
             Place("demo-3", id, "Yoga Loft Vinohrady", "Korunní 61", "Praha 2", "120 00", 50.0755, 14.4487, note = "Yoga, pilates"),
             Place("demo-4", id, "Squash Centrum Karlín", "Křižíkova 34", "Praha 8", "186 00", 50.0925, 14.4521, note = "Squash, badminton"),
             Place("demo-5", id, "Fit Studio Brno", "Kounicova 20", "Brno", "602 00", 49.2031, 16.6009, note = "Gym, group classes"),
+            // The demo Max Fitness card lists this gym too: one place on two
+            // cards, as a chain's gym in a partner network is.
+            Place("demo-6", id, "Max Fitness Demo Flora", "Vinohradská 151", "Praha 3", "130 00", 50.0782, 14.4609, note = "Gym"),
         )
 
     override suspend fun loadVisits(session: Session, page: Int, pageSize: Int): List<Visit> {

@@ -51,6 +51,30 @@ struct MapPlace: Identifiable, Codable, Hashable {
     }
 }
 
+/// One spot on the map: a place, under every card that lists it. A gym that
+/// is a chain's own and a partner of a network too is one spot with two
+/// cards - see the shared `PlaceMatch` for how that is told.
+struct MapSpot: Identifiable, Hashable {
+    /// The place as each card lists it: one per card type, never empty.
+    var places: [MapPlace]
+
+    var id: String { places.map(\.id).joined(separator: "+") }
+    /// The cards it is on, in the app's own order wherever they are shown.
+    var types: [ProviderChoice] {
+        let present = Set(places.compactMap(\.cardType))
+        return ProviderChoice.allCases.filter(present.contains)
+    }
+    var coordinate: CLLocationCoordinate2D? { places.lazy.compactMap(\.coordinate).first }
+    var detailed: Bool { places.allSatisfy(\.detailed) }
+
+    // What any of the cards says about it, the first that does.
+    var name: String? { places.lazy.compactMap(\.name).first }
+    var addressLine: String? { places.lazy.compactMap(\.addressLine).first }
+    var phone: String? { places.lazy.compactMap(\.phone).first }
+    var website: String? { places.lazy.compactMap(\.website).first }
+    var note: String? { places.lazy.compactMap(\.note).first }
+}
+
 /// Every card type's places, for the maps.
 ///
 /// A service's places change about never and are wanted where there is no
@@ -62,7 +86,14 @@ struct MapPlace: Identifiable, Codable, Hashable {
 final class PlacesStore: ObservableObject {
     static let shared = PlacesStore()
 
-    @Published private(set) var places: [ProviderChoice: [MapPlace]] = [:]
+    @Published private(set) var places: [ProviderChoice: [MapPlace]] = [:] {
+        didSet { revision += 1 }
+    }
+    /// Counts the changes to `places`: what the merged spots are kept by.
+    private var revision = 0
+    private var spotCache: (types: [ProviderChoice], revision: Int, spots: [MapSpot])?
+    private var naming = false
+    private var askedNames: Set<String> = []
     @Published private(set) var loading: Set<ProviderChoice> = []
 
     private var started: Set<ProviderChoice> = []
@@ -76,6 +107,56 @@ final class PlacesStore: ObservableObject {
     /// The places of these card types that can go on a map.
     func mappable(_ types: [ProviderChoice]) -> [MapPlace] {
         types.flatMap { places[$0] ?? [] }.filter { $0.coordinate != nil }
+    }
+
+    /// The same places as spots: one for each place, with a place that
+    /// several of these cards list given once, under all of them.
+    func spots(_ types: [ProviderChoice]) -> [MapSpot] {
+        if let cache = spotCache, cache.types == types, cache.revision == revision { return cache.spots }
+        let all = mappable(types)
+        var spots: [MapSpot] = []
+        spots.reserveCapacity(all.count)
+        if types.count > 1 {
+            let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var head: [String: [String]] = [:]
+            var rest: Set<String> = []
+            for keys in PlaceMatch.shared.merge(refs: all.compactMap(Self.ref)) {
+                guard let first = keys.first else { continue }
+                head[first] = keys
+                rest.formUnion(keys.dropFirst())
+            }
+            for place in all where !rest.contains(place.id) {
+                spots.append(MapSpot(places: head[place.id]?.compactMap { byId[$0] } ?? [place]))
+            }
+        } else {
+            spots = all.map { MapSpot(places: [$0]) }
+        }
+        spotCache = (types, revision, spots)
+        return spots
+    }
+
+    /// Asks for the names that telling shared places apart needs: a feed
+    /// that gives pins alone (MultiSport's) says nothing of what stands
+    /// beside another card's gym until each such pin is asked about. A few
+    /// dozen questions, once; the answers are kept.
+    func nameNeighbours(_ types: [ProviderChoice]) async {
+        guard types.count > 1, !naming else { return }
+        naming = true
+        defer { naming = false }
+        let all = mappable(types)
+        let keys = PlaceMatch.shared.unnamedNear(refs: all.compactMap(Self.ref), limit: 200)
+        let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for key in keys where !askedNames.contains(key) {
+            askedNames.insert(key)
+            guard let place = byId[key] else { continue }
+            _ = await detail(place)
+            try? await Task.sleep(nanoseconds: 120_000_000)
+        }
+    }
+
+    private static func ref(_ place: MapPlace) -> PlaceRef? {
+        guard let latitude = place.latitude, let longitude = place.longitude else { return nil }
+        return PlaceRef(key: place.id, group: place.provider, name: place.name, latitude: latitude, longitude: longitude)
     }
 
     /// Loads a type's places: from disk at once, from its service when
