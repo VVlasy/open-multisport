@@ -165,8 +165,19 @@ struct CardScreen: View {
                 if let onBack {
                     ToolbarItem(placement: .topBarLeading) {
                         Button(action: onBack) {
-                            Image(systemName: "chevron.left")
-                                .foregroundStyle(isBranded ? brandGlyph : Color.accentColor)
+                            HStack(spacing: 8) {
+                                Image(systemName: "chevron.left")
+                                    .foregroundStyle(isBranded ? brandGlyph : Color.accentColor)
+                                // MultiSport's page is headed by its mark
+                                // and name, up here beside the way back;
+                                // Max Fitness's has its mark below the bar.
+                                if CoreEnvironment.provider == .multisport {
+                                    CardTypes.account.badge(size: 24)
+                                    Text(verbatim: CardTypes.account.name)
+                                        .font(.headline)
+                                        .foregroundStyle(.white)
+                                }
+                            }
                         }
                         .accessibilityLabel(Text("Cards"))
                     }

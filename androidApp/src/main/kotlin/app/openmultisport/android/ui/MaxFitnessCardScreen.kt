@@ -91,7 +91,7 @@ internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.padding(horizontal = 20.dp)) {
-                CardPageBar(actions, tint = MaxFitnessBrand.gold) { Avatar(content.snapshot, onClick = actions.onOpenSettings) }
+                CardPageBar(actions, tint = MaxFitnessBrand.gold, settings = { Avatar(content.snapshot, onClick = actions.onOpenSettings) })
             }
 
             // The mark on black, as the page's header - and where the

@@ -56,6 +56,8 @@ import androidx.core.view.WindowCompat
 import app.openmultisport.android.AvatarStore
 import app.openmultisport.android.CachedRemoteImage
 import app.openmultisport.android.R
+import app.openmultisport.android.cards.CardType
+import app.openmultisport.android.cards.CardTypeBadge
 import app.openmultisport.android.cards.CardTypes
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CardStatus
@@ -133,7 +135,7 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CardPageBar(actions, tint = Color.White)
+            CardPageBar(actions, tint = Color.White, title = CardTypes.account(facts.providerChoice))
             if (snapshot != null && (code != null || facts.needsCardSetup)) {
                 if (showsCardDetails) Holder(snapshot, content, actions)
                 CardPanel(snapshot, content, actions)
@@ -180,12 +182,24 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
 
 /** A branded page's own bar: the way back to the wallet, and the card's page of Settings. */
 @Composable
-internal fun CardPageBar(actions: CardActions, tint: Color, settings: (@Composable () -> Unit)? = null) {
+internal fun CardPageBar(
+    actions: CardActions,
+    tint: Color,
+    /** The card type whose mark and name head the page, beside the way back. */
+    title: CardType? = null,
+    settings: (@Composable () -> Unit)? = null,
+) {
     // The buttons' glyphs line up with the page's edges, not their touch targets.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         actions.onBack?.let { back ->
             IconButton(onClick = back, modifier = Modifier.offset(x = (-12).dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.tab_card), tint = tint)
+            }
+        }
+        if (title != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.offset(x = (-8).dp)) {
+                CardTypeBadge(title, 24.dp)
+                Text(title.name(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = tint)
             }
         }
         Spacer(Modifier.weight(1f))
