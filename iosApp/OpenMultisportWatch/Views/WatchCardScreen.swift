@@ -10,7 +10,6 @@ import WatchKit
 /// no list to go back to, and that card fills the screen on its own.
 struct WatchWalletScreen: View {
     @EnvironmentObject private var model: WatchCardModel
-    @Environment(\.appTheme) private var appTheme
     @State private var path: [String] = []
     /// The default is opened once per launch, not every time the list shows:
     /// backing out to the list has to stay at the list.
@@ -37,9 +36,7 @@ struct WatchWalletScreen: View {
                         WatchLocalCardScreen(card: card)
                     }
                 }
-                .modifier(MultisportWatchChrome(enabled: appTheme == .multisport))
             }
-            .modifier(MultisportWatchChrome(enabled: appTheme == .multisport))
         }
         .onAppear(perform: openDefaultIfNeeded)
         // The wallet can arrive after the first frame - a fresh install, or a
@@ -158,7 +155,6 @@ enum WatchWalletColour {
 /// The provider's card: the check-in code, on the wrist, in one tap.
 struct WatchCardScreen: View {
     @EnvironmentObject private var model: WatchCardModel
-    @Environment(\.appTheme) private var appTheme
 
     /// Anchors for the two things worth jumping between.
     private enum Anchor: Hashable { case top, code, profile }
@@ -177,7 +173,6 @@ struct WatchCardScreen: View {
         content
             .sheet(isPresented: $showUnavailableSheet) {
                 unavailableSheet
-                    .modifier(MultisportWatchChrome(enabled: appTheme == .multisport, sheet: true))
             }
             // A sheet explaining why there is no code must not outlive the reason.
             // A new snapshot clearing a photo hold while it is open would otherwise
@@ -377,8 +372,7 @@ struct WatchCardScreen: View {
 
     private var statusColor: Color {
         switch model.snapshot?.card.status.name {
-        // Teal, not green, in the MultiSport look: that is what its "Active" chip wears.
-        case "ACTIVE": return appTheme == .multisport ? MultisportPalette.teal : .green
+        case "ACTIVE": return .green
         case "SUSPENDED": return .orange
         case "EXPIRED": return .red
         default: return .secondary
@@ -478,34 +472,6 @@ struct WatchCardScreen: View {
             }
         }
         .padding(.top, 12)
-    }
-}
-
-/// The MultiSport look on the wrist: the phone's pale ground and ink carried
-/// over, since the official app has no watch app to copy. `.secondary` and
-/// `.tertiary` derive from the ink, so the greys follow without being named.
-/// A light screen costs more on an always-on OLED than the black default
-/// does, which is one more reason the default stays as it was.
-private struct MultisportWatchChrome: ViewModifier {
-    let enabled: Bool
-    /// A sheet has no navigation container to paint; its ground is a plain background.
-    var sheet = false
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if !enabled {
-            content
-        } else if sheet {
-            content
-                .foregroundStyle(MultisportPalette.text)
-                .tint(MultisportPalette.blue)
-                .background(MultisportPalette.ground.ignoresSafeArea())
-        } else {
-            content
-                .foregroundStyle(MultisportPalette.text)
-                .tint(MultisportPalette.blue)
-                .containerBackground(MultisportPalette.ground, for: .navigation)
-        }
     }
 }
 

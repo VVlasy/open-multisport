@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Watch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +52,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -749,6 +747,3 @@ private fun unavailableDetail(reason: WatchCardModel.Unavailable): Int = when (r
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_detail
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_detail
 }
-
-@Suppress("unused")
-private val iconTypeCheck: ImageVector = Icons.Default.Watch

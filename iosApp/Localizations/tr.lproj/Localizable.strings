@@ -6,7 +6,6 @@
 "Alerts" = "Bildirimler";
 "Allowed" = "İzinli";
 "Another install" = "Başka bir kurulum";
-"Apple Watch" = "Apple Watch";
 "Approve photo" = "Fotoğrafı onayla";
 "Backend" = "Sunucu";
 "Cancel" = "Vazgeç";
@@ -17,9 +16,7 @@
 "Card not set up yet" = "Kart henüz kurulmadı";
 "Card on this iPhone" = "Kart bu iPhone'da";
 "Card removed" = "Kart kaldırıldı";
-"Card sent to watch" = "Kart saate gönderildi";
 "Change photo" = "Fotoğrafı değiştir";
-"Check again" = "Yeniden denetle";
 "Checked at reception on your next visit. The card works in the meantime." = "Bir sonraki ziyaretinizde resepsiyonda kontrol edilecek. Kart bu sırada çalışır.";
 "Checked in %@" = "Son bağlantı %@";
 "Checking" = "Denetleniyor";
@@ -29,11 +26,9 @@
 "Choose from library" = "Arşivden seç";
 "Choose from library instead" = "Bunun yerine arşivden seç";
 "Clear stored avatar" = "Kayıtlı fotoğrafı sil";
-"Close" = "Kapat";
 "Code" = "Kod";
 "Confirm" = "Onayla";
 "Confirm your phone number to activate the card on this iPhone." = "Kartı bu iPhone'da etkinleştirmek için telefon numaranızı doğrulayın.";
-"Controls which push notifications the backend sends." = "Sunucunun hangi bildirimleri göndereceğini belirler.";
 "Copy" = "Kopyala";
 "Copy from server" = "Sunucudan al";
 "Could not check eligibility" = "Hak denetlenemedi";
@@ -73,10 +68,8 @@
 "Library" = "Arşiv";
 "Limit exceeded — no more changes allowed." = "Sınır aşıldı — başka değişiklik yapılamaz.";
 "Login device id" = "Girişte cihaz kimliği";
-"Marketing" = "Pazarlama";
 "Marketing messages — optional" = "Pazarlama iletileri — isteğe bağlı";
 "Matching" = "Eşleşiyor";
-"No" = "Hayır";
 "No Apple Watch found" = "Apple Watch bulunamadı";
 "No SMS is sent, any phone number is accepted, and the code is %@." = "SMS gönderilmez, her numara kabul edilir ve kod %@ olur.";
 "No card loaded yet" = "Kart henüz yüklenmedi";
@@ -86,7 +79,6 @@
 "No face found — you can still send it, but it may be rejected" = "Yüz bulunamadı — yine de gönderebilirsiniz, ancak reddedilebilir";
 "No notifications" = "Bildirim yok";
 "No registrations" = "Kayıt yok";
-"No watch paired" = "Eşleştirilmiş saat yok";
 "Not allowed" = "İzinli değil";
 "Not installed" = "Kurulu değil";
 "Not on this iPhone" = "Bu iPhone'da değil";
@@ -105,7 +97,6 @@
 "Photo change available" = "Fotoğraf değişikliği yapılabilir";
 "Photo change limit exceeded" = "Fotoğraf değişikliği sınırı aşıldı";
 "Photo needed" = "Fotoğraf gerekli";
-"Could not save that. Check your connection and try again." = "Kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.";
 "Photo rejected" = "Fotoğraf reddedildi";
 "Photo verification required" = "Fotoğraf doğrulaması gerekli";
 "Show your ID on your first visit with the virtual card" = "Sanal kartla ilk ziyaretinizde kimlik kartınızı göstermeniz istenebilir.";
@@ -178,10 +169,7 @@
 "Use this photo" = "Bu fotoğrafı kullan";
 "Verified" = "Doğrulandı";
 "Virtual" = "Sanal";
-"Watch app" = "Saat uygulaması";
 "Watch app not installed" = "Saat uygulaması kurulu değil";
-"Watch app open now" = "Saat uygulaması şu an açık";
-"Yes" = "Evet";
 "You're all caught up." = "Her şey güncel.";
 "Your card is here" = "Kartınız burada";
 "Your card is not on any device yet." = "Kartınız henüz hiçbir cihazda değil.";
@@ -190,7 +178,6 @@
 "Your photo has not been checked yet. Use the card on your iPhone until it has been." = "Fotoğrafınız henüz kontrol edilmedi. O zamana dek kartı iPhone'da kullanın.";
 "%@ of %@" = "%@ / %@";
 "Card registered to" = "Kartın kayıtlı olduğu yer";
-"Connection details" = "Bağlantı ayrıntıları";
 "Diagnostics" = "Tanılama";
 "Not registered on any device" = "Hiçbir cihaza kayıtlı değil";
 "Erase everything and quit" = "Her şeyi sil ve kapat";
@@ -250,17 +237,10 @@
 "Photo status override" = "Fotoğraf durumu geçersiz kılma";
 "Server's answer" = "Sunucunun yanıtı";
 "Check-in refused" = "Giriş reddedildi";
-"The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlar ve saat için geçerlidir.";
 "Refuse the next visit" = "Bir sonraki girişi reddet";
-"Appearance" = "Görünüm";
-"My card" = "Kartım";
-"Drag to refresh" = "Yenilemek için sürükleyin";
-"Generate QR code" = "QR kod oluştur";
 "QR code" = "QR kod";
 "Card number" = "Kart numarası";
-"Active since" = "Aktif olduğu tarih";
 "Valid until" = "Son geçerlilik";
-"Visits this period" = "Bu dönemdeki ziyaretler";
 "Pending verification" = "Doğrulama bekleniyor";
 
 /* The wallet and the rebrand: cards of the person's own, the provider as one card among them. Machine translation, needs native review. */
@@ -275,16 +255,13 @@
 "Barcode (Code 128)" = "Barkod (Code 128)";
 "Barcode (EAN-13)" = "Barkod (EAN-13)";
 "Cards" = "Kartlar";
-"Cards added by hand stay on the phone for now. The watch shows the membership card." = "Elle eklenen kartlar şimdilik telefonda kalır. Saat üyelik kartını gösterir.";
 "Choose the country your membership account belongs to. It sets the service region for sign-in and your card." = "Üyelik hesabınızın ait olduğu ülkeyi seçin. Giriş ve kartınız için hizmet bölgesini belirler.";
-"Classic look" = "Klasik görünüm";
 "Code 128 cannot carry accented letters." = "Code 128 aksanlı harfler taşıyamaz.";
 "Code read from the photo." = "Kod fotoğraftan okundu.";
 "Code type" = "Kod türü";
 "Colour" = "Renk";
 "Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server's registration stays untouched." = "Kopya modu: fotoğraf yalnızca bu uygulamada değişir. Sağlayıcıya hiçbir şey gönderilmez, sunucudaki kayıt olduğu gibi kalır.";
 "Data Matrix" = "Data Matrix";
-"Default" = "Varsayılan";
 "Don't have an account yet?" = "Henüz hesabınız yok mu?";
 "EAN-13 has 12 or 13 digits." = "EAN-13 12 veya 13 basamaklıdır.";
 "EAN-13 is digits only." = "EAN-13 yalnızca rakamlardan oluşur.";
@@ -329,8 +306,6 @@
 "\"Watch app open now\" is only yes while %@ is on screen on the watch. Checking in from your wrist does not need it." = "„Saat uygulaması şu anda açık“ yalnızca %@ saat ekranındayken evettir. Bileğinizden giriş yapmak için buna gerek yoktur.";
 "fixed code, it does not change" = "sabit kod, değişmez";
 
-"Your watch shows the code too" = "Kod saatinizde de görünür";
-"Every watch with the app gets this card and shows the same code as this iPhone, with or without the iPhone nearby." = "Uygulamanın yüklü olduğu her saat bu kartı alır ve iPhone yakında olsun ya da olmasın bu iPhone ile aynı kodu gösterir.";
 "Pull to refresh on the Card tab and your watch gets the card too." = "Kart sekmesinde aşağı çekip yenileyin, kart saatinize de gelir.";
 "The card is not set up on this iPhone yet, so there is no code for your watch. Set it up and your watch shows it too." = "Kart bu iPhone'da henüz kurulu değil, saatiniz için kod yok. Kurun, saatiniz de gösterir.";
 "The card is registered to another device, so there is no code for your watch. Set it up on this iPhone first." = "Kart başka bir cihaza kayıtlı, saatiniz için kod yok. Önce bu iPhone'da kurun.";

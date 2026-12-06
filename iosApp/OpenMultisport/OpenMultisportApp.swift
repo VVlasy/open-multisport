@@ -16,11 +16,6 @@ struct OpenMultisportApp: App {
     init() {
         Localization.apply()
         DebugExport.syncTracing()
-        // The look is no longer a choice - each card's page wears its own
-        // service's colours instead - so a phone left on the old "classic
-        // look" goes back to the app's own, and tells its watch so with the
-        // next thing it sends.
-        Appearance.theme = .default
     }
 
     var body: some Scene {

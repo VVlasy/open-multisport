@@ -6,7 +6,6 @@
 "Alerts" = "Upozornenia";
 "Allowed" = "Povolené";
 "Another install" = "Iná inštalácia";
-"Apple Watch" = "Apple Watch";
 "Approve photo" = "Schváliť fotografiu";
 "Backend" = "Backend";
 "Cancel" = "Zrušiť";
@@ -17,9 +16,7 @@
 "Card not set up yet" = "Karta zatiaľ nie je aktivovaná";
 "Card on this iPhone" = "Karta na tomto iPhone";
 "Card removed" = "Karta odobratá";
-"Card sent to watch" = "Karta odoslaná do hodiniek";
 "Change photo" = "Zmeniť fotografiu";
-"Check again" = "Skontrolovať znova";
 "Checked at reception on your next visit. The card works in the meantime." = "Skontrolujú ju na recepcii pri najbližšej návšteve. Karta medzitým funguje.";
 "Checked in %@" = "Odbavené %@";
 "Checking" = "Kontroluje sa";
@@ -29,11 +26,9 @@
 "Choose from library" = "Vybrať z knižnice";
 "Choose from library instead" = "Vybrať radšej z knižnice";
 "Clear stored avatar" = "Vymazať uloženú fotografiu";
-"Close" = "Zavrieť";
 "Code" = "Kód";
 "Confirm" = "Potvrdiť";
 "Confirm your phone number to activate the card on this iPhone." = "Potvrďte svoje telefónne číslo a aktivujte kartu na tomto iPhone.";
-"Controls which push notifications the backend sends." = "Určuje, ktoré oznámenia server posiela.";
 "Copy" = "Kopírovať";
 "Copy from server" = "Prevziať zo servera";
 "Could not check eligibility" = "Možnosť zmeny sa nepodarilo overiť";
@@ -73,10 +68,8 @@
 "Library" = "Knižnica";
 "Limit exceeded — no more changes allowed." = "Limit vyčerpaný — ďalšie zmeny nie sú možné.";
 "Login device id" = "ID zariadenia pri prihlásení";
-"Marketing" = "Marketing";
 "Marketing messages — optional" = "Marketingové správy — voliteľné";
 "Matching" = "Zhoduje sa";
-"No" = "Nie";
 "No Apple Watch found" = "Nenašli sa žiadne Apple Watch";
 "No SMS is sent, any phone number is accepted, and the code is %@." = "Žiadna SMS sa neposiela, prejde ľubovoľné číslo a kód je %@.";
 "No card loaded yet" = "Karta zatiaľ nie je načítaná";
@@ -86,7 +79,6 @@
 "No face found — you can still send it, but it may be rejected" = "Tvár sa nenašla — odoslať ju môžete, ale môže byť zamietnutá";
 "No notifications" = "Žiadne oznámenia";
 "No registrations" = "Žiadne registrácie";
-"No watch paired" = "Žiadne hodinky nie sú spárované";
 "Not allowed" = "Nepovolené";
 "Not installed" = "Nenainštalované";
 "Not on this iPhone" = "Nie je na tomto iPhone";
@@ -105,7 +97,6 @@
 "Photo change available" = "Zmena fotografie je možná";
 "Photo change limit exceeded" = "Limit zmien fotografie vyčerpaný";
 "Photo needed" = "Chýba fotografia";
-"Could not save that. Check your connection and try again." = "Nepodarilo sa uložiť. Skontrolujte pripojenie a skúste to znova.";
 "Photo rejected" = "Fotografia zamietnutá";
 "Photo verification required" = "Vyžaduje sa overenie fotografie";
 "Show your ID on your first visit with the virtual card" = "Pri prvej návšteve so virtuálnou kartou budete vyzvaný na preukázanie sa dokladom totožnosti.";
@@ -178,10 +169,7 @@
 "Use this photo" = "Použiť túto fotografiu";
 "Verified" = "Overené";
 "Virtual" = "Virtuálna";
-"Watch app" = "Aplikácia v hodinkách";
 "Watch app not installed" = "Aplikácia v hodinkách nie je nainštalovaná";
-"Watch app open now" = "Aplikácia na hodinkách práve otvorená";
-"Yes" = "Áno";
 "You're all caught up." = "Nič nové.";
 "Your card is here" = "Karta je tu";
 "Your card is not on any device yet." = "Vaša karta zatiaľ nie je na žiadnom zariadení.";
@@ -190,7 +178,6 @@
 "Your photo has not been checked yet. Use the card on your iPhone until it has been." = "Fotografia zatiaľ nebola skontrolovaná. Dovtedy používajte kartu na iPhone.";
 "%@ of %@" = "%@ z %@";
 "Card registered to" = "Karta registrovaná na";
-"Connection details" = "Podrobnosti spojenia";
 "Diagnostics" = "Diagnostika";
 "Not registered on any device" = "Neregistrovaná na žiadnom zariadení";
 "Erase everything and quit" = "Všetko vymazať a ukončiť";
@@ -250,17 +237,10 @@
 "Photo status override" = "Vynútený stav fotografie";
 "Server's answer" = "Podľa servera";
 "Check-in refused" = "Vstup odmietnutý";
-"The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Vynútený stav fotografie platí pre všetky obrazovky aj hodinky, kým ho nevrátite na odpoveď servera.";
 "Refuse the next visit" = "Odmietnuť najbližší vstup";
-"Appearance" = "Vzhľad";
-"My card" = "Moja karta";
-"Drag to refresh" = "Potiahnutím obnovíte";
-"Generate QR code" = "Vygenerovať QR kód";
 "QR code" = "QR kód";
 "Card number" = "Číslo karty";
-"Active since" = "Aktívna od";
 "Valid until" = "Platnosť do";
-"Visits this period" = "Návštevy v tomto období";
 "Pending verification" = "Čaká na overenie";
 
 /* The wallet and the rebrand: cards of the person's own, the provider as one card among them. Machine translation, needs native review. */
@@ -275,16 +255,13 @@
 "Barcode (Code 128)" = "Čiarový kód (Code 128)";
 "Barcode (EAN-13)" = "Čiarový kód (EAN-13)";
 "Cards" = "Karty";
-"Cards added by hand stay on the phone for now. The watch shows the membership card." = "Ručne pridané karty zatiaľ zostávajú v telefóne. Hodinky zobrazujú členskú kartu.";
 "Choose the country your membership account belongs to. It sets the service region for sign-in and your card." = "Zvoľte krajinu, do ktorej patrí váš členský účet. Určuje región pre prihlásenie aj vašu kartu.";
-"Classic look" = "Klasický vzhľad";
 "Code 128 cannot carry accented letters." = "Code 128 nemôže obsahovať písmená s diakritikou.";
 "Code read from the photo." = "Kód načítaný z fotografie.";
 "Code type" = "Typ kódu";
 "Colour" = "Farba";
 "Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server's registration stays untouched." = "Režim kópie: fotografia sa zmení len v tejto aplikácii. Poskytovateľovi sa nič neposiela, registrácia na serveri zostáva nedotknutá.";
 "Data Matrix" = "Data Matrix";
-"Default" = "Predvolený";
 "Don't have an account yet?" = "Ešte nemáte účet?";
 "EAN-13 has 12 or 13 digits." = "EAN-13 má 12 alebo 13 číslic.";
 "EAN-13 is digits only." = "EAN-13 obsahuje iba číslice.";
@@ -329,8 +306,6 @@
 "\"Watch app open now\" is only yes while %@ is on screen on the watch. Checking in from your wrist does not need it." = "„Aplikácia na hodinkách práve otvorená“ platí len vtedy, keď je %@ na hodinkách na obrazovke. Na odbavenie zo zápästia to nie je potrebné.";
 "fixed code, it does not change" = "pevný kód, nemení sa";
 
-"Your watch shows the code too" = "Kód ukazujú aj vaše hodinky";
-"Every watch with the app gets this card and shows the same code as this iPhone, with or without the iPhone nearby." = "Každé hodinky s aplikáciou dostanú túto kartu a ukazujú rovnaký kód ako tento iPhone, či je iPhone nablízku, alebo nie.";
 "Pull to refresh on the Card tab and your watch gets the card too." = "Potiahnite nadol na karte Karta a kartu dostanú aj hodinky.";
 "The card is not set up on this iPhone yet, so there is no code for your watch. Set it up and your watch shows it too." = "Karta na tomto iPhone zatiaľ nie je aktivovaná, takže pre hodinky nie je žiadny kód. Aktivujte ju a hodinky ho ukážu tiež.";
 "The card is registered to another device, so there is no code for your watch. Set it up on this iPhone first." = "Karta je registrovaná na inom zariadení, takže pre hodinky nie je žiadny kód. Najprv ju aktivujte na tomto iPhone.";

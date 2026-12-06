@@ -10,7 +10,6 @@ import androidx.compose.ui.window.Dialog
 import app.openmultisport.android.cards.CardTypes
 import app.openmultisport.android.cards.DefaultCard
 import android.content.Intent
-import android.graphics.Bitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,7 +31,6 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.OpenInNew
@@ -799,14 +797,6 @@ private fun ActionRow(
         Text(label, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.weight(1f))
         if (developerOnly) DeveloperBadge()
         if (trailing != null) Icon(trailing, contentDescription = null, tint = Tone.secondary, modifier = Modifier.size(14.dp))
-    }
-}
-
-@Composable
-private fun ToggleSettingRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

@@ -11,11 +11,8 @@
     <string name="tab_settings">Settings</string>
 
     <string name="common_cancel">Cancel</string>
-    <string name="common_close">Close</string>
     <string name="common_done">Done</string>
     <string name="common_ok">OK</string>
-    <string name="common_yes">Yes</string>
-    <string name="common_no">No</string>
     <string name="common_not_yet">Not yet</string>
     <string name="common_today">Today</string>
     <string name="common_try_again">Try again</string>
@@ -26,7 +23,6 @@
     <string name="setup_on_this_phone">Set up on this phone</string>
 
     <!-- Sign in (to a membership provider, when adding its card) -->
-    <string name="signin_title">Membership card</string>
     <string name="signin_subtitle">Sign in with your %1$s account to add its card.</string>
     <string name="signin_disclaimer">%1$s is an independent app, not affiliated with or endorsed by %2$s. %2$s is a trademark of its owner. Your credentials go only to %2$s\'s own server.</string>
     <string name="signin_email">Email</string>
@@ -56,7 +52,6 @@
     <string name="code_description">Check-in code</string>
     <string name="code_cannot_draw">Cannot draw %1$s here</string>
     <string name="code_expired_refresh">Expired - refresh to get a new code</string>
-    <string name="code_seconds" translatable="false">%1$ds</string>
     <string name="code_new_in">New code in %1$ds</string>
     <string name="code_does_not_expire">This code does not expire</string>
     <string name="status_active">Active</string>
@@ -82,20 +77,6 @@
     <string name="elsewhere_detail">Your card is active on another device. Setting it up here moves it to this phone — the official app stops showing its code until you set it up there again.</string>
 
     <!-- Watch status -->
-    <string name="watch_block_no_watch_title">No watch found</string>
-    <string name="watch_block_no_watch_detail">No Wear OS watch is paired with this phone. Pair one and install the watch app on it to check in from your wrist.</string>
-    <string name="watch_block_no_app_title">Watch app not installed</string>
-    <string name="watch_block_no_app_detail">Install the watch app first: open the Play Store on your watch and install this app there.</string>
-    <string name="watch_block_no_card_title">No card loaded yet</string>
-    <string name="watch_block_no_card_detail">Pull to refresh on the Card tab and your watch gets the card too.</string>
-    <string name="watch_block_elsewhere_title">The card is on another device</string>
-    <string name="watch_block_elsewhere_detail">The card is registered to another device, so there is no code for your watch. Set it up on this phone first.</string>
-    <string name="watch_block_not_set_up_title">The card is not set up yet</string>
-    <string name="watch_block_not_set_up_detail">The card is not set up on this phone yet, so there is no code for your watch. Set it up and your watch shows it too.</string>
-    <string name="watch_block_photo_rejected_title">Photo rejected</string>
-    <string name="watch_block_photo_rejected_detail">Your watch shows no code while the photo is rejected. Change the photo on this phone first.</string>
-    <string name="watch_block_photo_pending_title">Photo not verified yet</string>
-    <string name="watch_block_photo_pending_detail">Your watch shows no code until the photo has been checked — that happens at reception on your next visit.</string>
 
     <!-- Photo -->
     <string name="photo_status">Status</string>
@@ -197,37 +178,15 @@
     <string name="settings_general">General</string>
     <string name="settings_full_brightness">Full brightness on card screen</string>
     <string name="settings_language">Language</string>
-    <!-- The look is a developer option: the classic look mirrors the provider's own app, and is off by default. -->
-    <string name="settings_appearance">Appearance</string>
-    <string name="theme_open">Default</string>
-    <string name="theme_multisport">Classic look</string>
-    <string name="multisport_my_card">My card</string>
-    <string name="multisport_drag_to_refresh">Drag to refresh</string>
-    <string name="multisport_generate_code">Generate QR code</string>
-    <string name="multisport_code_title">QR code</string>
     <string name="multisport_card_number">Card number</string>
-    <string name="multisport_active_since">Active since</string>
-    <string name="multisport_valid_until">Valid until</string>
-    <string name="multisport_visits_this_period">Visits this period</string>
     <string name="multisport_photo_pending">Pending verification</string>
     <string name="settings_phone_language">Phone language</string>
     <string name="settings_region_footer">The country your membership account belongs to. Changing it signs you out.</string>
-    <string name="consent_marketing">Marketing</string>
-    <string name="consent_system">System</string>
-    <string name="consent_footer">Controls which push notifications the backend sends.</string>
-    <string name="consent_could_not_save">Could not save that. Check your connection and try again.</string>
     <string name="settings_photo">Photo</string>
     <string name="settings_photo_copy_footer">Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server\'s registration stays untouched.</string>
     <string name="settings_set_avatar_manually">Set avatar manually</string>
     <string name="settings_clear_avatar">Clear stored avatar</string>
-    <string name="settings_watch">Watch</string>
-    <string name="settings_connection_details">Connection details</string>
-    <string name="watch_app">Watch app</string>
     <string name="watch_checking">Checking</string>
-    <string name="watch_no_watch_paired">No watch paired</string>
-    <string name="watch_installed">Installed</string>
-    <string name="watch_not_installed">Not installed</string>
-    <string name="watch_connected_now">Watch connected now</string>
     <string name="watch_last_contact">Last watch contact</string>
     <string name="garmin_section">Garmin</string>
     <string name="garmin_connect_missing">Garmin Connect not installed</string>
@@ -236,11 +195,6 @@
     <string name="garmin_app_missing">Not installed</string>
     <string name="garmin_install_from_store">Install from the Connect IQ store</string>
     <string name="garmin_refresh">Check again</string>
-    <string name="watch_card_sent">Card sent to watch</string>
-    <string name="watch_details_note">"Watch connected now" is only yes while the watch is in Bluetooth or Wi-Fi range of this phone. Checking in from your wrist does not need it.</string>
-    <string name="watch_checked_in">Checked in %1$s</string>
-    <string name="watch_status_mirror_title">Your watch shows the code too</string>
-    <string name="watch_status_mirror_detail">Every watch with the app gets this card and shows the same code as this phone, with or without the phone nearby.</string>
     <string name="settings_device_registration">Device registration</string>
     <string name="settings_set_up_here">Set up card on this phone</string>
     <string name="settings_registration">Registration</string>
@@ -294,14 +248,11 @@
     <string name="demo_photo_reverification">Re-verification</string>
     <!-- About: the app's own pages, and the one place a provider is named with the disclaimer beside it -->
     <string name="about_title">About</string>
-    <string name="about_version">Version</string>
     <string name="about_support">Support and FAQ</string>
     <string name="about_privacy">Privacy policy</string>
     <!-- The provider's own terms, linked from the consent toggle during card setup. -->
     <string name="setup_terms">Terms of use</string>
     <string name="about_disclaimer">%1$s is an independent app and is not affiliated with, endorsed by or connected to MultiSport or its operators. MultiSport is a trademark of its owner. Cards from any gym or provider can be added as a QR code or barcode.</string>
-    <string name="settings_membership">Membership card</string>
-    <string name="settings_membership_footer">Signed in to %1$s. Signing out removes this card from the phone and the watch.</string>
     <string name="settings_add_membership">Add a membership card</string>
 
     <!-- Wallet: every card on this phone -->
@@ -315,7 +266,6 @@
     <string name="add_card_scan_detail">Photograph the QR code or barcode on the card, or pick a screenshot of it.</string>
     <string name="add_card_manual">Enter the code by hand</string>
     <string name="add_card_manual_detail">Type the number or text printed under the barcode.</string>
-    <string name="add_card_membership">Membership card from %1$s</string>
     <string name="add_card_membership_detail">Sign in with your %1$s account. The card then works on your watch too.</string>
     <string name="add_card_membership_disclaimer">%1$s is not affiliated with %2$s. %2$s is a trademark of its owner.</string>
     <string name="add_card_other">Other card</string>
@@ -354,7 +304,6 @@
     <!-- Failed-visit dialog and the developer photo-status override -->
     <string name="settings_photo_override">Photo status override</string>
     <string name="photo_override_server">Server\'s answer</string>
-    <string name="settings_photo_override_footer">The photo status override applies to every screen and the watch until it is set back to the server\'s answer.</string>
     <string name="demo_refuse_next_visit">Refuse the next visit</string>
     <string name="failed_visit_title_fallback">Check-in refused</string>
     <string name="settings_default_card">Default card</string>
@@ -368,7 +317,6 @@
     <string name="backend_live">Live</string>
     <string name="backend_demo">Demo</string>
     <string name="settings_add_type_card">Add %1$s card</string>
-    <string name="add_card_one_account">Remove your %1$s card first. One account card at a time for now.</string>
     <string name="settings_developer_types_footer">Each card type keeps its own developer settings: open it above.</string>
     <string name="settings_backend_footer">Live talks to the card\'s own server, Demo to the fake account built into the app. Each keeps its own sign-in.</string>
     <string name="settings_backend_footer_tools">Live talks to the card\'s own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server\'s answer.</string>

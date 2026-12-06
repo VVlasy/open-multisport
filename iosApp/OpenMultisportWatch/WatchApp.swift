@@ -12,8 +12,6 @@ struct OpenMultisportWatchApp: App {
     /// Bumped by the receiver when the phone's language arrives; the tree is
     /// rebuilt so already-resolved strings pick the new one up.
     @AppStorage("languageRevision") private var languageRevision = 0
-    /// Likewise for the look the phone sent; the tree is rebuilt to wear it.
-    @AppStorage(Appearance.revisionKey) private var themeRevision = 0
 
     init() { Localization.apply() }
 
@@ -22,8 +20,7 @@ struct OpenMultisportWatchApp: App {
             WatchWalletScreen()
                 .environmentObject(model)
                 .environment(\.locale, Localization.locale)
-                .environment(\.appTheme, Appearance.theme)
-                .id("\(languageRevision)-\(themeRevision)")
+                .id(languageRevision)
                 .task { model.start() }
                 // `.task` runs once, when the view first appears. Coming back
                 // from a wrist-down sleep does not re-run it, so without this

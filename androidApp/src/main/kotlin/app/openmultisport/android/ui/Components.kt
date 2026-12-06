@@ -1,9 +1,5 @@
 package app.openmultisport.android.ui
 
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.IconButton
-import app.openmultisport.android.cards.CardType
-import app.openmultisport.android.cards.CardTypeBadge
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -13,7 +9,6 @@ import android.graphics.Bitmap
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import app.openmultisport.android.CachedRemoteImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -64,7 +59,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.openmultisport.android.R
 import app.openmultisport.core.model.RenderedCode
 import app.openmultisport.core.render.BarcodeRenderer
@@ -90,10 +84,6 @@ fun formatDate(millis: Long): String =
 fun formatTime(millis: Long): String =
     DateFormat.getTimeInstance(DateFormat.SHORT, currentLocale()).format(Date(millis))
 
-@Composable
-fun formatDateTime(millis: Long): String =
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, currentLocale()).format(Date(millis))
-
 /** "3 minutes ago", "yesterday" - the platform's own relative wording. */
 fun formatRelative(millis: Long): String =
     DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
@@ -108,43 +98,6 @@ fun Context.findActivity(): Activity? {
 }
 
 // ── The mark ───────────────────────────────────────────────────────────
-
-/**
- * In the content rather than the app bar: the bar can only render a title
- * small and centred, and this is a masthead - large, left, and happy to
- * scroll away.
- */
-@Composable
-fun Masthead(title: String? = null, artUrl: String? = null, type: CardType? = null, onSettings: (() -> Unit)? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        // A provider's card wears the provider's masthead: its card art and
-        // its name. The app's own mark stands in until the art has downloaded.
-        if (type != null) {
-            CardTypeBadge(type, 34.dp)
-        } else if (artUrl != null) {
-            CachedRemoteImage(
-                artUrl,
-                contentDescription = null,
-                modifier = Modifier.width(53.dp).height(34.dp).clip(RoundedCornerShape(6.dp)),
-                contentScale = ContentScale.Crop,
-            ) { AppMark(size = 34.dp) }
-        } else {
-            AppMark(size = 34.dp)
-        }
-        Text(
-            title ?: stringResource(R.string.app_title),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        // The card's own page of Settings.
-        if (onSettings != null) {
-            IconButton(onClick = onSettings) {
-                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings))
-            }
-        }
-    }
-}
 
 @Composable
 fun AppMark(size: Dp) {
@@ -170,44 +123,6 @@ fun StatusPill(text: String, color: Color, icon: ImageVector? = null) {
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
         Text(text, style = MaterialTheme.typography.labelSmall, color = color)
-    }
-}
-
-/**
- * The graphical lead a Settings section opens with: one symbol, one sentence,
- * one semantic colour, on a tinted ground. Deliberately one row tall.
- */
-@Composable
-fun SectionStatusPanel(
-    tint: Color,
-    title: String,
-    caption: String? = null,
-    captionIcon: ImageVector? = null,
-    busy: Boolean = false,
-    icon: @Composable () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(tint.copy(alpha = 0.12f))
-            .padding(12.dp),
-    ) {
-        Box(Modifier.width(34.dp), contentAlignment = Alignment.Center) { icon() }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = tint)
-            if (caption != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (captionIcon != null) {
-                        Icon(captionIcon, contentDescription = null, tint = Tone.secondary, modifier = Modifier.size(12.dp))
-                    }
-                    Text(caption, style = MaterialTheme.typography.bodySmall, color = Tone.secondary)
-                }
-            }
-        }
-        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
     }
 }
 
@@ -590,6 +505,3 @@ fun EmptyState(icon: ImageVector, title: String, description: String? = null, ac
         action?.invoke()
     }
 }
-
-/** A tiny type ramp helper: the 11sp caption the card uses. */
-val captionSize = 11.sp

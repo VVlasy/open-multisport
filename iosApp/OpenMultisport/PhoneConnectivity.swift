@@ -116,11 +116,11 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         Int64(Date().timeIntervalSince1970 * 1000)
     }
 
-    /// Tells the watch the language and the look, right now, whatever custody
-    /// says. Both ride on every card payload too, but a card payload is only
-    /// written when there is a card the wrist may show, and a person who
-    /// switches the look while the card is set up elsewhere should still see
-    /// the change.
+    /// Tells the watch the language and the wallet, right now, whatever
+    /// custody says. Both ride on every card payload too, but a card payload
+    /// is only written when there is a card the wrist may show, and a person
+    /// who switches the language while the card is set up elsewhere should
+    /// still see the change.
     ///
     /// Queued user info rather than the application context: the context is
     /// the custody slot, and a preferences-only context would replace the
@@ -129,7 +129,6 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         guard let session, session.activationState == .activated, session.isPaired else { return }
         var payload: [String: Any] = [
             WatchLanguage.key: Localization.effective.code,
-            WatchTheme.key: Appearance.theme.rawValue,
         ]
         payload.merge(Self.walletFields) { _, new in new }
         session.transferUserInfo(payload)
@@ -154,7 +153,6 @@ final class PhoneConnectivity: NSObject, ObservableObject {
         GarminConnectivity.shared.sendSignOut(stamp: stamp)
         var payload = WatchSync.shared.encodeSignOut(custodyAtMillis: stamp) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
-        payload[WatchTheme.key] = Appearance.theme.rawValue
         payload.merge(Self.walletFields) { _, new in new }
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
@@ -180,7 +178,6 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             reason: reason
         ) as [String: Any]
         payload[WatchLanguage.key] = Localization.effective.code
-        payload[WatchTheme.key] = Appearance.theme.rawValue
         payload.merge(Self.walletFields) { _, new in new }
         guard let session, session.activationState == .activated, session.isPaired else { return }
         session.transferUserInfo(payload)
@@ -285,8 +282,6 @@ final class PhoneConnectivity: NSObject, ObservableObject {
             // one: the person reading both screens is one person, and a Czech
             // phone next to an English watch reads as a bug.
             WatchLanguage.key: Localization.effective.code,
-            // And the phone's look, for the same reason.
-            WatchTheme.key: Appearance.theme.rawValue,
         ]
         if let avatar = avatarData(for: snapshot) {
             payload[WatchAvatar.key] = avatar

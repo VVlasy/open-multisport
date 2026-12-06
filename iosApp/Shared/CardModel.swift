@@ -106,11 +106,6 @@ final class CardModel: ObservableObject {
     /// retires this phone and its watch together.
     var isDeviceSuperseded: Bool { client.isDeviceSuperseded }
 
-    /// The device that took over, for telling the user what happened.
-    var supersededByDeviceId: String? {
-        client.readDeviceBinding().supersededByInstallationId
-    }
-
     /// True when there is no usable code here and the card has to be claimed on
     /// this device - either the server has no virtual access registered at all,
     /// or it is registered to a device that isn't this one.

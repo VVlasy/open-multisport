@@ -6,7 +6,6 @@
 "Alerts" = "Известия";
 "Allowed" = "Разрешено";
 "Another install" = "Друга инсталация";
-"Apple Watch" = "Apple Watch";
 "Approve photo" = "Одобри снимката";
 "Backend" = "Бекенд";
 "Cancel" = "Отказ";
@@ -17,9 +16,7 @@
 "Card not set up yet" = "Картата още не е активирана";
 "Card on this iPhone" = "Карта на този iPhone";
 "Card removed" = "Картата е премахната";
-"Card sent to watch" = "Картата е изпратена към часовника";
 "Change photo" = "Смяна на снимката";
-"Check again" = "Провери отново";
 "Checked at reception on your next visit. The card works in the meantime." = "Ще я проверят на рецепцията при следващото посещение. Междувременно картата работи.";
 "Checked in %@" = "Обадил се %@";
 "Checking" = "Проверява се";
@@ -29,11 +26,9 @@
 "Choose from library" = "Избор от библиотеката";
 "Choose from library instead" = "По-добре от библиотеката";
 "Clear stored avatar" = "Изтрий запазената снимка";
-"Close" = "Затвори";
 "Code" = "Код";
 "Confirm" = "Потвърди";
 "Confirm your phone number to activate the card on this iPhone." = "Потвърдете телефонния си номер, за да активирате картата на този iPhone.";
-"Controls which push notifications the backend sends." = "Определя кои известия изпраща сървърът.";
 "Copy" = "Копирай";
 "Copy from server" = "Вземи от сървъра";
 "Could not check eligibility" = "Проверката не е възможна";
@@ -73,10 +68,8 @@
 "Library" = "Библиотека";
 "Limit exceeded — no more changes allowed." = "Лимитът е изчерпан — повече смени не са позволени.";
 "Login device id" = "ID на устройството при вход";
-"Marketing" = "Маркетинг";
 "Marketing messages — optional" = "Маркетингови съобщения — по избор";
 "Matching" = "Съвпада";
-"No" = "Не";
 "No Apple Watch found" = "Не е намерен Apple Watch";
 "No SMS is sent, any phone number is accepted, and the code is %@." = "SMS не се изпраща, приема се всякакъв номер, а кодът е %@.";
 "No card loaded yet" = "Картата още не е заредена";
@@ -86,7 +79,6 @@
 "No face found — you can still send it, but it may be rejected" = "Не е открито лице — можете да я изпратите, но може да бъде отхвърлена";
 "No notifications" = "Няма известия";
 "No registrations" = "Няма регистрации";
-"No watch paired" = "Няма сдвоен часовник";
 "Not allowed" = "Не е разрешено";
 "Not installed" = "Не е инсталирано";
 "Not on this iPhone" = "Не е на този iPhone";
@@ -105,7 +97,6 @@
 "Photo change available" = "Смяната на снимката е възможна";
 "Photo change limit exceeded" = "Лимитът за смени на снимката е изчерпан";
 "Photo needed" = "Нужна е снимка";
-"Could not save that. Check your connection and try again." = "Запазването не бе успешно. Провери връзката и опитай отново.";
 "Photo rejected" = "Снимката е отхвърлена";
 "Photo verification required" = "Необходима е проверка на снимката";
 "Show your ID on your first visit with the virtual card" = "При първото си посещение с дигиталната карта покажи документ за самоличност.";
@@ -178,10 +169,7 @@
 "Use this photo" = "Използвай тази снимка";
 "Verified" = "Проверена";
 "Virtual" = "Виртуална";
-"Watch app" = "Приложение на часовника";
 "Watch app not installed" = "Приложението на часовника не е инсталирано";
-"Watch app open now" = "Приложението на часовника е отворено";
-"Yes" = "Да";
 "You're all caught up." = "Нямате нищо ново.";
 "Your card is here" = "Картата е тук";
 "Your card is not on any device yet." = "Картата ви още не е на никое устройство.";
@@ -190,7 +178,6 @@
 "Your photo has not been checked yet. Use the card on your iPhone until it has been." = "Снимката ви още не е проверена. Дотогава ползвайте картата на iPhone.";
 "%@ of %@" = "%@ от %@";
 "Card registered to" = "Картата е регистрирана на";
-"Connection details" = "Подробности за връзката";
 "Diagnostics" = "Диагностика";
 "Not registered on any device" = "Не е регистрирана на никое устройство";
 "Erase everything and quit" = "Изтрий всичко и затвори";
@@ -250,17 +237,10 @@
 "Photo status override" = "Принудителен статус на снимката";
 "Server's answer" = "Според сървъра";
 "Check-in refused" = "Отказан вход";
-"The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Принудителният статус на снимката важи за всички екрани и часовника, докато не го върнете към отговора на сървъра.";
 "Refuse the next visit" = "Откажи следващия вход";
-"Appearance" = "Външен вид";
-"My card" = "Моята карта";
-"Drag to refresh" = "Плъзнете за обновяване";
-"Generate QR code" = "Генерирай QR код";
 "QR code" = "QR код";
 "Card number" = "Номер на картата";
-"Active since" = "Активна от";
 "Valid until" = "Валидна до";
-"Visits this period" = "Посещения за този период";
 "Pending verification" = "Чака потвърждение";
 
 /* The wallet and the rebrand: cards of the person's own, the provider as one card among them. Machine translation, needs native review. */
@@ -275,16 +255,13 @@
 "Barcode (Code 128)" = "Баркод (Code 128)";
 "Barcode (EAN-13)" = "Баркод (EAN-13)";
 "Cards" = "Карти";
-"Cards added by hand stay on the phone for now. The watch shows the membership card." = "Ръчно добавените карти засега остават на телефона. Часовникът показва членската карта.";
 "Choose the country your membership account belongs to. It sets the service region for sign-in and your card." = "Изберете държавата, към която принадлежи членският ви акаунт. Тя определя региона за вход и за картата ви.";
-"Classic look" = "Класически вид";
 "Code 128 cannot carry accented letters." = "Code 128 не може да съдържа букви с диакритични знаци.";
 "Code read from the photo." = "Кодът е прочетен от снимката.";
 "Code type" = "Тип код";
 "Colour" = "Цвят";
 "Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server's registration stays untouched." = "Режим на копиране: снимката се променя само в това приложение. Нищо не се изпраща на доставчика, така че регистрацията на сървъра остава непроменена.";
 "Data Matrix" = "Data Matrix";
-"Default" = "По подразбиране";
 "Don't have an account yet?" = "Все още нямате акаунт?";
 "EAN-13 has 12 or 13 digits." = "EAN-13 има 12 или 13 цифри.";
 "EAN-13 is digits only." = "EAN-13 съдържа само цифри.";
@@ -329,8 +306,6 @@
 "\"Watch app open now\" is only yes while %@ is on screen on the watch. Checking in from your wrist does not need it." = "„Приложението на часовника е отворено сега“ е „да“ само докато %@ е на екрана на часовника. За чекиране от китката това не е нужно.";
 "fixed code, it does not change" = "фиксиран код, не се променя";
 
-"Your watch shows the code too" = "Кодът се показва и на часовника ви";
-"Every watch with the app gets this card and shows the same code as this iPhone, with or without the iPhone nearby." = "Всеки часовник с приложението получава тази карта и показва същия код като този iPhone, със или без iPhone наблизо.";
 "Pull to refresh on the Card tab and your watch gets the card too." = "Дръпнете надолу в раздела Карта и часовникът също ще получи картата.";
 "The card is not set up on this iPhone yet, so there is no code for your watch. Set it up and your watch shows it too." = "Картата още не е активирана на този iPhone, така че няма код за часовника. Активирайте я и часовникът също ще го показва.";
 "The card is registered to another device, so there is no code for your watch. Set it up on this iPhone first." = "Картата е регистрирана на друго устройство, така че няма код за часовника. Първо я активирайте на този iPhone.";

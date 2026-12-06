@@ -259,7 +259,6 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
 
     private func processOnMain(_ payload: [String: Any]) {
         adoptLanguage(from: payload)
-        adoptTheme(from: payload)
         adoptWallet(from: payload)
         // A preferences-only payload carries neither custody nor a card, and
         // has nothing more to say.
@@ -470,14 +469,6 @@ final class WatchConnectivityReceiver: NSObject, ObservableObject {
         Localization.apply()
         let defaults = UserDefaults.standard
         defaults.set(defaults.integer(forKey: "languageRevision") + 1, forKey: "languageRevision")
-    }
-
-    /// The phone's look, adopted the same way. `Appearance.theme`'s setter
-    /// bumps the revision the watch app's root is keyed on.
-    private func adoptTheme(from payload: [String: Any]) {
-        guard let raw = payload[WatchTheme.key] as? String,
-              let theme = AppTheme(rawValue: raw) else { return }
-        Appearance.theme = theme
     }
 
     /// The phone's wallet, kept when it is newer than the copy here. Every

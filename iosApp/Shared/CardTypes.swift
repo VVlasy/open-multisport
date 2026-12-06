@@ -34,9 +34,8 @@ struct CardType: Identifiable, Equatable {
     /// A picture of the card bundled with the app, for a service that sends
     /// none of its own.
     var artAsset: String? = nil
-    /// Whether the app shows and changes a photo of the member for this
-    /// card. One that does not gets no portrait on its page and no photo
-    /// settings, rather than empty ones.
+    /// Whether the member changes their photo for this card through the
+    /// app. One where they cannot has no photo section in its settings.
     var hasMemberPhoto: Bool = true
     /// Whether the service ties the card to one device, which then has to
     /// claim it. One that does not has no registration to show in Settings.

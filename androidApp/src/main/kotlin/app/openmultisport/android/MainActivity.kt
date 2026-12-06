@@ -15,23 +15,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.Animatable
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.runtime.key
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedContent
 import app.openmultisport.android.cards.DefaultCard
 import app.openmultisport.android.cards.CardOrigin
 import app.openmultisport.android.cards.CardTypes
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -87,7 +78,6 @@ import app.openmultisport.android.ui.WelcomeScreen
 import app.openmultisport.android.ui.findActivity
 import app.openmultisport.android.ui.ScreenBrightness
 import app.openmultisport.link.AppLanguage
-import app.openmultisport.link.AppTheme
 import app.openmultisport.link.Localization
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -113,24 +103,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ThemeState.load(this)
+        enableEdgeToEdge()
         WearLink.get(this).activate()
         setContent {
-            val theme by ThemeState.theme.collectAsStateWithLifecycle()
-            // The system bars follow the look, not the system: the classic
-            // look is light whatever the phone is set to, and light icons on
-            // its white chrome would vanish.
-            LaunchedEffect(theme) {
-                if (theme == AppTheme.MULTISPORT) {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-                        navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-                    )
-                } else {
-                    enableEdgeToEdge()
-                }
-            }
-            OpenMultisportTheme(theme) {
+            OpenMultisportTheme {
                 AppRoot(viewModel)
             }
         }

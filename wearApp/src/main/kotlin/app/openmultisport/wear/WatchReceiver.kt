@@ -6,8 +6,6 @@ import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.sync.WatchSync
 import app.openmultisport.link.AppLanguage
-import app.openmultisport.link.AppTheme
-import app.openmultisport.link.Appearance
 import app.openmultisport.link.Localization
 import app.openmultisport.link.WearKeys
 import com.google.android.gms.tasks.Tasks
@@ -174,10 +172,9 @@ class WatchReceiver(context: Context) {
         WearState.changed()
     }
 
-    /** The phone's language and look, adopted as this watch's own. Last in wins; nothing is stamped. */
+    /** The phone's language, adopted as this watch's own. Last in wins; nothing is stamped. */
     fun adoptPreferences(map: DataMap) {
         adoptLanguage(map)
-        adoptTheme(map)
     }
 
     private fun adoptLanguage(map: DataMap) {
@@ -186,13 +183,6 @@ class WatchReceiver(context: Context) {
         if (Localization.preference(app) == code) return
         Localization.setPreference(app, code)
         WearState.languageRevision.value = WearState.languageRevision.value + 1
-    }
-
-    private fun adoptTheme(map: DataMap) {
-        val theme = AppTheme.named(map.getString(WearKeys.THEME)) ?: return
-        if (Appearance.hasChoice(app) && Appearance.theme(app) == theme) return
-        Appearance.setTheme(app, theme)
-        WearState.themeRevision.value = WearState.themeRevision.value + 1
     }
 
     /** Hands the watch face its glanceable summary from what is on disk now. */

@@ -1,60 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// The graphical lead a Settings section opens with: one symbol, one sentence,
-/// one semantic colour, on a tinted ground.
-///
-/// Deliberately one row tall. A Settings section whose first element is a
-/// full-height hero card has stopped being Settings and started being a
-/// dashboard — the point is to answer the section's question in a line so the
-/// rest of it can get out of the way.
-struct SectionStatusPanel<Icon: View>: View {
-    let tint: Color
-    let title: String
-    var caption: String?
-    var captionSymbol: String?
-    var busy: Bool = false
-    @ViewBuilder var icon: () -> Icon
-
-    var body: some View {
-        HStack(spacing: 14) {
-            icon()
-                .font(.system(size: 28))
-                .foregroundStyle(tint)
-                // Fixed width so the sentence starts in the same place in every
-                // state; the glyphs themselves are different widths.
-                .frame(width: 34)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if let caption {
-                    Group {
-                        if let captionSymbol {
-                            Label(caption, systemImage: captionSymbol)
-                        } else {
-                            Text(caption)
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            if busy { ProgressView() }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-    }
-}
-
 /// A compact state token. For the things that are a *state* rather than a value,
 /// where a bare word in the trailing half of a row reads as data.
 struct StatusPill: View {

@@ -2,8 +2,8 @@ import SwiftUI
 
 // Opening a card is the Wallet app's: the card itself leaves its place in the
 // stack and flies to where its page shows the card - the art thumbnail beside
-// the card's facts, the coloured header of a card of your own, the MultiSport
-// look's artwork - changing shape and corners on the way and handing over to
+// the card's facts, the coloured header of a card of your own, the branded
+// card on an account's page - changing shape and corners on the way and handing over to
 // it as it lands, while the page comes up around it and the other cards slide
 // down out of the way. Closing flies it back down into its slot.
 //
@@ -83,13 +83,12 @@ struct FlyingCard: View, Animatable {
             width: from.width + (target.width - from.width) * p,
             height: from.height + (target.height - from.height) * p
         )
-        let clamped = min(max(p, 0), 1)
-        let corner = WalletCardFace.cornerRadius + (toCornerRadius - WalletCardFace.cornerRadius) * clamped
+        let corner = WalletCardFace.cornerRadius + (toCornerRadius - WalletCardFace.cornerRadius) * p
         // Whole for most of the way; over the last stretch home, down to the
         // strip its slot shows.
-        let near = min(max(p / 0.3, 0), 1)
+        let near = min(p / 0.3, 1)
         let shown = stripAtHome.map { $0 + (rect.height - $0) * near * near * (3 - 2 * near) } ?? rect.height
-        WalletCardFace(tile: tile, textOpacity: Double(max(0, 1 - clamped * 1.6)))
+        WalletCardFace(tile: tile, textOpacity: Double(max(0, 1 - p * 1.6)))
             .frame(width: max(rect.width, 1), height: max(rect.height, 1))
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .frame(height: max(min(shown, rect.height), 1), alignment: .top)

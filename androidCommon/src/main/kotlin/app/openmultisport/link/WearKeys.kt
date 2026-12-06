@@ -43,9 +43,6 @@ object WearKeys {
     /** The phone's app language, adopted by the wrist. Last one wins, no stamp. */
     const val LANGUAGE: String = "appLanguage"
 
-    /** The phone's chosen look ([AppTheme.code]), adopted by the wrist the same way. */
-    const val THEME: String = "appTheme"
-
     /**
      * Phone → watch: the preferences alone - language and look - on a retained
      * item of their own. They ride on every card item too, but a card item is

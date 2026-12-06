@@ -1,10 +1,8 @@
-import PhotosUI
 import Shared
 import SwiftUI
 
 struct CardScreen: View {
     @EnvironmentObject private var model: CardModel
-    @EnvironmentObject private var connectivity: PhoneConnectivity
     /// Back to the wallet. Nil when the screen stands on its own.
     var onBack: (() -> Void)?
     @State private var showElsewhereSheet = false
@@ -12,22 +10,21 @@ struct CardScreen: View {
     /// So the sheet announces itself once per arrival at the state, not on
     /// every return to this tab.
     @State private var showCardSetup = false
-    @State private var showPhotoChange = false
-    @State private var rejectedAvatarItem: PhotosPickerItem?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     @State private var brightnessToken: Int?
 
-    /// The colour of the bar over a card type's own, branded page - see
-    /// `MultisportCardBody` and `MaxFitnessCardBody`. Nil for a type with no
-    /// page of its own, which gets the app's plain one.
-    private var brandBar: Color? {
+    // Every account card type draws its own page, in its service's colours:
+    // `MultisportCardBody`, `MaxFitnessCardBody`. This screen keeps what they
+    // share - the bar, the sheets, the brightness, the polling. A new card
+    // type adds a case to each switch below.
+
+    /// The colour of the bar over the page.
+    private var barColour: Color {
         switch CoreEnvironment.provider {
         case .multisport: return MultisportBrand.blue
         case .maxfitness: return MaxFitnessBrand.black
         }
     }
-
-    private var isBranded: Bool { brandBar != nil }
 
     /// The glyphs in that bar: white on MultiSport's blue, gold on Max
     /// Fitness's black.
@@ -42,127 +39,31 @@ struct CardScreen: View {
                 // brightness and the polling below are the same whichever
                 // page the card draws.
                 Group {
-                if isBranded {
                     switch CoreEnvironment.provider {
                     case .multisport: MultisportCardBody(onSetUp: { showCardSetup = true })
                     case .maxfitness: MaxFitnessCardBody()
                     }
-                } else {
-                VStack(spacing: 20) {
-                    // In the content rather than the navigation bar: the bar
-                    // can only render a title small and centred, and this is a
-                    // masthead - large, left, and happy to scroll away.
-                    HStack(spacing: 10) {
-                        if let onBack {
-                            Button(action: onBack) {
-                                Image(systemName: "chevron.left")
-                                    .font(.title2.weight(.semibold))
-                            }
-                            .accessibilityLabel(Text("Cards"))
-                        }
-                        // This is the provider's card, so the masthead is
-                        // the provider's mark and name - not the card art,
-                        // which is right below, and twice is once too many.
-                        CardTypes.account.badge(size: 34)
-                        Text(verbatim: CardTypes.account.name)
-                            .font(.largeTitle.bold())
-                        Spacer()
-                        Button { showCardSettings = true } label: {
-                            Image(systemName: "gearshape")
-                                .font(.title2)
-                        }
-                        .accessibilityLabel(Text("Card settings"))
-                    }
-
-                    if let snapshot = model.snapshot,
-                       model.code != nil || model.needsCardSetup {
-                        // The code and its status line are one unit, closer to
-                        // each other than to anything else - the outer stack's
-                        // spacing is for separating sections, not a caption
-                        // from the thing it captions. The slot still keeps its
-                        // height whatever fills it, so withdrawing the code
-                        // does not drag the card details up the screen.
-                        VStack(spacing: 6) {
-                            Group {
-                                // Registered elsewhere is checked first: there
-                                // *is* a code, it just is not this device's to
-                                // use, so it is shown blurred rather than
-                                // replaced. Everything else that needs setting
-                                // up has no code at all and keeps the panel.
-                                if model.isRegisteredElsewhere, let code = model.code {
-                                    blurredCode(code)
-                                } else if model.needsCardSetup {
-                                    setupPanel
-                                } else if model.isPhotoRejected, let code = model.code {
-                                    rejectedCode(code)
-                                } else if let code = model.code {
-                                    CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
-
-                            Group {
-                                if model.needsCardSetup {
-                                    setupLabel
-                                } else if model.isPhotoRejected {
-                                    // No countdown: the blur says the code is
-                                    // not usable, and timing its next redraw
-                                    // says the opposite.
-                                    EmptyView()
-                                } else if let code = model.code {
-                                    CountdownLabel(
-                                        code: code,
-                                        refreshesEverySecond: model.isLiveCode,
-                                        nextRefreshAt: model.nextCodeRefreshAt
-                                    )
-                                }
-                            }
-                        }
-
-                        if showsCardDetails {
-                            CardSummary(snapshot: snapshot, providerId: model.client.providerId)
-
-                            if let usage = snapshot.usage {
-                                UsageRow(usage: usage)
-                            }
-                        }
-                    } else {
-                        ContentUnavailableView(
-                            "No card yet",
-                            systemImage: "creditcard",
-                            description: Text("Pull to refresh once you are signed in.")
-                        )
-                    }
-
-                    StatusFooter(status: model.status)
                 }
-                .padding()
-                }
-                }
-                .pullRevealedUpdated(model.lastUpdated, colour: isBranded ? .white.opacity(0.75) : nil)
+                .pullRevealedUpdated(model.lastUpdated, colour: .white.opacity(0.75))
             }
             .background {
                 // The service's colour, edge to edge: under the status bar
                 // and the tab bar too.
-                if isBranded {
-                    switch CoreEnvironment.provider {
-                    case .multisport: MultisportGround()
-                    case .maxfitness: MaxFitnessBrand.ground
-                    }
+                switch CoreEnvironment.provider {
+                case .multisport: MultisportGround()
+                case .maxfitness: MaxFitnessBrand.ground
                 }
             }
-            // A branded page keeps the bar, in its own colour: the way back
-            // and the card's settings sit in it, and it is what turns the
-            // status bar light over the blue. The plain page draws a masthead
-            // of its own instead.
-            .toolbar(isBranded ? .visible : .hidden, for: .navigationBar)
+            // The bar is the page's own colour: the way back and the card's
+            // settings sit in it, and it is what turns the status bar light
+            // over a dark page.
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(brandBar ?? .clear, for: .navigationBar)
+            .toolbarBackground(barColour, for: .navigationBar)
             // MultiSport's ground has arcs that run on under the bar, so its
             // bar has no fill of its own; the bar still reads light on dark.
-            .toolbarBackground(CoreEnvironment.provider == .multisport ? .hidden : (isBranded ? .visible : .automatic), for: .navigationBar)
-            .toolbarColorScheme(isBranded ? .dark : nil, for: .navigationBar)
+            .toolbarBackground(CoreEnvironment.provider == .multisport ? .hidden : .visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             // Max Fitness's sheet is white down to the bottom of the screen
             // whatever the phone's appearance, so the tab bar over it reads
             // dark on light too - in dark mode it was white on white.
@@ -173,7 +74,7 @@ struct CardScreen: View {
                         Button(action: onBack) {
                             HStack(spacing: 8) {
                                 Image(systemName: "chevron.left")
-                                    .foregroundStyle(isBranded ? brandGlyph : Color.accentColor)
+                                    .foregroundStyle(brandGlyph)
                                 // MultiSport's page is headed by its mark
                                 // and name, up here beside the way back;
                                 // Max Fitness's has its mark below the bar.
@@ -188,28 +89,24 @@ struct CardScreen: View {
                         .accessibilityLabel(Text("Cards"))
                     }
                 }
-                // A branded page keeps the bar, so its settings live up there.
-                if isBranded {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showCardSettings = true } label: {
-                            Image(systemName: "gearshape")
-                                .foregroundStyle(brandGlyph)
-                        }
-                        .accessibilityLabel(Text("Card settings"))
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showCardSettings = true } label: {
+                        Image(systemName: "gearshape")
+                            .foregroundStyle(brandGlyph)
                     }
-                    // Max Fitness has the member up here too, as its own
-                    // app does, beside the settings rather than in their
-                    // place.
-                    if CoreEnvironment.provider == .maxfitness {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            MaxFitnessAvatar(
-                                snapshot: model.snapshot,
-                                stored: AvatarStore.load(for: model.client.providerId, account: model.accountId),
-                                awaitingApproval: model.memberPhotoAwaitingApproval
-                            )
-                            // Drawn again when the stored face changes.
-                            .id(model.avatarRevision)
-                        }
+                    .accessibilityLabel(Text("Card settings"))
+                }
+                // Max Fitness has the member up here too, as its own app
+                // does, beside the settings.
+                if CoreEnvironment.provider == .maxfitness {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        MaxFitnessAvatar(
+                            snapshot: model.snapshot,
+                            stored: AvatarStore.load(for: model.client.providerId, account: model.accountId),
+                            awaitingApproval: model.memberPhotoAwaitingApproval
+                        )
+                        // Drawn again when the stored face changes.
+                        .id(model.avatarRevision)
                     }
                 }
             }
@@ -292,131 +189,6 @@ struct CardScreen: View {
         return title.isEmpty ? L("Check-in refused") : title
     }
 
-    /// How much room the check-in code takes. Whatever stands in for it uses
-    /// the same, so switching between them moves nothing else on the screen.
-    private static let codeSlotHeight: CGFloat = 260
-
-    /// Stands in for the code whenever the virtual card is not registered to
-    /// this device. Two ways to get here, and they read differently: the card
-    /// was activated somewhere else, or it has never been set up at all.
-    private var setupPanel: some View {
-        VStack(spacing: 12) {
-            // One calm invitation for both ways in. This is the normal state
-            // for anyone on a new phone, not a fault to be flagged in red.
-            Image(systemName: "creditcard")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.accentColor)
-            Text("Set up virtual card on this device")
-                .font(.headline)
-                .multilineTextAlignment(.center)
-            (model.isRegisteredElsewhere
-                 ? Text("Your card is active on another device. Setting it up here moves it to this iPhone.")
-                 : Text("Confirm your phone number to activate the card on this iPhone."))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            // One button, one way forward. "Check again" implied a refresh
-            // might change the answer, and it cannot: only setting the card up
-            // here does.
-            Button("Set up on this iPhone") {
-                showCardSetup = true
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: Self.codeSlotHeight)
-        .background(.quaternary.opacity(0.4))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-    }
-
-    /// Sits where the countdown does, so that line does not vanish either.
-    private var setupLabel: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "info.circle")
-            (model.isRegisteredElsewhere
-                 ? Text("Active on another device")
-                 : Text("No code yet - the card is not active on any device"))
-        }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-    }
-
-    /// Whether the photo, number and usage belong on screen.
-    ///
-    /// They do whenever a card actually exists - including when it is
-    /// registered to another phone. It is still the member's card and the
-    /// details are still true; the only thing this device may not offer is a
-    /// usable code, and the blur says so. They are withheld only when there is
-    /// no card registered anywhere yet, where there would be nothing to show.
-    private var showsCardDetails: Bool {
-        !model.needsCardSetup || model.isRegisteredElsewhere
-    }
-
-    /// The card, present but not this device's to use.
-    ///
-    /// Blurred hard enough that no reader could lock onto it - the point is to
-    /// show that a card exists here without offering a code that would be
-    /// refused at the turnstile.
-    private func blurredCode(_ code: RenderedCode) -> some View {
-        CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
-            .blur(radius: 14)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            // Nothing over the blur, and no tap target. The sheet cannot be
-            // dismissed, so this code is never on screen without the
-            // explanation already in front of it - a badge here would only
-            // repeat what the sheet is saying, and the blur alone is plain
-            // enough. The watch keeps both: there the sheet is dismissable.
-    }
-
-    /// Blurred, with the reason on top of it.
-    ///
-    /// Unlike the registered-elsewhere blur there is no sheet in front of this
-    /// one - a rejected photo is not an emergency and does not deserve a modal
-    /// on every visit - so the code has to explain itself where it stands, and
-    /// carry the way out.
-    private func rejectedCode(_ code: RenderedCode) -> some View {
-        CheckInCodeView(code: code, maxHeight: Self.codeSlotHeight)
-            .blur(radius: 14)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                VStack(spacing: 9) {
-                    Image(systemName: "person.crop.circle.badge.xmark")
-                        .font(.system(size: 32))
-                        .foregroundStyle(.red)
-                    Text("Identity check rejected")
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                    Text("A reader will turn this code away until your card has a new photo.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Group {
-                        if CoreEnvironment.loginDeviceMode == "copy" {
-                            // Copy mode never calls SubmitPhotoChange - see
-                            // LocalAvatar. The local picture will not clear a
-                            // server-side rejection, but burning the quota
-                            // from an impersonated id is worse.
-                            PhotosPicker(selection: $rejectedAvatarItem, matching: .images) {
-                                Text("Change photo")
-                            }
-                            .onChange(of: rejectedAvatarItem) { _, item in
-                                Task { _ = await LocalAvatar.apply(item, model: model, connectivity: connectivity) }
-                            }
-                        } else {
-                            Button("Change photo") { showPhotoChange = true }
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .padding(.top, 2)
-                }
-                .padding(16)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                .padding(.horizontal, 14)
-            }
-            .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
-    }
-
     /// Opens setup when the card is on no device at all.
     ///
     /// A signed-in account with nothing registered has exactly one useful next
@@ -497,316 +269,6 @@ struct CountdownLabel: View {
             Image(systemName: symbol)
             Text(text)
         }
-    }
-}
-
-struct CardSummary: View {
-    let snapshot: CardSnapshot
-    var providerId: String = ""
-
-    @State private var showPhotoChange = false
-
-    var body: some View {
-        VStack(spacing: 14) {
-            if showsPhoto { photoBlock }
-
-            // The artwork is decoration; the facts beside it are what matters,
-            // so it shrinks to a thumbnail and the details get the width.
-            HStack(alignment: .center, spacing: 12) {
-                Group {
-                    if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
-                        CachedRemoteImage(url: url) { cardArtPlaceholder }
-                    } else if let artAsset = CardTypes.account.artAsset {
-                        // The service sends no picture; the app carries one.
-                        Image(artAsset).resizable().scaledToFill()
-                    } else {
-                        // No artwork from the provider (the demo has none): a
-                        // neutral card stands in where the real one would be,
-                        // so the layout does not collapse to just text.
-                        cardArtPlaceholder
-                    }
-                }
-                // Tall enough to stand shoulder to shoulder with the text rows
-                // beside it, not a thumbnail; width capped so the text keeps room.
-                .frame(width: 138, height: 92)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                // Where the wallet's card flies to when it opens.
-                .cardAnchor(cornerRadius: 8)
-
-                // Two full-width rows instead of a stack of narrow ones: each
-                // pairs a left-aligned fact with a right-aligned one, so the
-                // space between them is spanned rather than left blank.
-                VStack(spacing: 10) {
-                    // With no portrait there is no row for the name above,
-                    // so it heads the facts beside the card instead.
-                    if !showsPhoto, let holderName {
-                        Text(holderName)
-                            .font(.title3.bold())
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.75)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    HStack(alignment: .firstTextBaseline) {
-                        if let number = snapshot.card.displayNumber {
-                            Text(number)
-                                .font(.system(.subheadline, design: .monospaced))
-                        }
-                        Spacer()
-                        HStack(spacing: 6) {
-                            Text(L(String.LocalizationValue(snapshot.card.status.name.capitalized)))
-                                .font(.caption)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(statusColor.opacity(0.18))
-                                .foregroundStyle(statusColor)
-                                .clipShape(Capsule())
-                            if snapshot.card.isVirtualOnly?.boolValue == true {
-                                Text("Virtual")
-                                    .font(.caption)
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(.purple.opacity(0.18))
-                                    .foregroundStyle(.purple)
-                                    .clipShape(Capsule())
-                            }
-                            if snapshot.card.loyaltyEnabled?.boolValue == true {
-                                Image(systemName: "star.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.yellow)
-                            }
-                        }
-                    }
-
-                    HStack(alignment: .firstTextBaseline) {
-                        if let plan = snapshot.card.planName {
-                            Text(plan)
-                                .font(.subheadline.weight(.medium))
-                        }
-                        Spacer()
-                        if let validUntil {
-                            Text(validUntil)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-
-            // Under the block and centred: tenure is about the person, not the
-            // plastic, so it reads better as a caption to the whole card than
-            // as a cell in its grid.
-            if let memberSince {
-                Text(memberSince)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// The photo, the name, and - when the server has something to say about
-    /// the photo - what that is, all on one row.
-    ///
-    /// One shape in every state, tinted or not. The notice used to be a
-    /// full-width banner above the code, so the QR moved down the screen for
-    /// the days a photo spends in review and back up again afterwards; drawing
-    /// the row identically whether or not there is a notice is what keeps the
-    /// rest of the screen still. It also puts the two things a person at a desk
-    /// reads together - the face and the name - side by side.
-    private var photoBlock: some View {
-        let notice = photoNotice
-        return HStack(spacing: 14) {
-            photo
-            VStack(alignment: .leading, spacing: 5) {
-                if let name = holderName {
-                    Text(name)
-                        .font(.title3.bold())
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let notice {
-                    Text(notice.text)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(notice.color)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(notice.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(notice?.color.opacity(0.12) ?? .clear)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .contentShape(RoundedRectangle(cornerRadius: 20))
-        .onTapGesture { if notice?.opensPhotoChange == true { showPhotoChange = true } }
-        .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
-    }
-
-    private var holderName: String? {
-        snapshot.card.holderName ?? snapshot.member?.displayName
-    }
-
-    /// The portrait row belongs to a service that keeps a member photo - and
-    /// to any card that has a picture or a photo verdict to show. A service
-    /// with none (Max Fitness) would only ever fill it with the grey stand-in,
-    /// so its name moves beside the card and the row goes.
-    private var showsPhoto: Bool {
-        CardTypes.account.hasMemberPhoto
-            || snapshot.card.photoUrl != nil
-            || snapshot.photoVerificationStatus != nil
-            || AvatarStore.load(for: providerId, account: accountId) != nil
-    }
-
-    private var photo: some View {
-        avatar
-            .frame(width: 132, height: 132)
-            .clipShape(Circle())
-            .overlay(Circle().strokeBorder(.quaternary, lineWidth: 1))
-            .overlay(alignment: .bottomTrailing) {
-                if isPhotoVerified {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 34))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .green)
-                        .offset(x: -2, y: -2)
-                }
-            }
-    }
-
-    /// A neutral card, for when the provider sends no artwork.
-    private var cardArtPlaceholder: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(LinearGradient(colors: [Color(.systemGray3), Color(.systemGray5)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-            Image(systemName: "creditcard.fill")
-                .font(.title2)
-                .foregroundStyle(.white.opacity(0.7))
-        }
-    }
-
-    /// Matched on the Kotlin enum's `name` for the same reason `CodeRenderer`
-    /// does: the bridged Swift case names are a mangling away from wrong.
-    private var isPhotoVerified: Bool {
-        snapshot.photoVerificationStatus?.name == "VERIFIED"
-    }
-
-    /// Nothing for a verified photo: that is the normal case, and announcing
-    /// that nothing is wrong is not worth a box.
-    private var photoNotice: (text: String, detail: String, color: Color, opensPhotoChange: Bool)? {
-        switch snapshot.photoVerificationStatus?.name {
-        case "UNVERIFIED", "REVERIFICATION":
-            // A capture settled what this status means. The server really does
-            // return Unverified after a photo change - this is not the app's
-            // own optimistic guess - but it is advice, not a block. "Photo
-            // pending validation" read as a card that would not work, so a
-            // visit where staff asked for nothing looked like a contradiction.
-            // The operator's own wording says what actually happens.
-            return (
-                L("Photo verification required"),
-                L("Show your ID on your first visit with the virtual card"),
-                .orange,
-                false
-            )
-        case "REJECTED":
-            // In copy mode the tap would open the wizard, and the wizard is
-            // the thing copy mode exists to avoid; the code overlay carries
-            // the local change instead.
-            return (
-                L("Identity check was rejected"),
-                L("Update your photo, then bring your ID to your next visit"),
-                .red,
-                CoreEnvironment.loginDeviceMode != "copy"
-            )
-        default:
-            return nil
-        }
-    }
-
-    /// API photo URL first, then the locally chosen avatar, then a placeholder.
-    @ViewBuilder
-    private var avatar: some View {
-        if let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) {
-            CachedRemoteImage(url: url, contentMode: .fill) {
-                // Falls back to whatever was chosen locally while the server
-                // photo is unavailable, rather than to a grey circle.
-                if let stored = AvatarStore.load(for: providerId, account: accountId) {
-                    Image(uiImage: stored)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    avatarPlaceholder
-                }
-            }
-        } else if let stored = AvatarStore.load(for: providerId, account: accountId) {
-            Image(uiImage: stored)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-        } else {
-            avatarPlaceholder
-        }
-    }
-
-    /// Who the stored face has to belong to - a different member's avatar is
-    /// discarded rather than shown.
-    private var accountId: String? { snapshot.member?.id ?? snapshot.card.id }
-
-    private var avatarPlaceholder: some View {
-        Image(systemName: "person.crop.circle.fill")
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-            .foregroundStyle(.secondary)
-    }
-
-    private var statusColor: Color {
-        switch snapshot.card.status.name {
-        case "ACTIVE": return .green
-        case "SUSPENDED": return .orange
-        case "EXPIRED": return .red
-        default: return .secondary
-        }
-    }
-
-    private var memberSince: String? {
-        guard let millis = snapshot.card.activatedAtMillis?.int64Value else { return nil }
-        let date = Date(timeIntervalSince1970: Double(millis) / 1000)
-        return L("Member since \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Localization.locale)))")
-    }
-
-    private var validUntil: String? {
-        guard let millis = snapshot.card.validUntilMillis?.int64Value else { return nil }
-        let date = Date(timeIntervalSince1970: Double(millis) / 1000)
-        return L("Valid until \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Localization.locale)))")
-    }
-}
-
-struct UsageRow: View {
-    let usage: UsageSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("This period").font(.subheadline.bold())
-                Spacer()
-                if let allowed = usage.visitsAllowed?.intValue {
-                    Text("\(String(usage.visitsUsed)) of \(String(allowed))")
-                } else {
-                    Text("\(Int(usage.visitsUsed)) visits")
-                }
-            }
-            if let allowed = usage.visitsAllowed?.intValue, allowed > 0 {
-                ProgressView(value: Double(usage.visitsUsed), total: Double(allowed))
-            }
-        }
-        .font(.footnote)
-        .padding()
-        .background(.quaternary.opacity(0.4))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 

@@ -131,8 +131,6 @@ enum CoreEnvironment {
         set { UserDefaults.standard.set(newValue, forKey: "region") }
     }
 
-    static var hasSelectedRegion: Bool { region != nil }
-
     // MARK: - App Review access
 
     /// The credentials App Review signs in with. Entering exactly these on the

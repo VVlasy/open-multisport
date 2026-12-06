@@ -6,7 +6,6 @@
 "Alerts" = "Obavijesti";
 "Allowed" = "Dopušteno";
 "Another install" = "Druga instalacija";
-"Apple Watch" = "Apple Watch";
 "Approve photo" = "Odobri fotografiju";
 "Backend" = "Backend";
 "Cancel" = "Odustani";
@@ -17,9 +16,7 @@
 "Card not set up yet" = "Kartica još nije aktivirana";
 "Card on this iPhone" = "Kartica na ovom iPhoneu";
 "Card removed" = "Kartica uklonjena";
-"Card sent to watch" = "Kartica poslana na sat";
 "Change photo" = "Promijeni fotografiju";
-"Check again" = "Provjeri ponovno";
 "Checked at reception on your next visit. The card works in the meantime." = "Provjerit će je na recepciji pri sljedećem posjetu. Kartica u međuvremenu radi.";
 "Checked in %@" = "Javio se %@";
 "Checking" = "Provjerava se";
@@ -29,11 +26,9 @@
 "Choose from library" = "Odaberi iz biblioteke";
 "Choose from library instead" = "Radije odaberi iz biblioteke";
 "Clear stored avatar" = "Izbriši spremljenu fotografiju";
-"Close" = "Zatvori";
 "Code" = "Kod";
 "Confirm" = "Potvrdi";
 "Confirm your phone number to activate the card on this iPhone." = "Potvrdite svoj broj telefona i aktivirajte karticu na ovom iPhoneu.";
-"Controls which push notifications the backend sends." = "Određuje koje obavijesti poslužitelj šalje.";
 "Copy" = "Kopiraj";
 "Copy from server" = "Preuzmi s poslužitelja";
 "Could not check eligibility" = "Provjera nije uspjela";
@@ -73,10 +68,8 @@
 "Library" = "Biblioteka";
 "Limit exceeded — no more changes allowed." = "Limit iscrpljen — daljnje promjene nisu moguće.";
 "Login device id" = "ID uređaja pri prijavi";
-"Marketing" = "Marketing";
 "Marketing messages — optional" = "Marketinške poruke — neobavezno";
 "Matching" = "Podudara se";
-"No" = "Ne";
 "No Apple Watch found" = "Apple Watch nije pronađen";
 "No SMS is sent, any phone number is accepted, and the code is %@." = "SMS se ne šalje, prolazi bilo koji broj, a kod je %@.";
 "No card loaded yet" = "Kartica još nije učitana";
@@ -86,7 +79,6 @@
 "No face found — you can still send it, but it may be rejected" = "Lice nije pronađeno — možete je ipak poslati, ali može biti odbijena";
 "No notifications" = "Nema obavijesti";
 "No registrations" = "Nema registracija";
-"No watch paired" = "Nijedan sat nije uparen";
 "Not allowed" = "Nije dopušteno";
 "Not installed" = "Nije instalirano";
 "Not on this iPhone" = "Nije na ovom iPhoneu";
@@ -105,7 +97,6 @@
 "Photo change available" = "Promjena fotografije je moguća";
 "Photo change limit exceeded" = "Limit promjena fotografije iscrpljen";
 "Photo needed" = "Potrebna fotografija";
-"Could not save that. Check your connection and try again." = "Spremanje nije uspjelo. Provjerite vezu i pokušajte ponovno.";
 "Photo rejected" = "Fotografija odbijena";
 "Photo verification required" = "Potrebna potvrda identiteta";
 "Show your ID on your first visit with the virtual card" = "Prilikom prvog posjeta virtualnom karticom pokažite osobnu iskaznicu.";
@@ -178,10 +169,7 @@
 "Use this photo" = "Upotrijebi ovu fotografiju";
 "Verified" = "Provjerena";
 "Virtual" = "Virtualna";
-"Watch app" = "Aplikacija na satu";
 "Watch app not installed" = "Aplikacija na satu nije instalirana";
-"Watch app open now" = "Aplikacija na satu je otvorena";
-"Yes" = "Da";
 "You're all caught up." = "Nema ničeg novog.";
 "Your card is here" = "Kartica je ovdje";
 "Your card is not on any device yet." = "Vaša kartica još nije ni na jednom uređaju.";
@@ -190,7 +178,6 @@
 "Your photo has not been checked yet. Use the card on your iPhone until it has been." = "Vaša fotografija još nije provjerena. Do tada koristite karticu na iPhoneu.";
 "%@ of %@" = "%@ od %@";
 "Card registered to" = "Kartica registrirana na";
-"Connection details" = "Pojedinosti veze";
 "Diagnostics" = "Dijagnostika";
 "Not registered on any device" = "Nije registrirana ni na jednom uređaju";
 "Erase everything and quit" = "Izbriši sve i zatvori";
@@ -250,17 +237,10 @@
 "Photo status override" = "Prisilni status fotografije";
 "Server's answer" = "Odgovor poslužitelja";
 "Check-in refused" = "Ulaz odbijen";
-"The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Prisilni status fotografije vrijedi za sve zaslone i sat dok ga ne vratite na odgovor poslužitelja.";
 "Refuse the next visit" = "Odbij sljedeći ulaz";
-"Appearance" = "Izgled";
-"My card" = "Moja kartica";
-"Drag to refresh" = "Povucite za osvježavanje";
-"Generate QR code" = "Generiraj QR kod";
 "QR code" = "QR kod";
 "Card number" = "Broj kartice";
-"Active since" = "Aktivna od";
 "Valid until" = "Vrijedi do";
-"Visits this period" = "Posjeti u ovom razdoblju";
 "Pending verification" = "Čeka provjeru";
 
 /* The wallet and the rebrand: cards of the person's own, the provider as one card among them. Machine translation, needs native review. */
@@ -275,16 +255,13 @@
 "Barcode (Code 128)" = "Crtični kod (Code 128)";
 "Barcode (EAN-13)" = "Crtični kod (EAN-13)";
 "Cards" = "Kartice";
-"Cards added by hand stay on the phone for now. The watch shows the membership card." = "Ručno dodane kartice za sada ostaju na telefonu. Sat prikazuje člansku karticu.";
 "Choose the country your membership account belongs to. It sets the service region for sign-in and your card." = "Odaberite državu kojoj pripada vaš članski račun. Ona određuje regiju za prijavu i vašu karticu.";
-"Classic look" = "Klasični izgled";
 "Code 128 cannot carry accented letters." = "Code 128 ne može sadržavati slova s dijakritičkim znakovima.";
 "Code read from the photo." = "Kod je očitan s fotografije.";
 "Code type" = "Vrsta koda";
 "Colour" = "Boja";
 "Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server's registration stays untouched." = "Način kopiranja: fotografija se mijenja samo u ovoj aplikaciji. Pružatelju se ništa ne šalje, pa registracija na poslužitelju ostaje netaknuta.";
 "Data Matrix" = "Data Matrix";
-"Default" = "Zadano";
 "Don't have an account yet?" = "Još nemate račun?";
 "EAN-13 has 12 or 13 digits." = "EAN-13 ima 12 ili 13 znamenki.";
 "EAN-13 is digits only." = "EAN-13 sadrži samo znamenke.";
@@ -329,8 +306,6 @@
 "\"Watch app open now\" is only yes while %@ is on screen on the watch. Checking in from your wrist does not need it." = "„Aplikacija na satu sada otvorena“ vrijedi samo dok je %@ na zaslonu sata. Prijava sa zapešća to ne treba.";
 "fixed code, it does not change" = "fiksni kod, ne mijenja se";
 
-"Your watch shows the code too" = "Kod prikazuje i vaš sat";
-"Every watch with the app gets this card and shows the same code as this iPhone, with or without the iPhone nearby." = "Svaki sat s aplikacijom dobiva ovu karticu i prikazuje isti kod kao ovaj iPhone, bio iPhone u blizini ili ne.";
 "Pull to refresh on the Card tab and your watch gets the card too." = "Povucite prema dolje na kartici Kartica i sat će također dobiti karticu.";
 "The card is not set up on this iPhone yet, so there is no code for your watch. Set it up and your watch shows it too." = "Kartica na ovom iPhoneu još nije aktivirana, pa nema koda za sat. Aktivirajte je i sat će ga također prikazivati.";
 "The card is registered to another device, so there is no code for your watch. Set it up on this iPhone first." = "Kartica je registrirana na drugom uređaju, pa nema koda za sat. Najprije je aktivirajte na ovom iPhoneu.";
