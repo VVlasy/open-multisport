@@ -250,7 +250,9 @@ fun WalletScreen(
                     dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.common_cancel)) } },
                 )
             }
-            if (!isSignedIn && localCards.isEmpty()) {
+            // Only with nothing above it: a card of another account counts,
+            // though the account being signed in to has none yet.
+            if (tiles.isEmpty()) {
                 EmptyState(
                     icon = Icons.Default.CreditCard,
                     title = stringResource(R.string.wallet_empty_title),
