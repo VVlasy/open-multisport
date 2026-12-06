@@ -303,4 +303,8 @@
     <string name="maxfitness_no_gym_pass">Üyelik yok</string>
     <string name="maxfitness_credit">Kredi</string>
     <string name="maxfitness_buy_gym_pass">Üyelik satın al</string>
+    <string name="maxfitness_photo_none">Henüz fotoğraf yok</string>
+    <string name="maxfitness_photo_pending_detail">Max Fitness personeli yeni fotoğrafı girişte geçerli olmadan önce kontrol eder.</string>
+    <string name="maxfitness_photo_verified_detail">Geldiğinizde personelin gördüğü fotoğraf budur.</string>
+    <string name="maxfitness_photo_none_detail">Max Fitness uygulamasından veya resepsiyondan ekleyin.</string>
 </resources>

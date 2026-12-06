@@ -1,5 +1,6 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -114,7 +115,17 @@ internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
                     val stored = remember(facts.providerId, facts.accountId, content.avatarRevision) {
                         AvatarStore.load(context, facts.providerId, facts.accountId)
                     }
-                    CardPageBar(actions, tint = MaxFitnessBrand.gold, beside = { Avatar(content.snapshot, stored, content.photoAwaitingApproval) })
+                    CardPageBar(
+                        actions,
+                        tint = MaxFitnessBrand.gold,
+                        // Like the gear, it opens the card's settings, where
+                        // the photo and its verification are.
+                        beside = {
+                            Box(Modifier.clip(CircleShape).clickable(onClick = actions.onOpenSettings)) {
+                                MaxFitnessAvatar(content.snapshot, stored, content.photoAwaitingApproval)
+                            }
+                        },
+                    )
                 }
 
                 // The mark on black - and where the wallet's card flies to:
@@ -290,7 +301,7 @@ private fun Holder(snapshot: CardSnapshot) {
  * card's settings.
  */
 @Composable
-private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?, awaitingApproval: Boolean) {
+internal fun MaxFitnessAvatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?, awaitingApproval: Boolean, size: Dp = 36.dp) {
     val name = snapshot?.card?.holderName ?: snapshot?.member?.displayName.orEmpty()
     val words = name.split(' ').filter { it.isNotBlank() }
     val initials = listOfNotNull(words.firstOrNull()?.firstOrNull(), words.takeIf { it.size > 1 }?.lastOrNull()?.firstOrNull())
@@ -307,7 +318,7 @@ private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?, aw
     // A photo the service's staff have yet to approve wears a small clock,
     // as it does in the service's own app.
     Box(contentAlignment = Alignment.BottomEnd) {
-        Box(Modifier.size(36.dp).clip(CircleShape)) {
+        Box(Modifier.size(size).clip(CircleShape)) {
             val photo = snapshot?.card?.photoUrl
             if (stored != null) {
                 Image(stored.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -322,7 +333,7 @@ private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?, aw
                 Icons.Default.Schedule,
                 contentDescription = stringResource(R.string.multisport_photo_pending),
                 tint = Color.Black,
-                modifier = Modifier.offset(x = 3.dp, y = 3.dp).size(15.dp).background(Color.White, CircleShape).padding(2.dp),
+                modifier = Modifier.offset(x = 3.dp, y = 3.dp).size(maxOf(15.dp, size * 0.36f)).background(Color.White, CircleShape).padding(2.dp),
             )
         }
     }

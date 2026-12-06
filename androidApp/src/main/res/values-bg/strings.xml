@@ -303,4 +303,8 @@
     <string name="maxfitness_no_gym_pass">Без абонамент</string>
     <string name="maxfitness_credit">Кредит</string>
     <string name="maxfitness_buy_gym_pass">Купи абонамент</string>
+    <string name="maxfitness_photo_none">Все още няма снимка</string>
+    <string name="maxfitness_photo_pending_detail">Служителите на Max Fitness проверяват новата снимка, преди да важи на входа.</string>
+    <string name="maxfitness_photo_verified_detail">Това е снимката, която персоналът вижда, когато влизате.</string>
+    <string name="maxfitness_photo_none_detail">Добавете я в приложението Max Fitness или на рецепцията.</string>
 </resources>

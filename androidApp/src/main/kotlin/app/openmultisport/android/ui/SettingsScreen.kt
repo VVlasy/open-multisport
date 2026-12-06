@@ -308,6 +308,29 @@ fun SettingsScreen(
                 }
             }
 
+            // Max Fitness keeps the member's photo itself and shows it at the
+            // desk; a new one waits for its staff to approve it.
+            if (accountPage && facts.providerChoice == ProviderChoice.MAXFITNESS) {
+                val pending by viewModel.memberPhotoAwaitingApproval.collectAsStateWithLifecycle()
+                val stored = remember(avatarRevision, facts.providerId, facts.accountId) {
+                    AvatarStore.load(context, facts.providerId, facts.accountId)
+                }
+                SettingsSection(title = stringResource(R.string.settings_photo)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                        MaxFitnessAvatar(snapshot, stored, pending, size = 64.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val (title, detail, colour) = when {
+                                pending -> Triple(R.string.multisport_photo_pending, R.string.maxfitness_photo_pending_detail, Tone.orange)
+                                stored != null || snapshot?.card?.photoUrl != null -> Triple(R.string.setup_verified, R.string.maxfitness_photo_verified_detail, Tone.green)
+                                else -> Triple(R.string.maxfitness_photo_none, R.string.maxfitness_photo_none_detail, MaterialTheme.colorScheme.onSurface)
+                            }
+                            Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colour)
+                            Text(stringResource(detail), style = MaterialTheme.typography.bodySmall, color = Tone.secondary)
+                        }
+                    }
+                }
+            }
+
             // The account's own page: the photo belongs to the account and its card.
             if (accountPage && accountType.hasMemberPhoto) {
                 // No card on this device, no face to change - the call carries

@@ -327,4 +327,8 @@
     <string name="maxfitness_no_gym_pass">No gym pass</string>
     <string name="maxfitness_credit">Credit</string>
     <string name="maxfitness_buy_gym_pass">Buy gym pass</string>
+    <string name="maxfitness_photo_none">No photo yet</string>
+    <string name="maxfitness_photo_pending_detail">Max Fitness staff check a new photo before it counts at the entrance.</string>
+    <string name="maxfitness_photo_verified_detail">This is the photo the staff see when you come in.</string>
+    <string name="maxfitness_photo_none_detail">Add one in the Max Fitness app or at the reception.</string>
 </resources>

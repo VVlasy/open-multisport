@@ -303,4 +303,8 @@
     <string name="maxfitness_no_gym_pass">Bez članarine</string>
     <string name="maxfitness_credit">Kredit</string>
     <string name="maxfitness_buy_gym_pass">Kupi članarinu</string>
+    <string name="maxfitness_photo_none">Još nema fotografije</string>
+    <string name="maxfitness_photo_pending_detail">Osoblje Max Fitnessa provjerava novu fotografiju prije nego što vrijedi na ulazu.</string>
+    <string name="maxfitness_photo_verified_detail">Ovu fotografiju osoblje vidi kad dođete.</string>
+    <string name="maxfitness_photo_none_detail">Dodajte je u aplikaciji Max Fitness ili na recepciji.</string>
 </resources>

@@ -57,37 +57,16 @@ struct SettingsScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Form {
-                cardsSection
-
-                Section {
-                    Toggle("Full brightness on card screen", isOn: $cardFullBrightness)
-
-                    Picker("Language", selection: languageChoice) {
-                        Text("Phone language").tag("")
-                        ForEach(AppLanguage.all) { language in
-                            Text(language.endonym).tag(language.code)
-                        }
-                    }
-                } header: {
-                    Text("General")
+            Group {
+                // Opened from a card: that card's page is all there is, with
+                // no way back to the rest of Settings - the card is what the
+                // person came from, and Done takes them back to it.
+                if let initialCard {
+                    cardPage(initialCard)
+                } else {
+                    allSettings
                 }
-
-                garminSection
-
-                // Without an account there is no card page to hold the
-                // registration, but the developer tools still want it.
-                if !model.isSignedIn, developerMode {
-                    registrationSection
-                }
-
-                if developerMode {
-                    developerSection
-                }
-
-                aboutSection
             }
-            .navigationTitle("Settings")
             .navigationDestination(for: String.self) { id in
                 cardPage(id)
             }
@@ -130,14 +109,80 @@ struct SettingsScreen: View {
                     !ids.contains(id) && !(developerMode && CardTypes.accounts.contains { $0.id == id })
                 }
             }
-            .onAppear {
-                if let initialCard, path.isEmpty,
-                   model.walletEntries.contains(where: { $0.id == initialCard })
-                    || (developerMode && CardTypes.accounts.contains { $0.id == initialCard }) {
-                    path = [initialCard]
+        }
+    }
+
+    /// The Max Fitness member's photo, and where it stands with the gym.
+    private var maxFitnessPhotoSection: some View {
+        let stored = AvatarStore.load(for: model.client.providerId, account: model.accountId)
+        let pending = model.memberPhotoAwaitingApproval
+        return Section {
+            HStack(spacing: 14) {
+                MaxFitnessAvatar(snapshot: model.snapshot, stored: stored, awaitingApproval: pending, size: 64)
+                VStack(alignment: .leading, spacing: 3) {
+                    if pending {
+                        Label("Pending verification", systemImage: "clock")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.orange)
+                        Text("Max Fitness staff check a new photo before it counts at the entrance.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if stored != nil || model.snapshot?.card.photoUrl != nil {
+                        Label("Verified", systemImage: "checkmark.seal.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.green)
+                        Text("This is the photo the staff see when you come in.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("No photo yet")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Add one in the Max Fitness app or at the reception.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+            .padding(.vertical, 4)
+            .id(model.avatarRevision)
+        } header: {
+            Text("Photo")
         }
+    }
+
+    /// Settings as the tab shows it: every card, then the app's own.
+    private var allSettings: some View {
+        Form {
+            cardsSection
+
+            Section {
+                Toggle("Full brightness on card screen", isOn: $cardFullBrightness)
+
+                Picker("Language", selection: languageChoice) {
+                    Text("Phone language").tag("")
+                    ForEach(AppLanguage.all) { language in
+                        Text(language.endonym).tag(language.code)
+                    }
+                }
+            } header: {
+                Text("General")
+            }
+
+            garminSection
+
+            // Without an account there is no card page to hold the
+            // registration, but the developer tools still want it.
+            if !model.isSignedIn, developerMode {
+                registrationSection
+            }
+
+            if developerMode {
+                developerSection
+            }
+
+            aboutSection
+        }
+        .navigationTitle("Settings")
     }
 
     // MARK: - Cards
@@ -385,6 +430,12 @@ struct SettingsScreen: View {
                         }
                         .id(avatarRevision)
                     }
+
+            // Max Fitness keeps the member's photo itself and shows it at
+            // the desk; a new one waits for its staff to approve it.
+            if CoreEnvironment.provider == .maxfitness {
+                maxFitnessPhotoSection
+            }
 
             // A photo to change and a device to register are one service's
             // ways; a card type without them says whose card it is instead.

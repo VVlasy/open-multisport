@@ -303,4 +303,8 @@
     <string name="maxfitness_no_gym_pass">Bez permanentky</string>
     <string name="maxfitness_credit">Kredit</string>
     <string name="maxfitness_buy_gym_pass">Kúpiť permanentku</string>
+    <string name="maxfitness_photo_none">Zatiaľ bez fotky</string>
+    <string name="maxfitness_photo_pending_detail">Pracovníci Max Fitness novú fotku skontrolujú, kým bude platiť pri vstupe.</string>
+    <string name="maxfitness_photo_verified_detail">Túto fotku uvidí obsluha, keď prídete.</string>
+    <string name="maxfitness_photo_none_detail">Pridajte ju v aplikácii Max Fitness alebo na recepcii.</string>
 </resources>

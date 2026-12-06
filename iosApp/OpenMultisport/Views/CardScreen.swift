@@ -97,16 +97,21 @@ struct CardScreen: View {
                     .accessibilityLabel(Text("Card settings"))
                 }
                 // Max Fitness has the member up here too, as its own app
-                // does, beside the settings.
+                // does, beside the settings - and like the gear it opens
+                // them, where the photo and its verification are.
                 if CoreEnvironment.provider == .maxfitness {
                     ToolbarItem(placement: .topBarTrailing) {
-                        MaxFitnessAvatar(
-                            snapshot: model.snapshot,
-                            stored: AvatarStore.load(for: model.client.providerId, account: model.accountId),
-                            awaitingApproval: model.memberPhotoAwaitingApproval
-                        )
-                        // Drawn again when the stored face changes.
-                        .id(model.avatarRevision)
+                        Button { showCardSettings = true } label: {
+                            MaxFitnessAvatar(
+                                snapshot: model.snapshot,
+                                stored: AvatarStore.load(for: model.client.providerId, account: model.accountId),
+                                awaitingApproval: model.memberPhotoAwaitingApproval
+                            )
+                            // Drawn again when the stored face changes.
+                            .id(model.avatarRevision)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Card settings"))
                     }
                 }
             }

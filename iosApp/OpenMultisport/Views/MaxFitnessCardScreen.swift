@@ -214,8 +214,11 @@ struct MaxFitnessAvatar: View {
     /// The photo is one the service's staff have yet to approve: it wears a
     /// small clock, as it does in the service's own app.
     var awaitingApproval = false
+    /// Its diameter: the bar's size by default; Settings shows it larger.
+    var size: CGFloat = 36
 
     var body: some View {
+        let badge = max(14, size * 0.36)
         Group {
             if let stored {
                 Image(uiImage: stored).resizable().scaledToFill()
@@ -225,14 +228,14 @@ struct MaxFitnessAvatar: View {
                 standIn
             }
         }
-        .frame(width: 36, height: 36)
+        .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(alignment: .bottomTrailing) {
             if awaitingApproval {
                 Image(systemName: "clock")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: badge * 0.64, weight: .bold))
                     .foregroundStyle(.black)
-                    .frame(width: 14, height: 14)
+                    .frame(width: badge, height: badge)
                     .background(.white, in: Circle())
                     // Inside the picture's own circle: the bar clips what
                     // hangs over its edge.
@@ -247,7 +250,7 @@ struct MaxFitnessAvatar: View {
             Color.white.opacity(0.14)
             if let initials {
                 Text(verbatim: initials)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: size * 0.39, weight: .semibold))
                     .foregroundStyle(MaxFitnessBrand.gold)
             } else {
                 Image(systemName: "person.fill")
