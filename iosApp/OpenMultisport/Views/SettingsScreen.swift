@@ -45,6 +45,7 @@ struct SettingsScreen: View {
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var copyModeAvatarItem: PhotosPickerItem?
     @State private var showFactoryResetConfirm = false
+    @State private var debugReport: DebugReportFile?
     @State private var avatarRevision = 0
     /// The demo backend is a Kotlin singleton, so SwiftUI cannot observe it.
     /// Bumped by every demo control to redraw the state lines above them.
@@ -102,6 +103,10 @@ struct SettingsScreen: View {
             .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
             .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
             .sheet(item: $editingCard) { card in LocalCardEditor(initial: card) }
+            .sheet(item: $debugReport) { file in
+                ShareSheet(items: [file.url])
+                    .presentationDetents([.medium, .large])
+            }
             .confirmationDialog(
                 "Remove card",
                 isPresented: Binding(get: { removingCard != nil }, set: { if !$0 { removingCard = nil } }),
@@ -118,6 +123,9 @@ struct SettingsScreen: View {
                 Text("Remove \(card.name)? The code is stored only on this phone.")
             }
             .task { await loadDeviceInfo() }
+            // Server calls are noted for the debug report only while the
+            // developer settings are on.
+            .onChange(of: developerMode) { _, _ in DebugExport.syncTracing() }
             // A card that goes - signed out, removed - takes its page with it.
             .onChange(of: model.walletEntries.map(\.id)) { _, ids in
                 path.removeAll { id in
@@ -739,6 +747,13 @@ struct SettingsScreen: View {
             }
             // The wrist wears what the phone wears.
             .onChange(of: appTheme) { _, _ in connectivity.sendPreferences() }
+
+            // What the app is, what state each card is in and the recent
+            // server calls, as a text file to send to whoever is helping:
+            // field names and kinds only, nothing personal. See DebugExport.
+            Button("Export debug info") {
+                debugReport = (try? DebugExport.write(model: model)).map(DebugReportFile.init(url:))
+            }
 
             Button("Hide developer settings") { developerMode = false }
 

@@ -19,7 +19,10 @@ struct OpenMultisportApp: App {
 
     private var appTheme: AppTheme { AppTheme(rawValue: appThemeRaw) ?? .default }
 
-    init() { Localization.apply() }
+    init() {
+        Localization.apply()
+        DebugExport.syncTracing()
+    }
 
     var body: some Scene {
         WindowGroup {

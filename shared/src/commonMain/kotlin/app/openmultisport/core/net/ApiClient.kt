@@ -1,5 +1,8 @@
 package app.openmultisport.core.net
 
+import app.openmultisport.core.SystemClock
+import app.openmultisport.core.debug.ApiTrace
+import app.openmultisport.core.debug.JsonShape
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.platformHttpClient
 import app.openmultisport.core.runCatchingCancellable
@@ -207,10 +210,32 @@ class ApiClient(
         } catch (failure: ProviderException) {
             throw failure
         } catch (failure: Throwable) {
+            ApiTrace.record(SystemClock.nowMillis(), "?", baseUrl, null, failure::class.simpleName ?: "failure")
             throw ProviderException(FailureReason.NETWORK, failure.message ?: "network request failed", failure)
         }
+        trace(response)
         ensureSuccess(response)
         return response
+    }
+
+    /**
+     * Notes the call for the developer's debug report - see [ApiTrace]: the
+     * method, the address without its query, the status and the answer's
+     * shape. Only while tracing is on, and never allowed to fail the call.
+     */
+    @PublishedApi
+    internal suspend fun trace(response: HttpResponse) {
+        if (!ApiTrace.enabled) return
+        runCatchingCancellable {
+            val url = response.request.url
+            ApiTrace.record(
+                atMillis = SystemClock.nowMillis(),
+                method = response.request.method.value,
+                url = "${url.protocol.name}://${url.host}${url.encodedPath}",
+                status = response.status.value,
+                detail = JsonShape.ofText(response.bodyAsText()),
+            )
+        }
     }
 
     @PublishedApi

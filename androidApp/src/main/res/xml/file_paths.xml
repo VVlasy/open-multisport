@@ -3,4 +3,6 @@
      into its own store. Cache: the file is temporary by design. -->
 <paths>
     <cache-path name="captures" path="captures/" />
+    <!-- The developer's debug report, on its way to the share sheet. -->
+    <cache-path name="debug" path="debug/" />
 </paths>

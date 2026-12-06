@@ -1,5 +1,6 @@
 package app.openmultisport.android
 
+import app.openmultisport.core.debug.ApiTrace
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.store.StoreKeys
@@ -242,6 +243,12 @@ object CoreEnvironment {
 
     fun setDeveloperMode(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_DEVELOPER, enabled).apply()
+        ApiTrace.enabled = enabled
+    }
+
+    /** Server calls are noted for the debug report only while the developer settings are on. */
+    fun syncTracing(context: Context) {
+        ApiTrace.enabled = developerMode(context)
     }
 
     /** Full brightness while the code is on screen. On by default. */

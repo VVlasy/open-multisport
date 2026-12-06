@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openmultisport.android.AvatarStore
 import app.openmultisport.android.CardViewModel
 import app.openmultisport.android.CoreEnvironment
+import app.openmultisport.android.DebugExport
 import app.openmultisport.android.GarminLink
 import app.openmultisport.android.LoginDeviceMode
 import app.openmultisport.android.ProviderChoice
@@ -427,6 +428,13 @@ fun SettingsScreen(
                     // for the provider's, so the look is never offered to
                     // anyone who has not come looking for it.
                     PickerRow(label = stringResource(R.string.settings_appearance), value = themeLabel(theme)) { showThemePicker = true }
+                    RowDivider()
+                    // What the app is, what state each card is in and the
+                    // recent server calls, as a text file to send to whoever
+                    // is helping: field names and kinds only. See DebugExport.
+                    ActionRow(null, stringResource(R.string.settings_export_debug)) {
+                        DebugExport.share(context, DebugExport.Live(isSignedIn, status, snapshot, localCards.size))
+                    }
                     RowDivider()
                     ActionRow(null, stringResource(R.string.settings_hide_developer)) {
                         developerMode = false

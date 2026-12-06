@@ -346,4 +346,5 @@
     <string name="settings_developer_types_footer">Svaka vrsta kartice ima vlastite razvojne postavke: otvorite je gore.</string>
     <string name="settings_backend_footer">Stvarni razgovara s pravim poslužiteljem kartice, Demo s lažnim računom ugrađenim u aplikaciju. Svaki ima vlastitu prijavu.</string>
     <string name="settings_backend_footer_tools">Stvarni razgovara s pravim poslužiteljem kartice, Demo s lažnim računom ugrađenim u aplikaciju. Svaki ima vlastitu prijavu, pa se nakon povratka drugi pronalazi kakav je bio. Nadjačavanje statusa fotografije vrijedi za sve zaslone i sat dok se ne vrati na odgovor poslužitelja.</string>
+    <string name="settings_export_debug">Izvezi podatke za otklanjanje pogrešaka</string>
 </resources>
