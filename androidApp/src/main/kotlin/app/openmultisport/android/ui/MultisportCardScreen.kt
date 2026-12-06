@@ -29,11 +29,13 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -120,6 +122,9 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
 
     LightStatusBarIcons()
     MaterialTheme(colorScheme = MultisportBrand.scheme) {
+        // Text with no colour of its own follows the content colour, which a
+        // nested theme does not set.
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -128,7 +133,7 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TopBar(actions)
+            CardPageBar(actions, tint = Color.White)
             if (snapshot != null && (code != null || facts.needsCardSetup)) {
                 if (showsCardDetails) Holder(snapshot, content, actions)
                 CardPanel(snapshot, content, actions)
@@ -169,29 +174,30 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
             }
             Spacer(Modifier.height(16.dp))
         }
+        }
     }
 }
 
-/** The page's own bar: the way back to the wallet, and the card's page of Settings. */
+/** A branded page's own bar: the way back to the wallet, and the card's page of Settings. */
 @Composable
-private fun TopBar(actions: CardActions) {
+internal fun CardPageBar(actions: CardActions, tint: Color) {
     // The buttons' glyphs line up with the page's edges, not their touch targets.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         actions.onBack?.let { back ->
             IconButton(onClick = back, modifier = Modifier.offset(x = (-12).dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.tab_card), tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.tab_card), tint = tint)
             }
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = actions.onOpenSettings, modifier = Modifier.offset(x = 12.dp)) {
-            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings), tint = Color.White)
+            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings), tint = tint)
         }
     }
 }
 
-/** Light icons in the status bar while the blue page is up; whatever was there before, after. */
+/** Light icons in the status bar while a dark branded page is up; whatever was there before, after. */
 @Composable
-private fun LightStatusBarIcons() {
+internal fun LightStatusBarIcons() {
     val context = LocalContext.current
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -338,6 +344,7 @@ private fun CardPanel(snapshot: CardSnapshot, content: CardContent, actions: Car
         // The square is white whatever the page around it is, and what
         // stands on it is dark on white.
         MaterialTheme(colorScheme = MultisportBrand.codeScheme) {
+            CompositionLocalProvider(LocalContentColor provides MultisportBrand.codeScheme.onSurface) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -361,6 +368,7 @@ private fun CardPanel(snapshot: CardSnapshot, content: CardContent, actions: Car
                     )
                     code != null -> CheckInCode(code, maxHeight = codeHeight)
                 }
+            }
             }
         }
     }

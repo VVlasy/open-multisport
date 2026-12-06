@@ -347,4 +347,6 @@
     <string name="settings_backend_footer">Canlı, kartın kendi sunucusuyla; Demo, uygulamaya yerleşik sahte hesapla konuşur. Her birinin kendi oturumu vardır.</string>
     <string name="settings_backend_footer_tools">Canlı, kartın kendi sunucusuyla; Demo, uygulamaya yerleşik sahte hesapla konuşur. Her birinin kendi oturumu vardır, böylece geri döndüğünüzde diğeri olduğu gibi durur. Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlarda ve saatte geçerlidir.</string>
     <string name="settings_export_debug">Hata ayıklama bilgilerini dışa aktar</string>
+    <string name="maxfitness_entry_card">Giriş kartınız</string>
+    <string name="maxfitness_scan_at_entrance">Girişte okutun</string>
 </resources>

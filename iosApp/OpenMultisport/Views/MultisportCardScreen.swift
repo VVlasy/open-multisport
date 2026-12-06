@@ -29,6 +29,8 @@ struct MultisportCardBody: View {
 
     @State private var showPhotoChange = false
     @State private var rejectedAvatarItem: PhotosPickerItem?
+    /// The phone's own appearance, for what is presented over the page.
+    @Environment(\.colorScheme) private var systemScheme
 
     /// How tall the code may be. Whatever stands in for it takes the same
     /// room, so the page does not jump between states.
@@ -70,7 +72,11 @@ struct MultisportCardBody: View {
         // everything on it that asks for "primary" or "secondary" gets the
         // light-on-dark answer.
         .environment(\.colorScheme, .dark)
-        .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+        // Presented from outside that override, and handed the phone's own
+        // appearance back: a sheet is not part of the blue page.
+        .sheet(isPresented: $showPhotoChange) {
+            PhotoChangeScreen().environment(\.colorScheme, systemScheme)
+        }
     }
 
     /// The details belong on screen whenever a card exists - including when it

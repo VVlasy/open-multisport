@@ -17,9 +17,23 @@ struct CardScreen: View {
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     @State private var brightnessToken: Int?
 
-    /// Whether the card in hand draws its own, branded page - see
-    /// `MultisportCardBody` - instead of the app's plain one.
-    private var isBranded: Bool { CoreEnvironment.provider == .multisport }
+    /// The colour of the bar over a card type's own, branded page - see
+    /// `MultisportCardBody` and `MaxFitnessCardBody`. Nil for a type with no
+    /// page of its own, which gets the app's plain one.
+    private var brandBar: Color? {
+        switch CoreEnvironment.provider {
+        case .multisport: return MultisportBrand.blue
+        case .maxfitness: return MaxFitnessBrand.black
+        }
+    }
+
+    private var isBranded: Bool { brandBar != nil }
+
+    /// The glyphs in that bar: white on MultiSport's blue, gold on Max
+    /// Fitness's black.
+    private var brandGlyph: Color {
+        CoreEnvironment.provider == .maxfitness ? MaxFitnessBrand.gold : .white
+    }
 
     var body: some View {
         NavigationStack {
@@ -29,7 +43,10 @@ struct CardScreen: View {
                 // page the card draws.
                 Group {
                 if isBranded {
-                    MultisportCardBody(onSetUp: { showCardSetup = true })
+                    switch CoreEnvironment.provider {
+                    case .multisport: MultisportCardBody(onSetUp: { showCardSetup = true })
+                    case .maxfitness: MaxFitnessCardBody()
+                    }
                 } else {
                 VStack(spacing: 20) {
                     // In the content rather than the navigation bar: the bar
@@ -122,12 +139,17 @@ struct CardScreen: View {
                 .padding()
                 }
                 }
-                .pullRevealedUpdated(model.lastUpdated)
+                .pullRevealedUpdated(model.lastUpdated, colour: isBranded ? .white.opacity(0.75) : nil)
             }
             .background {
                 // The service's colour, edge to edge: under the status bar
                 // and the tab bar too.
-                if isBranded { MultisportBrand.blue.ignoresSafeArea() }
+                if isBranded {
+                    switch CoreEnvironment.provider {
+                    case .multisport: MultisportBrand.blue.ignoresSafeArea()
+                    case .maxfitness: MaxFitnessBrand.ground
+                    }
+                }
             }
             // A branded page keeps the bar, in its own colour: the way back
             // and the card's settings sit in it, and it is what turns the
@@ -136,15 +158,17 @@ struct CardScreen: View {
             .toolbar(isBranded ? .visible : .hidden, for: .navigationBar)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(MultisportBrand.blue, for: .navigationBar)
+            .toolbarBackground(brandBar ?? .clear, for: .navigationBar)
             .toolbarBackground(isBranded ? .visible : .automatic, for: .navigationBar)
             .toolbarColorScheme(isBranded ? .dark : nil, for: .navigationBar)
             .toolbar {
                 if let onBack {
                     ToolbarItem(placement: .topBarLeading) {
                         Button(action: onBack) {
-                            Label("Cards", systemImage: "chevron.left")
+                            Image(systemName: "chevron.left")
+                                .foregroundStyle(isBranded ? brandGlyph : Color.accentColor)
                         }
+                        .accessibilityLabel(Text("Cards"))
                     }
                 }
                 // A branded page keeps the bar, so its settings live up there.
@@ -152,6 +176,7 @@ struct CardScreen: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showCardSettings = true } label: {
                             Image(systemName: "gearshape")
+                                .foregroundStyle(brandGlyph)
                         }
                         .accessibilityLabel(Text("Card settings"))
                     }

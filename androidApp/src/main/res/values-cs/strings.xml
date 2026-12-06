@@ -347,4 +347,6 @@
     <string name="settings_backend_footer">Živý mluví se skutečným serverem karty, Demo s falešným účtem zabudovaným v aplikaci. Každý má své vlastní přihlášení.</string>
     <string name="settings_backend_footer_tools">Živý mluví se skutečným serverem karty, Demo s falešným účtem zabudovaným v aplikaci. Každý má své vlastní přihlášení, takže po přepnutí zpět najdete ten druhý, jak byl. Přepsání stavu fotky platí pro všechny obrazovky i hodinky, dokud ho nevrátíte na odpověď serveru.</string>
     <string name="settings_export_debug">Exportovat ladicí informace</string>
+    <string name="maxfitness_entry_card">Vaše vstupní karta</string>
+    <string name="maxfitness_scan_at_entrance">Naskenujte při vstupu</string>
 </resources>

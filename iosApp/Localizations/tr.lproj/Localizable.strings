@@ -373,3 +373,5 @@
 "Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in." = "Canlı, kartın kendi sunucusuyla; Demo, uygulamaya yerleşik sahte hesapla konuşur. Her birinin kendi oturumu vardır.";
 "Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Canlı, kartın kendi sunucusuyla; Demo, uygulamaya yerleşik sahte hesapla konuşur. Her birinin kendi oturumu vardır, böylece geri döndüğünüzde diğeri olduğu gibi durur. Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlarda ve saatte geçerlidir.";
 "Export debug info" = "Hata ayıklama bilgilerini dışa aktar";
+"Your entry card" = "Giriş kartınız";
+"Scan at the entrance" = "Girişte okutun";

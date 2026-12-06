@@ -373,3 +373,5 @@
 "Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in." = "Živý mluví se skutečným serverem karty, Demo s falešným účtem zabudovaným v aplikaci. Každý má své vlastní přihlášení.";
 "Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Živý mluví se skutečným serverem karty, Demo s falešným účtem zabudovaným v aplikaci. Každý má své vlastní přihlášení, takže po přepnutí zpět najdete ten druhý, jak byl. Přepsání stavu fotky platí pro všechny obrazovky i hodinky, dokud ho nevrátíte na odpověď serveru.";
 "Export debug info" = "Exportovat ladicí informace";
+"Your entry card" = "Vaše vstupní karta";
+"Scan at the entrance" = "Naskenujte při vstupu";

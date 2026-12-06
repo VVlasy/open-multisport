@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
+import app.openmultisport.android.ui.MaxFitnessBrand
 import app.openmultisport.android.ui.MultisportBrand
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Size
@@ -375,7 +376,10 @@ private fun AppRoot(viewModel: CardViewModel) {
                             // A card type may wear its service's colour: its page
                             // then stands on that, up under the status bar too, and
                             // draws its own way back. See MultisportCardBody.
-                            val brand = if (localShown == null && facts.providerChoice == ProviderChoice.MULTISPORT) MultisportBrand.blue else null
+                            val brand = if (localShown != null) null else when (facts.providerChoice) {
+                                ProviderChoice.MULTISPORT -> MultisportBrand.blue
+                                ProviderChoice.MAXFITNESS -> MaxFitnessBrand.black
+                            }
                             val ground = brand ?: MaterialTheme.colorScheme.background
                             val statusBar = padding.calculateTopPadding()
                             Box(

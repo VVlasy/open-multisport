@@ -197,6 +197,8 @@ fun CardScreen(
         // card draws. See CardTypes' brandColour.
         when (facts.providerChoice) {
             ProviderChoice.MULTISPORT -> MultisportCardBody(content, actions)
+            ProviderChoice.MAXFITNESS -> MaxFitnessCardBody(content, actions)
+            // A card type with no page of its own gets the app's plain one.
             else -> OpenCardBody(content, actions)
         }
     }

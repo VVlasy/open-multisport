@@ -11,6 +11,9 @@ import SwiftUI
 /// few geometry changes and freezes only once layout has stopped moving.
 struct PullRevealedUpdated: ViewModifier {
     let lastUpdated: Date?
+    /// The label's colour on a page with a ground of its own; the usual
+    /// secondary grey otherwise.
+    var colour: Color? = nil
 
     @State private var pull: CGFloat = 0
     @State private var rest: CGFloat?
@@ -38,7 +41,7 @@ struct PullRevealedUpdated: ViewModifier {
                 if let lastUpdated, pull > 8 {
                     Text("Updated \(lastUpdated.formatted(date: .omitted, time: .shortened))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(colour.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
                         .offset(y: -16)
                         .transition(.opacity)
                 }
@@ -48,7 +51,7 @@ struct PullRevealedUpdated: ViewModifier {
 }
 
 extension View {
-    func pullRevealedUpdated(_ lastUpdated: Date?) -> some View {
-        modifier(PullRevealedUpdated(lastUpdated: lastUpdated))
+    func pullRevealedUpdated(_ lastUpdated: Date?, colour: Color? = nil) -> some View {
+        modifier(PullRevealedUpdated(lastUpdated: lastUpdated, colour: colour))
     }
 }
