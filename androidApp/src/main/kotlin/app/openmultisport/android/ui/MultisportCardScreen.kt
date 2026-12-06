@@ -187,7 +187,8 @@ internal fun CardPageBar(
     tint: Color,
     /** The card type whose mark and name head the page, beside the way back. */
     title: CardType? = null,
-    settings: (@Composable () -> Unit)? = null,
+    /** What stands beside the settings gear, on its inner side: Max Fitness's member. */
+    beside: (@Composable () -> Unit)? = null,
 ) {
     // The buttons' glyphs line up with the page's edges, not their touch targets.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -203,14 +204,9 @@ internal fun CardPageBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        // What opens the card's settings: the gear, unless the page has
-        // something of its own to stand there.
-        if (settings != null) {
-            settings()
-        } else {
-            IconButton(onClick = actions.onOpenSettings, modifier = Modifier.offset(x = 12.dp)) {
-                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings), tint = tint)
-            }
+        beside?.invoke()
+        IconButton(onClick = actions.onOpenSettings, modifier = Modifier.offset(x = 12.dp)) {
+            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings), tint = tint)
         }
     }
 }

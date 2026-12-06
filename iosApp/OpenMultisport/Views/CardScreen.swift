@@ -161,6 +161,10 @@ struct CardScreen: View {
             .toolbarBackground(brandBar ?? .clear, for: .navigationBar)
             .toolbarBackground(isBranded ? .visible : .automatic, for: .navigationBar)
             .toolbarColorScheme(isBranded ? .dark : nil, for: .navigationBar)
+            // Max Fitness's sheet is white down to the bottom of the screen
+            // whatever the phone's appearance, so the tab bar over it reads
+            // dark on light too - in dark mode it was white on white.
+            .toolbarColorScheme(CoreEnvironment.provider == .maxfitness ? .light : nil, for: .tabBar)
             .toolbar {
                 if let onBack {
                     ToolbarItem(placement: .topBarLeading) {
@@ -186,21 +190,23 @@ struct CardScreen: View {
                 if isBranded {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showCardSettings = true } label: {
-                            // Max Fitness has the member up here, as its
-                            // own app does; they open the same settings.
-                            if CoreEnvironment.provider == .maxfitness {
-                                MaxFitnessAvatar(
-                                    snapshot: model.snapshot,
-                                    stored: AvatarStore.load(for: model.client.providerId, account: model.accountId)
-                                )
-                                // Drawn again when the stored face changes.
-                                .id(model.avatarRevision)
-                            } else {
-                                Image(systemName: "gearshape")
-                                    .foregroundStyle(brandGlyph)
-                            }
+                            Image(systemName: "gearshape")
+                                .foregroundStyle(brandGlyph)
                         }
                         .accessibilityLabel(Text("Card settings"))
+                    }
+                    // Max Fitness has the member up here too, as its own
+                    // app does, beside the settings rather than in their
+                    // place.
+                    if CoreEnvironment.provider == .maxfitness {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            MaxFitnessAvatar(
+                                snapshot: model.snapshot,
+                                stored: AvatarStore.load(for: model.client.providerId, account: model.accountId)
+                            )
+                            // Drawn again when the stored face changes.
+                            .id(model.avatarRevision)
+                        }
                     }
                 }
             }

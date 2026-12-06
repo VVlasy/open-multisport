@@ -140,7 +140,7 @@ struct MaxFitnessCardBody: View {
 
 /// The member, top right, where the service's own app has them: the photo
 /// when the profile has one, the initials until then. `CardScreen` puts it
-/// in the bar, where it opens the card's settings.
+/// in the bar, beside the card's settings.
 struct MaxFitnessAvatar: View {
     let snapshot: CardSnapshot?
     /// The face kept on the phone: this service sends the picture with the
@@ -169,7 +169,7 @@ struct MaxFitnessAvatar: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(MaxFitnessBrand.gold)
             } else {
-                Image(systemName: "gearshape")
+                Image(systemName: "person.fill")
                     .foregroundStyle(MaxFitnessBrand.gold)
             }
         }

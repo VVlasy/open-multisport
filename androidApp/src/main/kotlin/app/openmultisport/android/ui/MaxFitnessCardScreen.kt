@@ -9,9 +9,8 @@ import androidx.compose.runtime.remember
 import app.openmultisport.android.CachedRemoteImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -108,7 +107,7 @@ internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
                     val stored = remember(facts.providerId, facts.accountId, content.avatarRevision) {
                         AvatarStore.load(context, facts.providerId, facts.accountId)
                     }
-                    CardPageBar(actions, tint = MaxFitnessBrand.gold, settings = { Avatar(content.snapshot, stored, onClick = actions.onOpenSettings) })
+                    CardPageBar(actions, tint = MaxFitnessBrand.gold, beside = { Avatar(content.snapshot, stored) })
                 }
 
                 // The mark on black - and where the wallet's card flies to:
@@ -216,11 +215,11 @@ private fun Holder(snapshot: CardSnapshot) {
 
 /**
  * The member, top right, where the service's own app has them: the photo
- * when the profile gives one, the initials until then. It opens the card's
- * settings.
+ * when the profile has one, the initials until then. It stands beside the
+ * card's settings.
  */
 @Composable
-private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?, onClick: () -> Unit) {
+private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?) {
     val name = snapshot?.card?.holderName ?: snapshot?.member?.displayName.orEmpty()
     val words = name.split(' ').filter { it.isNotBlank() }
     val initials = listOfNotNull(words.firstOrNull()?.firstOrNull(), words.takeIf { it.size > 1 }?.lastOrNull()?.firstOrNull())
@@ -230,16 +229,11 @@ private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?, on
             if (initials.isNotEmpty()) {
                 Text(initials, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaxFitnessBrand.gold)
             } else {
-                Icon(Icons.Default.Settings, contentDescription = null, tint = MaxFitnessBrand.gold)
+                Icon(Icons.Default.Person, contentDescription = null, tint = MaxFitnessBrand.gold)
             }
         }
     }
-    Box(
-        Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .clickable(onClickLabel = stringResource(R.string.card_settings), onClick = onClick),
-    ) {
+    Box(Modifier.size(36.dp).clip(CircleShape)) {
         val photo = snapshot?.card?.photoUrl
         if (stored != null) {
             Image(stored.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
