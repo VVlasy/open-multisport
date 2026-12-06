@@ -44,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.openmultisport.android.CardViewModel
+import app.openmultisport.core.model.CardStatus
 import app.openmultisport.android.R
 import app.openmultisport.core.model.CardSnapshot
 
@@ -75,42 +77,50 @@ private val codeHeight = 280.dp
 private val markFrameHeight = 120.dp
 
 /**
- * Max Fitness's card page: the mark on black at the top, and a white sheet
- * rising from the bottom with the entry code on it, then whose card it is.
- * The black is MainActivity's, laid behind the page and up under the status
- * bar.
+ * Max Fitness's card page: the mark on black, the member's name under it, and
+ * a white sheet standing on the bottom of the page with the entry code. The
+ * member's number is not on the page - it is in the card's settings. The
+ * black is MainActivity's, laid behind the page and up under the status bar.
  */
 @Composable
 internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
     LightStatusBarIcons()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The sheet runs to the bottom of the page however little is on it.
-        val sheetMin = (maxHeight - 52.dp - markFrameHeight - 4.dp).coerceAtLeast(0.dp)
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(Modifier.padding(horizontal = 20.dp)) {
-                CardPageBar(actions, tint = MaxFitnessBrand.gold, settings = { Avatar(content.snapshot, onClick = actions.onOpenSettings) })
-            }
+        val page = maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            // As tall as the page at least, with the room left over shared
+            // out above and below the mark: the bar stays at the top and the
+            // sheet stands on the bottom, however much black that leaves.
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(min = page),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.padding(horizontal = 20.dp)) {
+                    CardPageBar(actions, tint = MaxFitnessBrand.gold, settings = { Avatar(content.snapshot, onClick = actions.onOpenSettings) })
+                }
 
-            // The mark on black, as the page's header - and where the
-            // wallet's card flies to: the frame is the card, and the mark
-            // stands in it exactly where the card's own picture has it (a
-            // little above the middle), so the card lands on it without a
-            // jump and only its ground falls away.
-            Box(Modifier.width(250.dp).height(markFrameHeight).cardAnchor(14.dp), contentAlignment = Alignment.Center) {
-                Image(
-                    painterResource(R.drawable.card_mark_maxfitness),
-                    contentDescription = "Max Fitness",
-                    modifier = Modifier.size(134.dp, 81.dp).offset(y = (-17.5).dp),
-                )
-            }
-            Spacer(Modifier.height(4.dp))
+                // The mark on black - and where the wallet's card flies to:
+                // the frame is the card, and the mark stands in it exactly
+                // where the card's own picture has it (a little above the
+                // middle), so the card lands on it without a jump and only
+                // its ground falls away.
+                Box(Modifier.width(250.dp).height(markFrameHeight).cardAnchor(14.dp), contentAlignment = Alignment.Center) {
+                    Image(
+                        painterResource(R.drawable.card_mark_maxfitness),
+                        contentDescription = "Max Fitness",
+                        modifier = Modifier.size(134.dp, 81.dp).offset(y = (-17.5).dp),
+                    )
+                }
 
-            MaterialTheme(colorScheme = MaxFitnessBrand.sheetScheme) {
-                CompositionLocalProvider(LocalContentColor provides MaxFitnessBrand.sheetInk) {
-                    Sheet(content, Modifier.heightIn(min = sheetMin))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    content.snapshot?.let { Holder(it) }
+                    Spacer(Modifier.height(18.dp))
+                    MaterialTheme(colorScheme = MaxFitnessBrand.sheetScheme) {
+                        CompositionLocalProvider(LocalContentColor provides MaxFitnessBrand.sheetInk) {
+                            Sheet(content)
+                        }
+                    }
                 }
             }
         }
@@ -118,17 +128,17 @@ internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
 }
 
 @Composable
-private fun Sheet(content: CardContent, modifier: Modifier) {
+private fun Sheet(content: CardContent) {
     val code = content.code
     val facts = content.facts
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp),
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp))
             .background(Color.White)
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
     ) {
         if (code != null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -136,8 +146,11 @@ private fun Sheet(content: CardContent, modifier: Modifier) {
                 Text(stringResource(R.string.maxfitness_scan_at_entrance), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             CheckInCode(code, maxHeight = codeHeight)
-            CountdownLabel(code, refreshesEverySecond = facts.isLiveCode, nextRefreshAtMillis = content.nextRefreshAtMillis)
-            content.snapshot?.let { Holder(it) }
+            // Only when it has something to say: a live code keeps turning
+            // and says nothing, and an empty line would still take its room.
+            if (code.isStale || !facts.isLiveCode) {
+                CountdownLabel(code, refreshesEverySecond = facts.isLiveCode, nextRefreshAtMillis = content.nextRefreshAtMillis)
+            }
         } else {
             EmptyState(
                 icon = Icons.Default.CreditCard,
@@ -146,40 +159,47 @@ private fun Sheet(content: CardContent, modifier: Modifier) {
             )
         }
 
-        StatusFooter(content.status)
-        content.lastUpdatedMillis?.let {
-            Text(
-                stringResource(R.string.card_updated_at, formatTime(it)),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
+        when (content.status) {
+            is CardViewModel.Status.Offline, is CardViewModel.Status.Failed, CardViewModel.Status.Loading -> StatusFooter(content.status)
+            else -> Unit
         }
     }
 }
 
-/** Whose card it is: the name and the member number, and the card's state. */
+/**
+ * Whose card it is, on the black above the sheet. A card that is not active
+ * says so here; an active one says nothing about it.
+ */
 @Composable
 private fun Holder(snapshot: CardSnapshot) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            (snapshot.card.holderName ?: snapshot.member?.displayName)?.let {
-                Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            snapshot.card.displayNumber?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        (snapshot.card.holderName ?: snapshot.member?.displayName)?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        StatusPill(statusLabel(snapshot.card.status), statusColor(snapshot.card.status))
+        if (snapshot.card.status != CardStatus.ACTIVE) {
+            Text(
+                statusLabel(snapshot.card.status),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.Black,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (snapshot.card.status == CardStatus.EXPIRED) Tone.red else Tone.orange)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 

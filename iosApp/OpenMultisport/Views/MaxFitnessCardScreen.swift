@@ -22,17 +22,34 @@ enum MaxFitnessBrand {
     }
 }
 
-/// Max Fitness's card page: the mark on black at the top, and a white sheet
-/// rising from the bottom with the entry code on it, then whose card it is.
+/// Max Fitness's card page: the mark on black, the member's name under it,
+/// and a white sheet standing on the bottom of the page with the entry code.
+/// The member's number is not on the page - it is in the card's settings.
 struct MaxFitnessCardBody: View {
     @EnvironmentObject private var model: CardModel
 
     private static let codeHeight: CGFloat = 280
 
+    /// How tall the page's window is, so the sheet can stand on its bottom
+    /// edge however much black that leaves above it.
+    @State private var viewport: CGFloat = 0
+
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
             mark
+            Spacer(minLength: 0)
+            holder
+                .padding(.horizontal, 24)
+                .padding(.bottom, 18)
             sheet
+        }
+        .frame(minHeight: viewport)
+        .background {
+            // Reads the window's height without taking any room itself.
+            Color.clear
+                .containerRelativeFrame(.vertical)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewport = $0 }
         }
     }
 
@@ -51,6 +68,34 @@ struct MaxFitnessCardBody: View {
             .accessibilityLabel(Text(verbatim: CardTypes.account.name))
     }
 
+    /// Whose card it is, on the black above the sheet. A card that is not
+    /// active says so here; an active one says nothing about it.
+    @ViewBuilder
+    private var holder: some View {
+        if let snapshot = model.snapshot {
+            VStack(spacing: 8) {
+                if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
+                    Text(name)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
+                if snapshot.card.status.name != "ACTIVE" {
+                    let colour: Color = snapshot.card.status.name == "EXPIRED" ? .red : .orange
+                    Text(L(String.LocalizationValue(snapshot.card.status.name.capitalized)))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(colour, in: Capsule())
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     private var sheet: some View {
         VStack(spacing: 18) {
             if let code = model.code {
@@ -62,9 +107,11 @@ struct MaxFitnessCardBody: View {
                         .foregroundStyle(.secondary)
                 }
                 CheckInCodeView(code: code, maxHeight: Self.codeHeight)
-                CountdownLabel(code: code, refreshesEverySecond: model.isLiveCode, nextRefreshAt: model.nextCodeRefreshAt)
-                if let snapshot = model.snapshot {
-                    holder(snapshot)
+                // Only when it has something to say: a live code keeps
+                // turning and says nothing, and an empty line here would
+                // still take its room under the code.
+                if code.isStale || !model.isLiveCode {
+                    CountdownLabel(code: code, refreshesEverySecond: model.isLiveCode, nextRefreshAt: model.nextCodeRefreshAt)
                 }
             } else {
                 ContentUnavailableView(
@@ -75,56 +122,19 @@ struct MaxFitnessCardBody: View {
                 .frame(minHeight: Self.codeHeight)
             }
 
-            StatusFooter(status: model.status)
+            switch model.status {
+            case .offline, .failed, .loading: StatusFooter(status: model.status)
+            default: EmptyView()
+            }
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)
-        .padding(.bottom, 28)
+        .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
         .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 36, topTrailingRadius: 36, style: .continuous))
         // The sheet is white whatever the phone's own appearance, and what
         // stands on it is dark on white.
         .environment(\.colorScheme, .light)
-    }
-
-    /// Whose card it is: the name and the member number, and the card's state.
-    private func holder(_ snapshot: CardSnapshot) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
-                    Text(name)
-                        .font(.headline)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                }
-                if let number = snapshot.card.displayNumber {
-                    Text(number)
-                        .font(.system(.subheadline, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-            Spacer(minLength: 8)
-            Text(L(String.LocalizationValue(snapshot.card.status.name.capitalized)))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(statusColour(snapshot))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(statusColour(snapshot).opacity(0.16), in: Capsule())
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity)
-        .background(Color(white: 0.955), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-
-    private func statusColour(_ snapshot: CardSnapshot) -> Color {
-        switch snapshot.card.status.name {
-        case "ACTIVE": return Color(red: 0.11, green: 0.56, blue: 0.27)
-        case "SUSPENDED": return .orange
-        case "EXPIRED": return .red
-        default: return .secondary
-        }
     }
 }
 
