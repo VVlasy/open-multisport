@@ -333,4 +333,10 @@
     <string name="maxfitness_photo_none_detail">Add one in the Max Fitness app or at the reception.</string>
     <string name="default_card_none">None</string>
     <string name="default_card_make">Make default card</string>
+    <string name="default_card_remove_title">Remove default card?</string>
+    <string name="default_card_make_title">Make this your default card?</string>
+    <string name="default_card_remove">Remove default</string>
+    <string name="default_card_make_short">Make default</string>
+    <string name="default_card_remove_detail">No card will open by itself: the app starts on your cards, and the watch on its list.</string>
+    <string name="default_card_make_detail">It will open first in the app and on your watch.</string>
 </resources>

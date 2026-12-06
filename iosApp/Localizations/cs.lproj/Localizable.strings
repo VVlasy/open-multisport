@@ -360,3 +360,9 @@
 "Add one in the Max Fitness app or at the reception." = "Přidejte ji v aplikaci Max Fitness nebo na recepci.";
 "None" = "Žádná";
 "Make default card" = "Nastavit jako výchozí kartu";
+"Remove default card?" = "Odebrat výchozí kartu?";
+"Make this your default card?" = "Nastavit jako výchozí kartu?";
+"Remove default" = "Odebrat výchozí";
+"Make default" = "Nastavit jako výchozí";
+"No card will open by itself: the app starts on your cards, and the watch on its list." = "Žádná karta se neotevře sama: aplikace začne na vašich kartách a hodinky na seznamu.";
+"It will open first in the app and on your watch." = "Bude se otevírat jako první v aplikaci i na hodinkách.";

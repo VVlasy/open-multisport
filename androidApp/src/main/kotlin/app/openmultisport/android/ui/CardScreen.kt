@@ -456,13 +456,28 @@ internal fun DefaultCardStar(viewModel: CardViewModel, key: String, tint: Color)
     if (tiles.size < 2) return
     val isDefault = DefaultCard.resolve(stored, tiles.map { it.key }) == key
     val haptics = LocalHapticFeedback.current
-    IconButton(onClick = {
-        val next = if (isDefault) DefaultCard.NONE else key
-        DefaultCard.set(context, next)
-        stored = next
-        viewModel.link.sendWallet()
-        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-    }) {
+    var confirming by remember { mutableStateOf(false) }
+    // Asked first: the choice changes what opens on the phone and the watch
+    // from then on, and a star is easy to brush.
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(if (isDefault) R.string.default_card_remove_title else R.string.default_card_make_title)) },
+            text = { Text(stringResource(if (isDefault) R.string.default_card_remove_detail else R.string.default_card_make_detail)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = false
+                    val next = if (isDefault) DefaultCard.NONE else key
+                    DefaultCard.set(context, next)
+                    stored = next
+                    viewModel.link.sendWallet()
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                }) { Text(stringResource(if (isDefault) R.string.default_card_remove else R.string.default_card_make_short)) }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    IconButton(onClick = { confirming = true }) {
         Icon(
             if (isDefault) Icons.Filled.Star else Icons.Outlined.StarOutline,
             contentDescription = stringResource(if (isDefault) R.string.settings_default_card else R.string.default_card_make),

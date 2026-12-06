@@ -360,3 +360,9 @@
 "Add one in the Max Fitness app or at the reception." = "Dodajte je u aplikaciji Max Fitness ili na recepciji.";
 "None" = "Nijedna";
 "Make default card" = "Postavi kao zadanu karticu";
+"Remove default card?" = "Ukloniti zadanu karticu?";
+"Make this your default card?" = "Postaviti kao zadanu karticu?";
+"Remove default" = "Ukloni zadanu";
+"Make default" = "Postavi kao zadanu";
+"No card will open by itself: the app starts on your cards, and the watch on its list." = "Nijedna kartica se neće sama otvoriti: aplikacija počinje na vašim karticama, a sat na popisu.";
+"It will open first in the app and on your watch." = "Otvarat će se prva u aplikaciji i na satu.";

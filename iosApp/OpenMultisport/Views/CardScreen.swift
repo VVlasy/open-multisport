@@ -315,19 +315,37 @@ struct DefaultCardStar: View {
         DefaultCard.resolve(stored: stored.isEmpty ? nil : stored, entryIds: model.walletEntries.map(\.id)) == id
     }
 
+    @State private var confirming = false
+
+    private var name: String {
+        model.walletEntries.first { $0.id == id }?.title ?? ""
+    }
+
     var body: some View {
         // With one card there is nothing to choose between.
         if model.walletEntries.count > 1 {
             Button {
-                stored = isDefault ? DefaultCard.none : id
-                connectivity.sendPreferences()
-                UISelectionFeedbackGenerator().selectionChanged()
+                confirming = true
             } label: {
                 Image(systemName: isDefault ? "star.fill" : "star")
                     .foregroundStyle(tint ?? Color.accentColor)
                     .opacity(isDefault ? 1 : 0.55)
             }
             .accessibilityLabel(Text(isDefault ? "Default card" : "Make default card"))
+            // Asked first: the choice changes what opens on the phone and the
+            // watch from then on, and a star is easy to brush.
+            .alert(isDefault ? L("Remove default card?") : L("Make this your default card?"), isPresented: $confirming) {
+                Button(isDefault ? L("Remove default") : L("Make default")) {
+                    stored = isDefault ? DefaultCard.none : id
+                    connectivity.sendPreferences()
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(isDefault
+                     ? L("No card will open by itself: the app starts on your cards, and the watch on its list.")
+                     : L("It will open first in the app and on your watch."))
+            }
         }
     }
 }

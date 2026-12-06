@@ -360,3 +360,9 @@
 "Add one in the Max Fitness app or at the reception." = "Max Fitness uygulamasından veya resepsiyondan ekleyin.";
 "None" = "Hiçbiri";
 "Make default card" = "Varsayılan kart yap";
+"Remove default card?" = "Varsayılan kart kaldırılsın mı?";
+"Make this your default card?" = "Bu kart varsayılan yapılsın mı?";
+"Remove default" = "Varsayılanı kaldır";
+"Make default" = "Varsayılan yap";
+"No card will open by itself: the app starts on your cards, and the watch on its list." = "Hiçbir kart kendiliğinden açılmaz: uygulama kartlarınızla, saat listesiyle başlar.";
+"It will open first in the app and on your watch." = "Uygulamada ve saatinizde ilk bu açılır.";
