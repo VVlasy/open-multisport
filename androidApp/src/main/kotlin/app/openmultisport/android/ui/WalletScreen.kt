@@ -1,5 +1,27 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.ui.unit.IntOffset
+import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import app.openmultisport.android.ProviderChoice
 import app.openmultisport.android.cards.CardOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -135,17 +157,29 @@ fun WalletScreen(
             }
         },
     ) { padding ->
+        // The fan opens on a pull past the top and closes on a push past
+        // the end, as the Wallet app's does, and springs back on letting go:
+        // the rubber band is the stack's own, so the system's stretch is off.
+        val stretch = rememberStackStretch()
+        var reordering by remember { mutableStateOf(false) }
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .nestedScroll(stretch.connection)
+                .verticalScroll(rememberScrollState(), enabled = !reordering, overscrollEffect = null)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val tiles = rememberWalletTiles(viewModel)
+            val context = LocalContext.current
             if (tiles.isNotEmpty()) {
-                CardStack(tiles, openKey, openProgress, onOpen, onTileBounds)
+                CardStack(
+                    tiles, openKey, openProgress, onOpen, onTileBounds,
+                    pull = { stretch.pull.value },
+                    onReordering = { reordering = it },
+                    onMove = { key, index -> WalletOrder.move(context, tiles, key, index) },
+                )
             }
             if (!isSignedIn && localCards.isEmpty()) {
                 EmptyState(
@@ -364,6 +398,44 @@ fun rememberWalletTiles(viewModel: CardViewModel): List<WalletTile> {
                 ),
             )
         }
+    }.let { WalletOrder.sorted(LocalContext.current, it) }
+}
+
+/**
+ * The order the person has dragged the wallet's cards into, kept on the
+ * phone. A card they have not placed keeps its place after the ones they
+ * have.
+ */
+object WalletOrder {
+    private const val PREFS = "wallet"
+    private const val KEY = "walletOrder"
+    private var ids by mutableStateOf<List<String>?>(null)
+
+    private fun ids(context: Context): List<String> = ids ?: context
+        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(KEY, null)
+        ?.split('\n')
+        ?.filter { it.isNotEmpty() }
+        .orEmpty()
+        .also { ids = it }
+
+    fun sorted(context: Context, tiles: List<WalletTile>): List<WalletTile> {
+        val order = ids(context)
+        if (order.isEmpty()) return tiles
+        return tiles.withIndex()
+            .sortedWith(compareBy({ order.indexOf(it.value.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.index }))
+            .map { it.value }
+    }
+
+    /** Moves the card with [key] to [index] among [tiles], and keeps the order. */
+    fun move(context: Context, tiles: List<WalletTile>, key: String, index: Int) {
+        val keys = tiles.map { it.key }.toMutableList()
+        if (!keys.remove(key)) return
+        keys.add(index.coerceIn(0, keys.size), key)
+        ids = keys
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY, keys.joinToString("\n"))
+            .apply()
     }
 }
 
@@ -409,7 +481,24 @@ private fun CardStack(
     openProgress: () -> Float,
     onOpen: (String, Rect) -> Unit,
     onTileBounds: (String, Rect) -> Unit,
+    pull: () -> Float = { 0f },
+    onReordering: (Boolean) -> Unit = {},
+    onMove: (String, Int) -> Unit = { _, _ -> },
 ) {
+    val density = LocalDensity.current
+    val peekPx = with(density) { STACK_PEEK.toPx() }
+    val haptics = LocalHapticFeedback.current
+    // The card held, how far it has been dragged, and where it would go.
+    var held by remember { mutableStateOf<String?>(null) }
+    var heldDrag by remember { mutableFloatStateOf(0f) }
+    var heldTarget by remember { mutableIntStateOf(-1) }
+    val placed = remember(tiles, held, heldTarget) {
+        val h = held
+        if (h == null || heldTarget < 0) tiles
+        else tiles.filter { it.key != h }.toMutableList().apply {
+            add(heldTarget.coerceIn(0, size), tiles.first { it.key == h })
+        }
+    }
     // Opening a card clears the way the Wallet app does: the tapped card stays
     // where it is to grow out of, and every other card slides down off the
     // bottom of the screen, nearest first; closing brings them back up as the
@@ -426,18 +515,76 @@ private fun CardStack(
                     val away = openIndex >= 0 && index != openIndex
                     // Each card a beat behind the one nearer the opened card.
                     val lag = 0.06f * (kotlin.math.abs(index - openIndex) - 1).coerceAtLeast(0)
+                    val isHeld = tile.key == held
+                    // The place it is drawn in, eased when the others make
+                    // room for a held card or it settles into a new place.
+                    val slot by animateFloatAsState(
+                        targetValue = placed.indexOfFirst { it.key == tile.key }.coerceAtLeast(0).toFloat(),
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 340f),
+                        label = "slot",
+                    )
+                    val lift by animateFloatAsState(if (isHeld) 1.03f else 1f, label = "lift")
                     WalletCard(
                         tile = tile,
                         height = cardHeight,
                         onClick = { onOpen(tile.key, it) },
                         onBounds = { onTileBounds(tile.key, it) },
                         modifier = Modifier
-                            .offset(y = STACK_PEEK * index)
+                            .zIndex(if (isHeld) 1000f else slot)
+                            // Its place in the fan, in layout so a touch finds
+                            // the card where it is drawn. The rubber band: the
+                            // whole fan follows the pull, and each strip opens
+                            // by half of it - or, pushed, closes by a quarter,
+                            // never below half a strip. A held card stays at
+                            // its own place here and follows the finger below,
+                            // so the drag is measured from where it started.
+                            .offset {
+                                val p = pull()
+                                val strip = peekPx + if (p > 0f) p * 0.5f else maxOf(p * 0.25f, -peekPx * 0.5f)
+                                IntOffset(0, (if (isHeld) peekPx * index else p + strip * slot).roundToInt())
+                            }
+                            .pointerInput(tile.key, tiles.size) {
+                                if (tiles.size < 2) return@pointerInput
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        held = tile.key
+                                        heldDrag = 0f
+                                        heldTarget = index
+                                        onReordering(true)
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        heldDrag += amount.y
+                                        val target = ((peekPx * index + heldDrag) / peekPx).roundToInt().coerceIn(0, tiles.size - 1)
+                                        if (target != heldTarget) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                            heldTarget = target
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        if (heldTarget >= 0) onMove(tile.key, heldTarget)
+                                        held = null
+                                        heldTarget = -1
+                                        heldDrag = 0f
+                                        onReordering(false)
+                                    },
+                                    onDragCancel = {
+                                        held = null
+                                        heldTarget = -1
+                                        heldDrag = 0f
+                                        onReordering(false)
+                                    },
+                                )
+                            }
                             .graphicsLayer {
                                 if (index == openIndex) alpha = 0f
+                                scaleX = lift
+                                scaleY = lift
+                                translationY = if (isHeld) heldDrag else 0f
                                 if (away) {
-                                    val p = ((openProgress() - lag) / (1f - lag)).coerceIn(0f, 1f)
-                                    translationY = screenHeight * p
+                                    val f = ((openProgress() - lag) / (1f - lag)).coerceIn(0f, 1f)
+                                    translationY += screenHeight * f
                                 }
                             },
                     )
@@ -449,6 +596,48 @@ private fun CardStack(
 
 /** How far down each card sits from the one before: the strip of it that shows. */
 val STACK_PEEK = 76.dp
+
+/** The wallet's rubber band: how far the fan has been pulled (down, positive) or pushed past its ends. */
+class StackStretch(val pull: Animatable<Float, AnimationVector1D>, private val scope: CoroutineScope) {
+    val connection = object : NestedScrollConnection {
+        // Pulled down at the top, or easing an existing pull back first.
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput) return Offset.Zero
+            val current = pull.value
+            if (current == 0f) return Offset.Zero
+            // Moving back towards rest gives the pull back before scrolling.
+            if ((current > 0f && available.y < 0f) || (current < 0f && available.y > 0f)) {
+                val next = if (current > 0f) maxOf(current + available.y, 0f) else minOf(current + available.y, 0f)
+                scope.launch { pull.snapTo(next) }
+                return Offset(0f, available.y)
+            }
+            return Offset.Zero
+        }
+
+        // What the scroll could not use at either end goes into the band,
+        // with the resistance a rubber band has.
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
+            val resistance = 1f / (1f + kotlin.math.abs(pull.value) / 120f)
+            scope.launch { pull.snapTo(pull.value + available.y * 0.55f * resistance) }
+            return Offset(0f, available.y)
+        }
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if (pull.value != 0f) {
+                pull.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 260f), initialVelocity = available.y * 0.3f)
+                return available
+            }
+            return Velocity.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberStackStretch(): StackStretch {
+    val scope = rememberCoroutineScope()
+    return remember { StackStretch(Animatable(0f), scope) }
+}
 
 /**
  * ID-1, the size of a bank card - 85.60 by 53.98 mm. The provider's card art
