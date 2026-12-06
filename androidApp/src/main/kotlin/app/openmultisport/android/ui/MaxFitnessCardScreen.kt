@@ -64,6 +64,8 @@ import app.openmultisport.core.model.CardSnapshot
 object MaxFitnessBrand {
     val black = Color.Black
     val gold = Color(0xFFD8B160)
+    /** The same gold, deepened enough to read as text on the white sheet. */
+    val goldOnLight = Color(0xFFA67C2B)
 
     /** Where the service sells its gym passes. */
     const val PURCHASE_PAGE = "https://www.maxfitness.cz/en/purchase"
@@ -215,11 +217,9 @@ private fun Membership(snapshot: CardSnapshot) {
                     stringResource(R.string.maxfitness_buy_gym_pass) + " ↗",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = MaxFitnessBrand.goldOnLight,
                     modifier = Modifier
-                        .padding(top = 5.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black)
+                        .padding(top = 3.dp)
                         .clickable {
                             runCatching {
                                 context.startActivity(
@@ -228,7 +228,7 @@ private fun Membership(snapshot: CardSnapshot) {
                                 )
                             }
                         }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(vertical = 2.dp),
                 )
             }
         }

@@ -9,6 +9,9 @@ import SwiftUI
 enum MaxFitnessBrand {
     static let black = Color.black
     static let gold = Color(red: 0xD8 / 255, green: 0xB1 / 255, blue: 0x60 / 255)
+    /// The same gold, deepened enough to read as text on the white sheet:
+    /// the mark's own gold is too pale there.
+    static let goldOnLight = Color(red: 0xA6 / 255, green: 0x7C / 255, blue: 0x2B / 255)
     /// Where the service sells its gym passes.
     static let purchasePage = URL(string: "https://www.maxfitness.cz/en/purchase")!
 
@@ -176,12 +179,9 @@ struct MaxFitnessCardBody: View {
                                 .font(.caption2.weight(.semibold))
                         }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(.black, in: Capsule())
+                        .foregroundStyle(MaxFitnessBrand.goldOnLight)
                     }
-                    .padding(.top, 5)
+                    .padding(.top, 3)
                 }
             }
             Spacer(minLength: 8)
