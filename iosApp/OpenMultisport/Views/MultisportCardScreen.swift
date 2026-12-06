@@ -32,9 +32,9 @@ struct MultisportCardBody: View {
             .padding(.top, 6)
 
             if let snapshot = model.snapshot {
-                // Where the wallet's card flies to.
+                // Where the wallet's card flies to when it opens.
                 MultisportCardArt(snapshot: snapshot)
-                    .cardAnchor()
+                    .cardAnchor(cornerRadius: 16)
                 action(for: snapshot)
                 if showsCardDetails {
                     MultisportProfileCard(snapshot: snapshot, providerId: model.client.providerId, onChangePhoto: { showPhotoChange = true })
@@ -191,12 +191,11 @@ struct MultisportCardArt: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .aspectRatio(85.60 / 53.98, contentMode: .fit)
-        // The wallet tile's corners, so the card lands without changing shape.
-        .clipShape(RoundedRectangle(cornerRadius: WalletCardFace.cornerRadius, style: .continuous))
+        .aspectRatio(1.586, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay {
             if let ring {
-                RoundedRectangle(cornerRadius: WalletCardFace.cornerRadius, style: .continuous).strokeBorder(ring, lineWidth: 3)
+                RoundedRectangle(cornerRadius: 16).strokeBorder(ring, lineWidth: 3)
             }
         }
     }

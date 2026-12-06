@@ -116,22 +116,17 @@ fun LocalCardScreen(viewModel: CardViewModel, card: LocalCard, onBack: () -> Uni
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // The card itself, where the wallet's card flies to.
-            val tile = rememberWalletTiles(viewModel).firstOrNull { it.key == card.id }
-            if (tile != null) {
-                PageCard(tile)
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = card.tileColour,
-                    contentColor = Color.White,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(card.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        if (card.note.isNotBlank()) {
-                            Text(card.note, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                        }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = card.tileColour,
+                contentColor = Color.White,
+                // Where the wallet's card flies to when it opens.
+                modifier = Modifier.fillMaxWidth().cardAnchor(20.dp),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(card.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (card.note.isNotBlank()) {
+                        Text(card.note, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                     }
                 }
             }

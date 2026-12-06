@@ -210,14 +210,13 @@ private fun MultisportCardArt(snapshot: CardSnapshot) {
         PhotoVerificationStatus.REJECTED -> MultisportPalette.red
         else -> null
     }
-    // The wallet tile's corners and shape, so the card lands without changing.
-    val shape = RoundedCornerShape(CARD_CORNER)
+    val shape = RoundedCornerShape(16.dp)
     Box(
         Modifier
             .fillMaxWidth()
-            .aspectRatio(CARD_ASPECT)
-            // Where the wallet's card flies to.
-            .cardAnchor()
+            .aspectRatio(1.586f)
+            // Where the wallet's card flies to when it opens.
+            .cardAnchor(16.dp)
             .clip(shape)
             .then(if (ring != null) Modifier.border(3.dp, ring, shape) else Modifier),
     ) {

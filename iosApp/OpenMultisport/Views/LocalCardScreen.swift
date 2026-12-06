@@ -20,12 +20,7 @@ struct LocalCardScreen: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    // The card itself, where the wallet's card flies to.
-                    if let tile = model.walletTile(id: card.id) {
-                        PageCard(tile: tile)
-                    } else {
-                        header
-                    }
+                    header
                     CheckInCodeView(code: card.render(), maxHeight: 300)
                         .frame(maxWidth: .infinity)
                     VStack(spacing: 4) {
@@ -92,6 +87,8 @@ struct LocalCardScreen: View {
         .foregroundStyle(.white)
         .background(card.tileColour)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // Where the wallet's card flies to when it opens.
+        .cardAnchor(cornerRadius: 16)
     }
 
     private func raiseBrightness() {

@@ -457,11 +457,17 @@ private fun WalletCard(tile: WalletTile, height: Dp, onClick: (Rect) -> Unit, on
  * [textAlpha] fades the words, for a page that shows the bare art.
  */
 @Composable
-fun WalletCardFace(tile: WalletTile, modifier: Modifier = Modifier, elevation: Dp = 0.dp, textAlpha: () -> Float = { 1f }) {
+fun WalletCardFace(
+    tile: WalletTile,
+    modifier: Modifier = Modifier,
+    elevation: Dp = 0.dp,
+    textAlpha: () -> Float = { 1f },
+    corner: Dp = CARD_CORNER,
+) {
     val top = tile.colour
     val bottom = lerp(tile.colour, Color.Black, 0.28f)
     Surface(
-        shape = RoundedCornerShape(CARD_CORNER),
+        shape = RoundedCornerShape(corner),
         color = Color.Transparent,
         contentColor = Color.White,
         shadowElevation = elevation,

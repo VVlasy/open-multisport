@@ -174,7 +174,6 @@ fun CardScreen(viewModel: CardViewModel) {
         lastUpdatedMillis = lastUpdated,
         nextRefreshAtMillis = nextRefreshAt,
         avatarRevision = avatarRevision,
-        tile = rememberWalletTiles(viewModel).firstOrNull { it.key == CardTypes.account(facts.providerChoice).id },
     )
     val actions = CardActions(
         onSetUp = { showCardSetup = true },
@@ -229,8 +228,6 @@ internal data class CardContent(
     val lastUpdatedMillis: Long?,
     val nextRefreshAtMillis: Long?,
     val avatarRevision: Int,
-    /** The card's face as the wallet shows it, for the top of the page. */
-    val tile: WalletTile? = null,
 )
 
 /** What a card layout can ask the screen to do. The sheets themselves stay with the screen. */
@@ -263,9 +260,6 @@ private fun OpenCardBody(content: CardContent, actions: CardActions) {
     ) {
         val cardType = CardTypes.account(facts.providerChoice)
         Masthead(title = cardType.name(), type = cardType, onSettings = actions.onOpenSettings)
-
-        // The card itself, where the wallet's card flies to.
-        content.tile?.let { PageCard(it) }
 
         val currentSnapshot = snapshot
         if (currentSnapshot != null && (code != null || facts.needsCardSetup)) {
@@ -312,7 +306,6 @@ private fun OpenCardBody(content: CardContent, actions: CardActions) {
                     avatarRevision = avatarRevision,
                     loginDeviceMode = facts.loginDeviceMode,
                     onChangePhoto = actions.onChangePhoto,
-                    showsArt = false,
                 )
                 currentSnapshot.usage?.let { UsageRow(it) }
             }
@@ -482,8 +475,6 @@ fun CardSummary(
     avatarRevision: Int,
     loginDeviceMode: LoginDeviceMode,
     onChangePhoto: () -> Unit,
-    /** The thumbnail of the card art - left out when the page already shows the card itself at its top. */
-    showsArt: Boolean = true,
 ) {
     val context = LocalContext.current
     val notice = photoNotice(snapshot.photoVerificationStatus, loginDeviceMode)
@@ -544,14 +535,13 @@ fun CardSummary(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showsArt) {
-                Box(Modifier.width(138.dp).height(92.dp).clip(RoundedCornerShape(8.dp))) {
-                    val art = snapshot.card.imageUrl
-                    if (art != null) {
-                        CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { CardArtPlaceholder() }
-                    } else {
-                        CardArtPlaceholder()
-                    }
+            // Where the wallet's card flies to when it opens.
+            Box(Modifier.width(138.dp).height(92.dp).cardAnchor(8.dp).clip(RoundedCornerShape(8.dp))) {
+                val art = snapshot.card.imageUrl
+                if (art != null) {
+                    CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { CardArtPlaceholder() }
+                } else {
+                    CardArtPlaceholder()
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {

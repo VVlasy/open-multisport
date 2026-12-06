@@ -27,7 +27,7 @@ struct RootView: View {
     /// stack, 1 on the page - and `landed` that the page's own copy has taken
     /// over from the flying one.
     @State private var flightSource: CGRect = .zero
-    @State private var flightTarget: CGRect = .zero
+    @State private var flightTarget: CardAnchorFrame = .none
     @State private var flight: CGFloat = 0
     @State private var landed = true
     /// Opened, and waiting for the page to say where its card sits.
@@ -35,7 +35,6 @@ struct RootView: View {
     @State private var cardsArea: CGRect = .zero
     /// Where each card sits in the wallet, so it can fly home.
     @State private var tileFrames: [String: CGRect] = [:]
-    @Environment(\.appTheme) private var appTheme
     @State private var membershipStep: MembershipStep?
     @State private var showAddChooser = false
     @State private var editor: EditorRequest?
@@ -182,8 +181,8 @@ struct RootView: View {
     /// The Cards tab: the wallet, with the open card over it.
     ///
     /// Opening a card is the Wallet app's: the card leaves its place in the
-    /// stack and flies up to the top of its page, the page comes up around it
-    /// and the other cards slide down off the screen. Closing flies it back
+    /// stack and flies to where its page shows the card, the page comes up
+    /// around it and the other cards slide down off the screen. Closing flies it back
     /// into its slot as the page goes and the others come back up. See
     /// `CardFlight`.
     private var cardsTab: some View {
@@ -219,9 +218,9 @@ struct RootView: View {
                 FlyingCard(
                     tile: tile,
                     from: flightSource.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
-                    to: flightTarget.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
-                    progress: flight,
-                    fadesText: id == Self.membershipCard && appTheme == .multisport
+                    to: flightTarget.rect.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
+                    toCornerRadius: flightTarget.cornerRadius,
+                    progress: flight
                 )
                 .zIndex(2)
             }
@@ -249,7 +248,7 @@ struct RootView: View {
     /// account - there is no tile, and the page is simply there.
     private func arrive(_ id: String) {
         shownCard = id
-        flightTarget = .zero
+        flightTarget = .none
         if flightSource.isEmpty {
             flight = 1
             landed = true
@@ -283,7 +282,7 @@ struct RootView: View {
         guard let id = shownCard else { return }
         awaitingTarget = false
         if let home = tileFrames[id], !home.isEmpty { flightSource = home }
-        if flightSource.isEmpty || flightTarget.isEmpty || cardsArea.isEmpty {
+        if flightSource.isEmpty || flightTarget.rect.isEmpty || cardsArea.isEmpty {
             shownCard = nil
             flight = 0
             landed = true
@@ -301,9 +300,7 @@ struct RootView: View {
     }
 
     private func startMembership() {
-        // Only MultiSport needs a region picked first; other backends (Max
-        // Fitness, Demo) have no region and sign in directly.
-        membershipStep = CoreEnvironment.provider.needsRegion ? .region : .signIn
+        membershipStep = .region
     }
 
     /// Refuses tab changes while the card belongs to another phone.

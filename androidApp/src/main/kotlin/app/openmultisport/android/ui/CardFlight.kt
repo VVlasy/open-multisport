@@ -1,9 +1,7 @@
 package app.openmultisport.android.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -15,6 +13,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -22,8 +21,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // Opening a card is the Wallet app's - the twin of the iPhone app's
-// CardFlight: the card itself leaves its place in the stack and flies up to
-// where its page shows it - the same face, full width at the top of the page -
+// CardFlight: the card itself leaves its place in the stack and flies to
+// where its page shows the card - the art thumbnail beside the card's facts,
+// the coloured header of a card of your own, the MultiSport look's artwork -
+// changing shape and corners on the way and handing over to it as it lands,
 // while the page comes up around it and the other cards slide down out of the
 // way. Closing flies it back down into its slot.
 //
@@ -34,40 +35,38 @@ import kotlin.math.sin
 /** False while the card is in the air: the page's own copy stays hidden until the flying one lands. */
 val LocalCardLanded = compositionLocalOf { true }
 
-/** Where a page's card sits, in window coordinates, for the flight to aim at. */
-val LocalReportCardAnchor = compositionLocalOf<(Rect) -> Unit> { {} }
+/** The spot on a page the card flies to: where it sits, in window coordinates, and its corners. */
+data class CardAnchorFrame(val rect: Rect, val corner: Dp) {
+    companion object {
+        val None = CardAnchorFrame(Rect.Zero, CARD_CORNER)
+    }
+}
+
+/** Where a page's card sits, for the flight to aim at. */
+val LocalReportCardAnchor = compositionLocalOf<(CardAnchorFrame) -> Unit> { {} }
 
 /** Marks this as the page's card, the place the wallet's card flies to. */
-fun Modifier.cardAnchor(): Modifier = composed {
+fun Modifier.cardAnchor(corner: Dp): Modifier = composed {
     val landed = LocalCardLanded.current
     val report = LocalReportCardAnchor.current
     this
-        .onGloballyPositioned { report(it.boundsInWindow()) }
+        .onGloballyPositioned { report(CardAnchorFrame(it.boundsInWindow(), corner)) }
         .graphicsLayer { alpha = if (landed) 1f else 0f }
-}
-
-/** The card at the top of its page, as wide as the page and card-shaped: the wallet's tile, where it lands. */
-@Composable
-fun PageCard(tile: WalletTile, modifier: Modifier = Modifier) {
-    WalletCardFace(
-        tile,
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(CARD_ASPECT)
-            .cardAnchor(),
-    )
 }
 
 /**
  * The copy of the card in the air: at [progress] 0 the tile in the stack, at 1
  * the card on the page. [from] and [to] are in window coordinates, [area] is
- * where the box this is placed in sits.
+ * where the box this is placed in sits. The tile's words go on the way: the
+ * page draws the card its own way, so what arrives is the card's shape and
+ * colour, and the page's copy takes over.
  */
 @Composable
-fun FlyingCard(tile: WalletTile, from: Rect, to: Rect, area: Rect, progress: () -> Float, fadesText: Boolean) {
+fun FlyingCard(tile: WalletTile, from: Rect, to: CardAnchorFrame, area: Rect, progress: () -> Float) {
     val density = LocalDensity.current
     val p = progress()
-    val target = if (to == Rect.Zero) from else to
+    val clamped = p.coerceIn(0f, 1f)
+    val target = if (to.rect == Rect.Zero) from else to.rect
     val left = from.left + (target.left - from.left) * p - area.left
     val top = from.top + (target.top - from.top) * p - area.top
     val width = from.width + (target.width - from.width) * p
@@ -81,7 +80,8 @@ fun FlyingCard(tile: WalletTile, from: Rect, to: Rect, area: Rect, progress: () 
                 .size(with(density) { width.coerceAtLeast(1f).toDp() }, with(density) { height.coerceAtLeast(1f).toDp() }),
             // Lifted while it travels, settled at both ends.
             elevation = (6 + 10 * lift).dp,
-            textAlpha = { if (fadesText) 1f - p.coerceIn(0f, 1f) else 1f },
+            textAlpha = { (1f - clamped * 1.6f).coerceAtLeast(0f) },
+            corner = CARD_CORNER + (to.corner - CARD_CORNER) * clamped,
         )
     }
 }

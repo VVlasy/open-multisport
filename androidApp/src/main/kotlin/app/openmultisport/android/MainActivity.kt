@@ -86,7 +86,7 @@ import app.openmultisport.android.ui.rememberWalletTiles
 import app.openmultisport.android.ui.pageAlpha
 import app.openmultisport.android.ui.LocalReportCardAnchor
 import app.openmultisport.android.ui.LocalCardLanded
-import app.openmultisport.android.ui.LocalAppTheme
+import app.openmultisport.android.ui.CardAnchorFrame
 import app.openmultisport.android.ui.FlyingCard
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.snapshotFlow
@@ -176,7 +176,7 @@ private fun AppRoot(viewModel: CardViewModel) {
     // has taken over from the flying one. The page on screen lags `openCard`
     // on the way back, so the card can fly home before its page goes.
     var flightSource by remember { mutableStateOf(Rect.Zero) }
-    var flightTarget by remember { mutableStateOf(Rect.Zero) }
+    var flightTarget by remember { mutableStateOf(CardAnchorFrame.None) }
     var cardsArea by remember { mutableStateOf(Rect.Zero) }
     val tileBounds = remember { mutableMapOf<String, Rect>() }
     var shownCard by remember { mutableStateOf<String?>(null) }
@@ -194,7 +194,7 @@ private fun AppRoot(viewModel: CardViewModel) {
         if (target != null) {
             openCount++
             shownCard = target
-            flightTarget = Rect.Zero
+            flightTarget = CardAnchorFrame.None
             if (flightSource == Rect.Zero) {
                 // Opened by the app rather than by a tap: no tile to come from.
                 flight.snapTo(1f)
@@ -204,7 +204,7 @@ private fun AppRoot(viewModel: CardViewModel) {
                 flight.snapTo(0f)
                 // A frame or two for the page to say where its card goes; a
                 // page with no card on it never does, and the card flies anyway.
-                withTimeoutOrNull(150) { snapshotFlow { flightTarget }.first { it != Rect.Zero } }
+                withTimeoutOrNull(150) { snapshotFlow { flightTarget }.first { it.rect != Rect.Zero } }
                 flight.animateTo(1f, wallet)
                 landed = true
             }
@@ -212,7 +212,7 @@ private fun AppRoot(viewModel: CardViewModel) {
             // The screen dims as the card starts back, not once it is gone.
             context.findActivity()?.window?.let { ScreenBrightness.restore(it) }
             tileBounds[tileKey(shownCard)]?.takeIf { it != Rect.Zero }?.let { flightSource = it }
-            if (flightSource != Rect.Zero && flightTarget != Rect.Zero) {
+            if (flightSource != Rect.Zero && flightTarget.rect != Rect.Zero) {
                 landed = false
                 flight.animateTo(0f, wallet)
             } else {
@@ -332,8 +332,8 @@ private fun AppRoot(viewModel: CardViewModel) {
             val content = Modifier.padding(padding)
             when (Tab.entries[selectedTab]) {
                 // Opening a card is the Wallet app's: the card leaves its
-                // place in the stack and flies up to the top of its page, the
-                // page comes up around it and the other cards slide down off
+                // place in the stack and flies to where its page shows the
+                // card, the page comes up around it and the other cards slide down off
                 // the screen. Closing flies it back into its slot as the page
                 // goes and the others come back up. See CardFlight.
                 Tab.CARDS -> Box(content.onGloballyPositioned { cardsArea = it.boundsInWindow() }) {
@@ -387,7 +387,6 @@ private fun AppRoot(viewModel: CardViewModel) {
                             to = flightTarget,
                             area = cardsArea,
                             progress = { flight.value },
-                            fadesText = shown == OPEN_MEMBERSHIP && LocalAppTheme.current == AppTheme.MULTISPORT,
                         )
                     }
                 }
