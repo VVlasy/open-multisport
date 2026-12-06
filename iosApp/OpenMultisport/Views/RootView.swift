@@ -300,7 +300,9 @@ struct RootView: View {
     }
 
     private func startMembership() {
-        membershipStep = .region
+        // Only MultiSport needs a region picked first; other backends (Max
+        // Fitness, Demo) have no region and sign in directly.
+        membershipStep = CoreEnvironment.provider.needsRegion ? .region : .signIn
     }
 
     /// Refuses tab changes while the card belongs to another phone.

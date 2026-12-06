@@ -266,9 +266,11 @@ private fun AppRoot(viewModel: CardViewModel) {
     BackHandler(enabled = openCard != null && membershipStep == null) { openCard = null }
 
     fun startMembership() {
-        // Always asked, even with a region stored: it is the one setting
-        // that has to match the account, and the picker shows the current one.
-        membershipStep = MembershipStep.REGION
+        // MultiSport needs a region first (its API paths carry a country), and
+        // it is always asked even with one stored: it must match the account,
+        // and the picker shows the current one. Max Fitness and Demo have no
+        // region and go straight to sign-in.
+        membershipStep = if (facts.providerChoice.needsRegion) MembershipStep.REGION else MembershipStep.SIGN_IN
     }
 
     when {
@@ -410,7 +412,7 @@ private fun AppRoot(viewModel: CardViewModel) {
 
     if (showAddChooser) {
         AddCardChooser(
-            types = CardTypes.addable(ProviderChoice.MULTISPORT),
+            types = CardTypes.addable(facts.providerChoice),
             // One account at a time: signed in, the account type is in the wallet.
             isInWallet = { it.isAccount && isSignedIn },
             onChoose = { choice ->
