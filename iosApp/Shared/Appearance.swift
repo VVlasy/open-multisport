@@ -7,7 +7,9 @@ import SwiftUI
 /// provider's official app draws it: its colours, its white cards on a pale
 /// ground, its dark "Generate QR code" pill, the QR on a page of its own. It
 /// is a *look*: the data, the custody rules and the code underneath are the
-/// same either way. Opt-in from the developer section only, never offered.
+/// same either way. It used to be a developer's choice in Settings; it is no
+/// longer offered - a card's page wears its own service's colours instead -
+/// and the phone resets itself, and so its watch, to `.open` at launch.
 ///
 /// The raw values are the wire form, shared with the Android apps' `AppTheme`.
 enum AppTheme: String, CaseIterable, Identifiable {

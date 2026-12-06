@@ -51,7 +51,6 @@ enum DebugExport {
             ("Live account", CoreEnvironment.provider.rawValue),
             ("Accounts kept apart", String(CoreEnvironment.keepsAccountsApart)),
             ("Login device mode", CoreEnvironment.loginDeviceMode),
-            ("Look", UserDefaults.standard.string(forKey: Appearance.key) ?? "default"),
             ("Own cards", String(model.localCards.count)),
             ("Review mode", String(CoreEnvironment.isReviewMode)),
         ]

@@ -37,8 +37,6 @@ struct SettingsScreen: View {
     /// Full brightness while the code is on screen. On by default - a dim
     /// screen is the most common reason a reader will not scan.
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
-    /// The look. See `Appearance`; the string form is what `@AppStorage` binds to.
-    @AppStorage(Appearance.key) private var appTheme = AppTheme.default.rawValue
     /// Which card opens first, in the app and on the watch. See `DefaultCard`.
     @AppStorage(DefaultCard.key) private var defaultCard = ""
     @State private var developerTaps = 0
@@ -751,18 +749,6 @@ struct SettingsScreen: View {
                 }
             }
             .id(backendRevision)
-
-            // The "classic" look redraws the card screen the way the
-            // provider's own app does. Opt-in only, and only from here: the
-            // default look is the app's own, and a lookalike offered to
-            // everyone is how an independent app gets mistaken for the
-            // provider's.
-            Picker("Appearance", selection: $appTheme) {
-                Text("Default").tag(AppTheme.open.rawValue)
-                Text("Classic look").tag(AppTheme.multisport.rawValue)
-            }
-            // The wrist wears what the phone wears.
-            .onChange(of: appTheme) { _, _ in connectivity.sendPreferences() }
 
             // What the app is, what state each card is in and the recent
             // server calls, as a text file to send to whoever is helping:

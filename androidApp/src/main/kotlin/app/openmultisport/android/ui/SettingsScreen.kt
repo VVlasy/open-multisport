@@ -84,11 +84,9 @@ import app.openmultisport.android.GarminLink
 import app.openmultisport.android.LoginDeviceMode
 import app.openmultisport.android.ProviderChoice
 import app.openmultisport.android.R
-import app.openmultisport.android.ThemeState
 import app.openmultisport.core.model.PhotoVerificationStatus
 import app.openmultisport.core.provider.demo.DemoBackend
 import app.openmultisport.link.AppLanguage
-import app.openmultisport.link.AppTheme
 import app.openmultisport.link.Localization
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,7 +119,6 @@ fun SettingsScreen(
     val isSignedIn by viewModel.isSignedIn.collectAsStateWithLifecycle()
     val avatarRevision by viewModel.avatarRevision.collectAsStateWithLifecycle()
     val link = viewModel.link
-    val theme by ThemeState.theme.collectAsStateWithLifecycle()
 
     var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
     var developerTaps by remember { mutableIntStateOf(0) }
@@ -136,7 +133,6 @@ fun SettingsScreen(
     var showCardSetup by remember { mutableStateOf(false) }
     var showFactoryResetConfirm by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
-    var showThemePicker by remember { mutableStateOf(false) }
     var showRegionPicker by remember { mutableStateOf(false) }
     var showDefaultCardPicker by remember { mutableStateOf(false) }
     var defaultCard by remember { mutableStateOf(DefaultCard.stored(context)) }
@@ -436,12 +432,6 @@ fun SettingsScreen(
                         PickerRow(type.name(), backendLabel(facts.backends[provider] ?: CardBackend.LIVE)) { openPage = type.id }
                         RowDivider()
                     }
-                    // The classic look mirrors the provider's own app. A
-                    // developer option, deliberately: the app must not pass
-                    // for the provider's, so the look is never offered to
-                    // anyone who has not come looking for it.
-                    PickerRow(label = stringResource(R.string.settings_appearance), value = themeLabel(theme)) { showThemePicker = true }
-                    RowDivider()
                     // What the app is, what state each card is in and the
                     // recent server calls, as a text file to send to whoever
                     // is helping: field names and kinds only. See DebugExport.
@@ -595,17 +585,6 @@ fun SettingsScreen(
             // comes while the card is on the watch.
             link.sendPreferences()
             context.findActivity()?.recreate()
-        }
-    }
-    if (showThemePicker) {
-        ChoiceDialog(
-            title = stringResource(R.string.settings_appearance),
-            options = AppTheme.entries.map { it.code to themeLabel(it) },
-            selected = theme.code,
-            onDismiss = { showThemePicker = false },
-        ) { code ->
-            showThemePicker = false
-            AppTheme.named(code)?.let { ThemeState.set(context, it) }
         }
     }
     if (showRegionPicker) {
@@ -763,12 +742,6 @@ private fun diagnosticLabel(raw: String): String = when (raw) {
     "Allowed" -> stringResource(R.string.diag_allowed)
     "Not allowed" -> stringResource(R.string.diag_not_allowed)
     else -> raw
-}
-
-@Composable
-private fun themeLabel(theme: AppTheme): String = when (theme) {
-    AppTheme.OPEN -> stringResource(R.string.theme_open)
-    AppTheme.MULTISPORT -> stringResource(R.string.theme_multisport)
 }
 
 @Composable
