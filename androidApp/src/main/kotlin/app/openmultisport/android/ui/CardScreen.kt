@@ -479,11 +479,21 @@ fun CardSummary(
     val context = LocalContext.current
     val notice = photoNotice(snapshot.photoVerificationStatus, loginDeviceMode)
     val stored = remember(providerId, accountId, avatarRevision) { AvatarStore.load(context, providerId, accountId) }
+    val holderName = snapshot.card.holderName ?: snapshot.member?.displayName
+    // The portrait row belongs to a service that keeps a member photo - and
+    // to any card with a picture or a photo verdict to show. A service with
+    // none (Max Fitness) would only ever fill it with the grey stand-in, so
+    // its name moves beside the card and the row goes.
+    // The card type of the account in use, not the provider's id: the demo
+    // backend's provider has an id of its own, and is still this card type.
+    val type = remember(providerId) { CardTypes.account(CoreEnvironment.providerChoice(context)) }
+    val showsPhoto = type.hasMemberPhoto ||
+        snapshot.card.photoUrl != null || snapshot.photoVerificationStatus != null || stored != null
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
         // One shape in every state, tinted or not, so the rest of the screen
         // stays still for the days a photo spends in review.
-        Row(
+        if (showsPhoto) Row(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -524,7 +534,7 @@ fun CardSummary(
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                (snapshot.card.holderName ?: snapshot.member?.displayName)?.let {
+                holderName?.let {
                     Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2)
                 }
                 if (notice != null) {
@@ -539,7 +549,7 @@ fun CardSummary(
             Box(Modifier.width(138.dp).height(92.dp).cardAnchor(8.dp).clip(RoundedCornerShape(8.dp))) {
                 val art = snapshot.card.imageUrl
                 // The service sends no picture; the app may carry one.
-                val bundled = CardTypes.byId(providerId)?.artRes
+                val bundled = type.artRes
                 if (art != null) {
                     CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { CardArtPlaceholder() }
                 } else if (bundled != null) {
@@ -549,6 +559,11 @@ fun CardSummary(
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // With no portrait there is no row for the name above, so it
+                // heads the facts beside the card instead.
+                if (!showsPhoto && holderName != null) {
+                    Text(holderName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     snapshot.card.displayNumber?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)

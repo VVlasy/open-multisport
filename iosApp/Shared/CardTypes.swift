@@ -34,6 +34,9 @@ struct CardType: Identifiable, Equatable {
     /// A picture of the card bundled with the app, for a service that sends
     /// none of its own.
     var artAsset: String? = nil
+    /// Whether the service keeps a photo of the member with the card. One
+    /// that does not gets no portrait on its page, rather than an empty one.
+    var hasMemberPhoto: Bool = true
 
     /// What Add a card says under the name.
     var addDetail: String {
@@ -89,7 +92,8 @@ enum CardTypes {
         iconAsset: "CardTypeMaxfitness",
         symbol: "dumbbell.fill",
         origin: .account(.maxfitness),
-        artAsset: "CardArtMaxfitness"
+        artAsset: "CardArtMaxfitness",
+        hasMemberPhoto: false
     ) }
 
     /// Any card with a fixed QR code or barcode on it. Computed, like the

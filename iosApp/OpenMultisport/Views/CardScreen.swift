@@ -442,7 +442,7 @@ struct CardSummary: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            photoBlock
+            if showsPhoto { photoBlock }
 
             // The artwork is decoration; the facts beside it are what matters,
             // so it shrinks to a thumbnail and the details get the width.
@@ -471,6 +471,15 @@ struct CardSummary: View {
                 // pairs a left-aligned fact with a right-aligned one, so the
                 // space between them is spanned rather than left blank.
                 VStack(spacing: 10) {
+                    // With no portrait there is no row for the name above,
+                    // so it heads the facts beside the card instead.
+                    if !showsPhoto, let holderName {
+                        Text(holderName)
+                            .font(.title3.bold())
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     HStack(alignment: .firstTextBaseline) {
                         if let number = snapshot.card.displayNumber {
                             Text(number)
@@ -543,7 +552,7 @@ struct CardSummary: View {
         return HStack(spacing: 14) {
             photo
             VStack(alignment: .leading, spacing: 5) {
-                if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
+                if let name = holderName {
                     Text(name)
                         .font(.title3.bold())
                         .lineLimit(2)
@@ -570,6 +579,21 @@ struct CardSummary: View {
         .contentShape(RoundedRectangle(cornerRadius: 20))
         .onTapGesture { if notice?.opensPhotoChange == true { showPhotoChange = true } }
         .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+    }
+
+    private var holderName: String? {
+        snapshot.card.holderName ?? snapshot.member?.displayName
+    }
+
+    /// The portrait row belongs to a service that keeps a member photo - and
+    /// to any card that has a picture or a photo verdict to show. A service
+    /// with none (Max Fitness) would only ever fill it with the grey stand-in,
+    /// so its name moves beside the card and the row goes.
+    private var showsPhoto: Bool {
+        CardTypes.account.hasMemberPhoto
+            || snapshot.card.photoUrl != nil
+            || snapshot.photoVerificationStatus != nil
+            || AvatarStore.load(for: providerId, account: accountId) != nil
     }
 
     private var photo: some View {

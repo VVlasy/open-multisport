@@ -65,6 +65,11 @@ data class CardType(
     @DrawableRes val iconRes: Int? = null,
     /** A picture of the card bundled with the app, for a service that sends none. */
     @DrawableRes val artRes: Int? = null,
+    /**
+     * Whether the service keeps a photo of the member with the card. One that
+     * does not gets no portrait on its page, rather than an empty one.
+     */
+    val hasMemberPhoto: Boolean = true,
 ) {
     val isAccount: Boolean get() = origin is CardOrigin.Account
 
@@ -83,6 +88,7 @@ object CardTypes {
         "maxfitness", "Max Fitness", null, Icons.Default.FitnessCenter, CardOrigin.Account(ProviderChoice.MAXFITNESS),
         iconRes = R.drawable.card_type_maxfitness,
         artRes = R.drawable.card_art_maxfitness,
+        hasMemberPhoto = false,
     )
 
     /** Any card with a fixed QR code or barcode on it. */
