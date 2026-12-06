@@ -261,6 +261,12 @@ struct WalletCardFace: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        // A hairline round the edge, so a black card keeps its shape on a
+        // dark wallet. It goes with the words as the card flies to its page.
+        .overlay {
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                .strokeBorder(.white.opacity(0.14 * textOpacity), lineWidth: 1)
+        }
     }
 
     /// The provider's card: the art says which card it is, so the words sit

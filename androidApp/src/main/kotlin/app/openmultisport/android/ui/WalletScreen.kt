@@ -2,6 +2,11 @@ package app.openmultisport.android.ui
 
 import app.openmultisport.android.ProviderChoice
 import app.openmultisport.android.cards.CardOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -491,7 +496,25 @@ fun WalletCardFace(
         shadowElevation = elevation,
         modifier = modifier,
     ) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(top, bottom)))
+                // A hairline round the edge, so a black card keeps its shape
+                // on a dark wallet. It goes with the words as the card flies
+                // to its page.
+                .drawWithContent {
+                    drawContent()
+                    val line = 1.dp.toPx()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.14f * textAlpha()),
+                        topLeft = Offset(line / 2, line / 2),
+                        size = Size(size.width - line, size.height - line),
+                        cornerRadius = CornerRadius(corner.toPx() - line / 2),
+                        style = Stroke(line),
+                    )
+                },
+        ) {
             if (tile.artUrl != null || tile.artRes != null) {
                 // The provider's card picture across the whole card, the way
                 // the card itself looks. A shade top and bottom keeps the white
