@@ -401,15 +401,17 @@ struct SignInScreen: View {
                 }
 
                 Section {
-                    // `.username` and `.password` on adjacent fields are what
-                    // makes iOS treat this as a login form: the QuickType bar
-                    // appears with the key icon, and saved passwords are one
-                    // tap away. Matching a *particular* site's saved login
-                    // would need the Associated Domains entitlement plus an
-                    // apple-app-site-association file on that site naming this
-                    // app - which only the provider could publish.
+                    // No saved-password suggestions here, on purpose. The app
+                    // has no associated domain - only a provider could publish
+                    // one for its own site - so iOS guesses which website this
+                    // sign-in belongs to, and it guesses one site for every
+                    // card: MultiSport's password was offered on the Max
+                    // Fitness sign-in. A wrong login one tap away is worse
+                    // than none, so neither field is declared a login field;
+                    // `.oneTimeCode` is what keeps iOS from deciding they are
+                    // one anyway from an email field next to a secure one.
                     TextField("Email", text: $identifier)
-                        .textContentType(.username)
+                        .textContentType(.oneTimeCode)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -417,7 +419,7 @@ struct SignInScreen: View {
                         .focused($focus, equals: .identifier)
                         .onSubmit { focus = .secret }
                     SecureField("Password", text: $secret)
-                        .textContentType(.password)
+                        .textContentType(.oneTimeCode)
                         .submitLabel(.go)
                         .focused($focus, equals: .secret)
                         .onSubmit { Task { await submit() } }
