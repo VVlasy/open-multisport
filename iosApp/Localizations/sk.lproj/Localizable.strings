@@ -384,3 +384,5 @@
 "Allow" = "Povoliť";
 "Not allowed - change it in Settings" = "Nepovolené - zmeníte v Nastaveniach";
 "Show the start-up screen again" = "Znova zobraziť úvodnú obrazovku";
+"%lld places here" = "Miest na tejto adrese: %lld";
+"Loading…" = "Načítava sa…";
