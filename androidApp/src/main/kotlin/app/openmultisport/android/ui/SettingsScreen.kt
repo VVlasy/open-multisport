@@ -434,9 +434,9 @@ fun SettingsScreen(
             // its card is here or not.
             if (typePage != null) {
                 val typeIsActive = typePage == facts.providerChoice
-                // Device binding, photo and SMS setup are MultiSport's - and
-                // the demo's, which plays a MultiSport-shaped account.
-                val hasAccountTools = typeIsActive && (typePage == ProviderChoice.MULTISPORT || facts.isDemo)
+                // Device binding, photo and SMS setup are MultiSport's alone,
+                // on its own server and on its demo.
+                val hasAccountTools = typeIsActive && typePage == ProviderChoice.MULTISPORT
                 if (!accountPage) {
                     val blocked = isSignedIn && !typeIsActive
                     SettingsSection(footer = if (blocked) stringResource(R.string.add_card_one_account, accountType.name()) else null) {
@@ -467,7 +467,7 @@ fun SettingsScreen(
 
                 // Plays the server, so every state the real one can put the
                 // app in is reachable without touching a real account.
-                if (typeIsActive && facts.isDemo) {
+                if (hasAccountTools && facts.isDemo) {
                     val cardLine = remember(demoRevision, facts.installationId) { DemoBackend.describe(facts.installationId) }
                     val photoStatus = remember(demoRevision) { DemoBackend.photoStatus }
                     val refusing = remember(demoRevision) { DemoBackend.refusePhotoChange }

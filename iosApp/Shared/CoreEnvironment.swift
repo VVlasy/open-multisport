@@ -166,9 +166,15 @@ enum CoreEnvironment {
         let sportsProvider: SportsProvider
         let backend = backend(for: provider)
         if backend == .demo {
-            // The demo plays a MultiSport-shaped account - SMS setup, photo,
-            // live code - whichever type it stands in for.
-            sportsProvider = DemoProvider(clock: SystemClock.shared, thisInstallationId: deviceId)
+            // Each type's demo plays an account shaped like the real one:
+            // MultiSport's with SMS setup, photo and device binding, Max
+            // Fitness's with just a member id and its encrypted code.
+            switch provider {
+            case .multisport:
+                sportsProvider = DemoProvider(clock: SystemClock.shared, thisInstallationId: deviceId)
+            case .maxfitness:
+                sportsProvider = DemoMaxFitnessProvider(clock: SystemClock.shared)
+            }
         } else {
         switch provider {
         case .multisport:

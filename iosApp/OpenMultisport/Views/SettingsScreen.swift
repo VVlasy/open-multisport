@@ -912,9 +912,9 @@ struct SettingsScreen: View {
     @ViewBuilder
     private func cardTypeDeveloperSections(_ provider: ProviderChoice) -> some View {
         let isActive = CoreEnvironment.provider == provider
-        // Device binding, photo and SMS setup are MultiSport's - and the
-        // demo's, which plays a MultiSport-shaped account.
-        let hasAccountTools = isActive && (provider == .multisport || CoreEnvironment.backend(for: provider) == .demo)
+        // Device binding, photo and SMS setup are MultiSport's alone, on its
+        // own server and on its demo.
+        let hasAccountTools = isActive && provider == .multisport
         Section {
             Picker("Backend", selection: backendBinding(for: provider)) {
                 ForEach(CardBackend.allCases, id: \.self) { backend in
@@ -967,7 +967,7 @@ struct SettingsScreen: View {
         }
         .id(backendRevision)
 
-        if isActive {
+        if isActive, provider == .multisport {
             demoBackendSection
         }
     }

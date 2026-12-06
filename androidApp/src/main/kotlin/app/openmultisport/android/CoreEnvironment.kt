@@ -9,6 +9,7 @@ import app.openmultisport.core.model.DeviceInfo
 import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.SportsProvider
 import app.openmultisport.core.provider.demo.DemoBackend
+import app.openmultisport.core.provider.demo.DemoMaxFitnessProvider
 import app.openmultisport.core.provider.demo.DemoProvider
 import app.openmultisport.core.provider.maxfitness.MaxFitnessProvider
 import app.openmultisport.core.provider.multisport.MultisportEndpoints
@@ -274,9 +275,15 @@ object CoreEnvironment {
         val deviceId = deviceId(app)
         val choice = providerChoice(app)
         val backend = backend(app, choice)
-        // The demo plays a MultiSport-shaped account - SMS setup, photo, live
-        // code - whichever type it stands in for.
-        val provider: SportsProvider = if (backend == CardBackend.DEMO) DemoProvider(SystemClock, deviceId) else when (choice) {
+        // Each type's demo plays an account shaped like the real one:
+        // MultiSport's with SMS setup, photo and device binding, Max Fitness's
+        // with just a member id and its encrypted code.
+        val provider: SportsProvider = if (backend == CardBackend.DEMO) {
+            when (choice) {
+                ProviderChoice.MULTISPORT -> DemoProvider(SystemClock, deviceId)
+                ProviderChoice.MAXFITNESS -> DemoMaxFitnessProvider(SystemClock)
+            }
+        } else when (choice) {
             ProviderChoice.MULTISPORT -> {
                 val endpoints = endpoints(app)
                 MultisportProvider(
