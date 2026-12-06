@@ -41,4 +41,13 @@ class MaxFitnessMemberDtoTest {
         assertEquals("{status, profile: {email, number}}", member.shape)
         assertFalse(member.shape.contains("ada@example.com"))
     }
+
+    @Test
+    fun aBannedOrInactiveMemberIsNotUsableAndASilentProfileSaysNothing() {
+        assertEquals(true, dto("""{"member":{"id":1,"active":1,"banned":0}}""").usable)
+        assertEquals(false, dto("""{"member":{"id":1,"active":1,"banned":1}}""").usable)
+        assertEquals(false, dto("""{"member":{"id":1,"active":0,"banned":0}}""").usable)
+        assertEquals(true, dto("""{"member":{"id":1,"active":true}}""").usable)
+        assertNull(dto("""{"member":{"id":1}}""").usable)
+    }
 }

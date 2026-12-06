@@ -70,6 +70,11 @@ data class CardType(
      * does not gets no portrait on its page, rather than an empty one.
      */
     val hasMemberPhoto: Boolean = true,
+    /**
+     * Whether the service ties the card to one device, which then has to
+     * claim it. One that does not has no registration to show in Settings.
+     */
+    val hasDeviceRegistration: Boolean = true,
 ) {
     val isAccount: Boolean get() = origin is CardOrigin.Account
 
@@ -89,6 +94,7 @@ object CardTypes {
         iconRes = R.drawable.card_type_maxfitness,
         artRes = R.drawable.card_art_maxfitness,
         hasMemberPhoto = false,
+        hasDeviceRegistration = false,
     )
 
     /** Any card with a fixed QR code or barcode on it. */

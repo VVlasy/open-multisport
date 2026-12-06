@@ -50,6 +50,21 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
             ?: profile?.let { text(it, "name", "full_name", "fullName", "display_name") }
 
     /**
+     * Whether the membership is usable, as far as the profile says: `banned`
+     * set means no, `active` cleared means no, and a profile that carries
+     * neither says nothing (null). The service writes both as 0 or 1.
+     */
+    val usable: Boolean? = profile?.let { obj ->
+        val banned = flag(obj, "banned")
+        val active = flag(obj, "active")
+        when {
+            banned == true || active == false -> false
+            banned == null && active == null -> null
+            else -> true
+        }
+    }
+
+    /**
      * The profile's key names, with no values: what an error can say about a
      * shape it did not understand without repeating anything personal.
      */
@@ -69,6 +84,13 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
 
         fun idOf(obj: JsonObject): String? = ID_KEYS.firstNotNullOfOrNull { key ->
             (obj[key] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
+        }
+
+        /** A yes/no the service writes as 0/1 (or as a boolean), or null when it is absent. */
+        fun flag(obj: JsonObject, key: String): Boolean? = when ((obj[key] as? JsonPrimitive)?.content) {
+            "1", "true" -> true
+            "0", "false" -> false
+            else -> null
         }
 
         fun text(obj: JsonObject, vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->

@@ -49,7 +49,7 @@ class ApiTraceRecordingTest {
         assertEquals("GET", call.method)
         assertEquals("https://api.example.test/v1/member/me", call.url)
         assertEquals(200, call.status)
-        assertEquals("{id: number, email: text}", call.detail)
+        assertEquals("{id: number, email: email}", call.detail)
         val line = call.url + call.detail
         for (secret in listOf("987654", "ada@", "secret-token", "4821")) assertFalse(line.contains(secret))
     }
@@ -61,7 +61,7 @@ class ApiTraceRecordingTest {
         }
         val call = ApiTrace.entries.single()
         assertEquals(404, call.status)
-        assertEquals("{message: text}", call.detail)
+        assertEquals("{message: text(14)}", call.detail)
     }
 
     @Test

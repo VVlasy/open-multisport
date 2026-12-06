@@ -106,9 +106,10 @@ class MaxFitnessProvider(
             id = id ?: "card",
             holderName = dto.holderName,
             displayNumber = id,
-            // A member who just authenticated has a usable card; the profile
-            // carries no richer status for this tenant.
-            status = CardStatus.ACTIVE,
+            // The profile says whether the member is active and whether they
+            // are banned; a member who is not usable shows as suspended. A
+            // profile that says neither is a member who just authenticated.
+            status = if (dto.usable == false) CardStatus.SUSPENDED else CardStatus.ACTIVE,
         )
     }
 

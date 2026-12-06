@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -301,8 +302,20 @@ fun SettingsScreen(
                 GarminDetails(viewModel.garmin)
             }
 
+            // A card type with no photo and no device to register says whose
+            // card it is instead.
+            if (accountPage && !accountType.hasDeviceRegistration) {
+                snapshot?.card?.let { card ->
+                    SettingsSection(title = stringResource(R.string.wallet_membership_card)) {
+                        LabeledValue(card.holderName ?: accountType.name()) {
+                            Text(card.displayNumber.orEmpty(), color = Tone.secondary, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            }
+
             // The account's own page: the photo belongs to the account and its card.
-            if (accountPage) {
+            if (accountPage && accountType.hasMemberPhoto) {
                 // No card on this device, no face to change - the call carries
                 // the installation id, and there isn't one. The developer tools
                 // need no card, so the section still appears for them.
@@ -344,7 +357,7 @@ fun SettingsScreen(
             // of this phone - but always for a developer, who needs the row
             // that opens this section.
             val registration = registrationStatus(facts, isSignedIn)
-            if (accountPage || (topLevel && !isSignedIn && developerMode)) SettingsSection(title = stringResource(R.string.settings_device_registration), footer = registration.explanation) {
+            if ((accountPage && accountType.hasDeviceRegistration) || (topLevel && !isSignedIn && developerMode)) SettingsSection(title = stringResource(R.string.settings_device_registration), footer = registration.explanation) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Icon(registration.icon, contentDescription = null, tint = registration.tint, modifier = Modifier.size(24.dp))
                     Text(registration.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)

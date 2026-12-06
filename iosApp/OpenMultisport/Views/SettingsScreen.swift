@@ -316,7 +316,7 @@ struct SettingsScreen: View {
                     // carries the installation id, and there isn't one. The
                     // developer tools below need no card, so the section still
                     // appears for them.
-                    if !model.needsCardSetup || developerMode {
+                    if entry.type.hasMemberPhoto, !model.needsCardSetup || developerMode {
                         Section {
                             if !model.needsCardSetup {
                                 if CoreEnvironment.loginDeviceMode == "copy" {
@@ -388,7 +388,23 @@ struct SettingsScreen: View {
                         .id(avatarRevision)
                     }
 
-            registrationSection
+            // A photo to change and a device to register are one service's
+            // ways; a card type without them says whose card it is instead.
+            if entry.type.hasDeviceRegistration {
+                registrationSection
+            } else if let card = model.snapshot?.card {
+                Section {
+                    LabeledContent {
+                        Text(card.displayNumber ?? "")
+                            .font(.system(.body, design: .monospaced))
+                            .textSelection(.enabled)
+                    } label: {
+                        Text(verbatim: card.holderName ?? entry.type.name)
+                    }
+                } header: {
+                    Text("Membership card")
+                }
+            }
 
             if developerMode, case .account(let type) = entry.type.origin {
                 cardTypeDeveloperSections(type)

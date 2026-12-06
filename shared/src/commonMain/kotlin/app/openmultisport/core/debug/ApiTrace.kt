@@ -14,9 +14,12 @@ import kotlin.concurrent.Volatile
  *
  * This is what a debug report can say about a server's answer without
  * repeating a name, an email, a card number or a token: `{id: number,
- * first_name: text, branch: {id: number, name: text}}`. A string says only
- * that it is text, a number that it is a number; true, false and null are
- * given as they are, since they identify nobody.
+ * first_name: text(3), branch: {id: number, name: text(4)}}`. A string says
+ * what kind of text it is and how long - a link (and the host it points at),
+ * a path, a date, digits, an email, encoded data, or just text - and never
+ * what it says. A number says only that it is a number, except 0 and 1,
+ * which are how these services write no and yes; true, false and null are
+ * given as they are. None of that identifies anybody.
  */
 object JsonShape {
 
@@ -34,11 +37,33 @@ object JsonShape {
         return parsed?.let(::of) ?: "not JSON (${text.length} characters)"
     }
 
+    private val link = Regex("^https?://([^/?#:]+)", RegexOption.IGNORE_CASE)
+    private val date = Regex("^\\d{4}-\\d{2}-\\d{2}([T ]\\d{2}:\\d{2}.*)?$")
+    private val encoded = Regex("^[A-Za-z0-9+/_=-]+$")
+
+    /** What kind of text [value] is, and how long - see the class comment. */
+    internal fun kindOf(value: String): String {
+        val text = value.trim()
+        val host = link.find(text)?.groupValues?.get(1)
+        return when {
+            text.isEmpty() -> "text(empty)"
+            host != null -> "link to $host"
+            text.startsWith("data:") -> "data(${text.length})"
+            date.matches(text) -> if (text.length > 10) "date and time" else "date"
+            text.all { it.isDigit() } -> "digits(${text.length})"
+            '@' in text && ' ' !in text -> "email"
+            text.startsWith("/") || (('/' in text) && ' ' !in text && '.' in text.substringAfterLast('/')) -> "path(${text.length})"
+            text.length >= 64 && encoded.matches(text) -> "encoded(${text.length})"
+            else -> "text(${text.length})"
+        }
+    }
+
     private fun describe(element: JsonElement, depth: Int): String = when (element) {
         is JsonNull -> "null"
         is JsonPrimitive -> when {
-            element.isString -> "text"
+            element.isString -> kindOf(element.content)
             element.content == "true" || element.content == "false" -> element.content
+            element.content == "0" || element.content == "1" -> element.content
             else -> "number"
         }
         is JsonObject ->
