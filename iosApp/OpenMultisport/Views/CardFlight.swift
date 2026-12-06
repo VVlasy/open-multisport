@@ -88,13 +88,39 @@ struct FlyingCard: View, Animatable {
             height: from.height + (target.height - from.height) * p
         )
         let corner = WalletCardFace.cornerRadius + (toCornerRadius - WalletCardFace.cornerRadius) * p
-        // Not clamped: the next card follows the spring itself, overshoot
-        // and all, so the edge it makes must too.
-        let shown = nextCardTopAtHome.map { $0 + awayDistance * progress - rect.minY } ?? rect.height
+        // The next card down, where it is now, in this card's own
+        // coordinates. Not clamped: it follows the spring itself, overshoot
+        // and all, so the hole it makes must too.
+        let next = nextCardTopAtHome.map { top in
+            CGRect(
+                x: from.minX - rect.minX,
+                y: top + awayDistance * progress - rect.minY,
+                width: from.width,
+                height: from.height
+            )
+        }
         WalletCardFace(tile: tile, textOpacity: Double(max(0, 1 - p * 1.6)), cornerRadius: corner)
             .frame(width: max(rect.width, 1), height: max(rect.height, 1))
-            .frame(height: max(min(shown, rect.height), 1), alignment: .top)
-            .clipped()
+            // Under the next card, not cut off at a line: the shape of that
+            // card, rounded corners and all, is taken out of this one, so its
+            // corners show this card behind them as they do in the stack. A
+            // straight cut left them on the page behind - black on a black
+            // card, which looked like a card with no corners.
+            .mask {
+                if let next {
+                    Path { path in
+                        path.addRect(CGRect(x: -40, y: -40, width: rect.width + 80, height: rect.height + 80))
+                        path.addRoundedRect(
+                            in: next,
+                            cornerSize: CGSize(width: WalletCardFace.cornerRadius, height: WalletCardFace.cornerRadius),
+                            style: .continuous
+                        )
+                    }
+                    .fill(style: FillStyle(eoFill: true))
+                } else {
+                    Rectangle().padding(-40)
+                }
+            }
             // Lifted while it travels, settled at both ends.
             // One shadow the whole way: a blur whose radius changed on every
             // frame was the costliest thing in the flight.

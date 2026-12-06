@@ -1,5 +1,12 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -90,21 +97,36 @@ fun FlyingCard(
     val top = from.top + (target.top - from.top) * p - area.top
     val width = from.width + (target.width - from.width) * p
     val height = from.height + (target.height - from.height) * p
-    val shown = nextCardTopAtHome
-        ?.let { (it - area.top + awayDistance * p - top).coerceAtMost(height) }
-        ?: height
+    // The next card down, where it is now, in this card's own coordinates.
+    val cornerPx = with(density) { CARD_CORNER.toPx() }
+    val next = nextCardTopAtHome?.let {
+        Rect(
+            offset = Offset(from.left - area.left - left, it - area.top + awayDistance * p - top),
+            size = from.size,
+        )
+    }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                .size(with(density) { width.coerceAtLeast(1f).toDp() }, with(density) { shown.coerceAtLeast(1f).toDp() })
-                .clipToBounds(),
+                .size(with(density) { width.coerceAtLeast(1f).toDp() }, with(density) { height.coerceAtLeast(1f).toDp() })
+                // Under the next card, not cut off at a line: that card's
+                // shape, rounded corners and all, is taken out of this one,
+                // so its corners show this card behind them as they do in the
+                // stack. A straight cut left them on the page behind - black
+                // on a black card, which looked like a card with no corners.
+                .drawWithContent {
+                    if (next == null) {
+                        drawContent()
+                    } else {
+                        val hole = Path().apply { addRoundRect(RoundRect(next, CornerRadius(cornerPx))) }
+                        clipPath(hole, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                    }
+                },
         ) {
             WalletCardFace(
                 tile,
-                modifier = Modifier
-                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                    .size(with(density) { width.coerceAtLeast(1f).toDp() }, with(density) { height.coerceAtLeast(1f).toDp() }),
+                modifier = Modifier.fillMaxSize(),
                 // One shadow the whole way, not one that changes every frame.
                 elevation = 10.dp,
                 textAlpha = { (1f - p * 1.6f).coerceAtLeast(0f) },
