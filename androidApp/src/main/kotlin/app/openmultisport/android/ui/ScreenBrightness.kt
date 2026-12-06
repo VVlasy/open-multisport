@@ -61,8 +61,16 @@ object ScreenBrightness {
             // A small step needs less time: the speed stays the same.
             duration = (durationMs * kotlin.math.abs(to - from).coerceIn(0.25f, 1f)).toLong()
             interpolator = AccelerateDecelerateInterpolator()
+            // Each set relays the window out, and the ramp runs while a card
+            // flies: a step the eye cannot see is skipped, so a ramp is a
+            // dozen or so sets rather than one a frame.
+            var lastSet = from
             addUpdateListener { anim ->
-                window.attributes = window.attributes.apply { screenBrightness = anim.animatedValue as Float }
+                val level = anim.animatedValue as Float
+                if (anim.animatedFraction >= 1f || kotlin.math.abs(level - lastSet) >= 0.04f) {
+                    window.attributes = window.attributes.apply { screenBrightness = level }
+                    lastSet = level
+                }
             }
             if (release) {
                 doOnEnd {

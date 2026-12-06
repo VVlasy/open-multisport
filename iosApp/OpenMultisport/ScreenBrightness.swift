@@ -24,6 +24,8 @@ final class ScreenBrightness {
     private var to: CGFloat = 0
     private var start: CFTimeInterval = 0
     private var duration: CFTimeInterval = 0
+    /// The level last handed to the system.
+    private var lastSet: CGFloat = -1
     /// Set while easing back down, so a raise in the middle of it knows the real level.
     private var restoringTo: CGFloat?
     /// Counts raises and restores, so a screen can put back only what its own
@@ -64,6 +66,7 @@ final class ScreenBrightness {
 
     private func ramp(to target: CGFloat, duration: CFTimeInterval) {
         from = UIScreen.main.brightness
+        lastSet = from
         to = target
         start = CACurrentMediaTime()
         // A small step needs less time: the speed stays the same.
@@ -78,7 +81,15 @@ final class ScreenBrightness {
     @objc private func step() {
         let t = duration > 0 ? min(1, (CACurrentMediaTime() - start) / duration) : 1
         let eased = 0.5 - cos(Double.pi * t) / 2
-        UIScreen.main.brightness = from + (to - from) * CGFloat(eased)
+        let level = from + (to - from) * CGFloat(eased)
+        // Every set is a synchronous trip to the system, and the ramp runs
+        // while a card flies: set at every frame, it took frames from the
+        // flight and the wallet sliding back. A step the eye cannot see is
+        // skipped, so a ramp is a dozen or so sets rather than one a frame.
+        if t >= 1 || abs(level - lastSet) >= 0.04 {
+            UIScreen.main.brightness = level
+            lastSet = level
+        }
         if t >= 1 {
             link?.invalidate()
             link = nil
