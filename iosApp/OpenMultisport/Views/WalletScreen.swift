@@ -73,6 +73,7 @@ struct WalletScreen: View {
             // Bounces however few cards there are, so the fan can open on a pull.
             .scrollBounceBehavior(.always)
             .modifier(ScrollPullReader(pull: $scrollPull))
+            .modifier(NoTopEdgeDim())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // The wallet's bar goes blank while a card's page is over it:
@@ -361,6 +362,20 @@ private struct AwayOffset: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         content.offset(y: distance * min(max(progress, 0), 1))
+    }
+}
+
+/// No fade under the wallet's bar. iOS 26 dims and softens whatever scrolls
+/// beneath the top bar; the fan's top card sits right under it, and dimmed
+/// there it read as a shadow on the card's top edge - most of all as a card
+/// flew past it. The wallet's bar has nothing to keep legible over the cards.
+private struct NoTopEdgeDim: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
+        }
     }
 }
 
