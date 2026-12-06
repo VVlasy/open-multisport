@@ -1,5 +1,8 @@
 package app.openmultisport.android
 
+import app.openmultisport.android.ui.stackStripAtHome
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.boundsInWindow
@@ -416,8 +419,13 @@ private fun AppRoot(viewModel: CardViewModel) {
                             from = flightSource,
                             to = flightTarget,
                             area = cardsArea,
-                            // Any card but the last in the stack has others over it.
-                            stripAtHome = if (tiles.lastOrNull()?.key == flying.key) null else 76.dp,
+                            // A card the fan lays others over shows only its strip.
+                            stripAtHome = stackStripAtHome(
+                                index = tiles.indexOf(flying),
+                                count = tiles.size,
+                                width = with(LocalDensity.current) { cardsArea.width.toDp() } - 32.dp,
+                                screenHeight = LocalConfiguration.current.screenHeightDp.dp,
+                            ),
                             progress = { flight.value },
                         )
                     }

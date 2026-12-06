@@ -131,8 +131,10 @@ struct WalletTile: Identifiable {
             art = entry.art
             artAsset = entry.artAsset
             title = entry.title
-            // The art already says MultiSport, so its face names the plan alone.
-            subtitle = (entry.art != nil || entry.artAsset != nil) && !entry.plan.isEmpty ? entry.plan : entry.subtitle
+            // The art already names the service, so its face names the plan
+            // alone, or nothing: "Max Fitness" under Max Fitness's logo said
+            // it twice.
+            subtitle = (entry.art != nil || entry.artAsset != nil) ? entry.plan : entry.subtitle
             trailing = entry.status
         }
     }
@@ -145,9 +147,10 @@ extension CardModel {
     }
 }
 
-/// The fan. Each card sits `peek` lower than the one before and draws over
-/// it, so a stack of N shows N-1 strips and one whole card. The stack is a
-/// table of contents, not a place to read a code from.
+/// The cards, one under the other. When they all fit on the screen each is
+/// shown whole, a gap apart; when they do not, they fan: each sits `peek`
+/// lower than the one before and draws over it, so a stack of N shows N-1
+/// strips and one whole card.
 ///
 /// Opening a card clears the way the Wallet app does: the tapped card stays
 /// where it is to grow out of, and every other card slides down off the
@@ -159,9 +162,14 @@ struct CardStack: View {
     var hiddenCard: String?
     let onOpen: (String, CGRect) -> Void
     let onTileFrame: (String, CGRect) -> Void
-    private let peek = CardStack.peek
-    /// How far down each card sits from the one before: the strip of it that shows.
+    /// How far down each card sits from the one before when they fan: the
+    /// strip of it that shows.
     static let peek: CGFloat = 76
+    /// The space between two cards shown whole.
+    static let gap: CGFloat = 14
+    /// The width the stack last measured, for the flight to work out the
+    /// same layout from.
+    @MainActor static var measuredWidth: CGFloat = 358
     /// Far enough down that a card that started at the top is gone too.
     private var screenHeight: CGFloat { UIScreen.main.bounds.height }
     /// The stack's width, measured: a card is as tall as its width makes it.
@@ -171,7 +179,29 @@ struct CardStack: View {
     /// art is drawn to it, so anything else either crops it or stretches it.
     static let cardAspect: CGFloat = 85.60 / 53.98
 
-    private var cardHeight: CGFloat { (width / Self.cardAspect).rounded() }
+    private var cardHeight: CGFloat { Self.cardHeight(width: width) }
+
+    static func cardHeight(width: CGFloat) -> CGFloat { (width / cardAspect).rounded() }
+
+    /// How far down each card sits from the one before: a whole card and a
+    /// gap when every card fits on the screen above the tab bar, else the
+    /// fan's strip.
+    @MainActor static func step(count: Int, width: CGFloat) -> CGFloat {
+        let height = cardHeight(width: width)
+        // The screen less the status bar, the wallet's bar and the tab bar.
+        let room = UIScreen.main.bounds.height - 300
+        let whole = CGFloat(count) * height + CGFloat(max(count - 1, 0)) * gap
+        return whole <= room ? height + gap : peek
+    }
+
+    /// The part of a card that shows in its place: nil when it shows whole.
+    @MainActor static func stripAtHome(index: Int, count: Int) -> CGFloat? {
+        guard index < count - 1 else { return nil }
+        let step = step(count: count, width: measuredWidth)
+        return step >= cardHeight(width: measuredWidth) ? nil : step
+    }
+
+    private var step: CGFloat { Self.step(count: tiles.count, width: width) }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -182,14 +212,17 @@ struct CardStack: View {
                 let distance = openIndex.map { abs(index - $0) } ?? 0
                 WalletCard(tile: tile, height: cardHeight, onTap: { onOpen(tile.id, $0) }, onFrame: { onTileFrame(tile.id, $0) })
                     .opacity(tile.id == hiddenCard ? 0 : 1)
-                    .offset(y: peek * CGFloat(index) + (away ? screenHeight : 0))
+                    .offset(y: step * CGFloat(index) + (away ? screenHeight : 0))
                     .animation(Self.slide.delay(0.025 * Double(max(distance - 1, 0))), value: openCard)
                     .zIndex(Double(index))
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: cardHeight + peek * CGFloat(max(tiles.count - 1, 0)), alignment: .top)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .frame(height: cardHeight + step * CGFloat(max(tiles.count - 1, 0)), alignment: .top)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
+            width = $0
+            Self.measuredWidth = $0
+        }
     }
 
     /// The same quick, unbouncing spring the card itself opens on.
@@ -228,6 +261,9 @@ struct WalletCardFace: View {
     /// The words on the face, 0 to 1: a page that shows the bare art fades
     /// them out as the card arrives on it.
     var textOpacity: Double = 1
+    /// The tile's own corners in the wallet; the flying card passes the
+    /// page's as it lands, so the face is not rounder than its place there.
+    var cornerRadius: CGFloat = Self.cornerRadius
 
     static let cornerRadius: CGFloat = 14
 
@@ -287,11 +323,11 @@ struct WalletCardFace: View {
                 gradient
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         // A hairline round the edge, so a black card keeps its shape on a
         // dark wallet. It goes with the words as the card flies to its page.
         .overlay {
-            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(.white.opacity(0.14 * textOpacity), lineWidth: 1)
         }
     }
@@ -307,10 +343,12 @@ struct WalletCardFace: View {
                     Text(tile.title)
                         .font(.headline)
                         .lineLimit(1)
-                    Text(tile.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.9))
-                        .lineLimit(1)
+                    if !tile.subtitle.isEmpty {
+                        Text(tile.subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 if let trailing = tile.trailing {

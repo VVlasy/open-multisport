@@ -88,9 +88,8 @@ struct FlyingCard: View, Animatable {
         // strip its slot shows.
         let near = min(p / 0.3, 1)
         let shown = stripAtHome.map { $0 + (rect.height - $0) * near * near * (3 - 2 * near) } ?? rect.height
-        WalletCardFace(tile: tile, textOpacity: Double(max(0, 1 - p * 1.6)))
+        WalletCardFace(tile: tile, textOpacity: Double(max(0, 1 - p * 1.6)), cornerRadius: corner)
             .frame(width: max(rect.width, 1), height: max(rect.height, 1))
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .frame(height: max(min(shown, rect.height), 1), alignment: .top)
             .clipped()
             // Lifted while it travels, settled at both ends.

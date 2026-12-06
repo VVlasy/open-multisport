@@ -230,8 +230,9 @@ struct RootView: View {
                     from: flightSource.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
                     to: flightTarget.rect.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
                     toCornerRadius: flightTarget.cornerRadius,
-                    // Any card but the last in the stack has others over it.
-                    stripAtHome: model.walletEntries.last?.id == id ? nil : CardStack.peek,
+                    // A card the fan lays others over shows only its strip.
+                    stripAtHome: model.walletEntries.firstIndex { $0.id == id }
+                        .flatMap { CardStack.stripAtHome(index: $0, count: model.walletEntries.count) },
                     progress: flight
                 )
                 .zIndex(2)

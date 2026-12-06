@@ -186,7 +186,7 @@ struct MultisportCardBody: View {
             HStack(spacing: 12) {
                 MultisportCardThumbnail(snapshot: snapshot)
                     // Where the wallet's card flies to when it opens.
-                    .cardAnchor(cornerRadius: 6)
+                    .cardAnchor(cornerRadius: MultisportCardThumbnail.cornerRadius)
                 if let plan = snapshot.card.planName {
                     Text(plan)
                         .font(.subheadline.weight(.medium))
@@ -462,6 +462,7 @@ struct MultisportPortrait: View {
 /// The card's artwork, small, at the head of the panel.
 struct MultisportCardThumbnail: View {
     let snapshot: CardSnapshot
+    static let cornerRadius: CGFloat = 6
 
     var body: some View {
         Group {
@@ -474,7 +475,8 @@ struct MultisportCardThumbnail: View {
             }
         }
         .frame(width: 66, height: 42)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        // Continuous, like the flying card that lands on it.
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
     }
 
     private var placeholder: some View {
