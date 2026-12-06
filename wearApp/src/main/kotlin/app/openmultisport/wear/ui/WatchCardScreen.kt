@@ -32,12 +32,10 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.PhonelinkErase
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Watch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,7 +52,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -99,7 +96,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.IconButton
 import androidx.wear.compose.material3.MaterialTheme
@@ -117,12 +113,13 @@ import kotlinx.coroutines.launch
 private val codeHeight = 150.dp
 /** The straight status row's height, which its slot keeps on a round screen. */
 private val statusLineHeight = 14.dp
-private val Green = Color(0xFF4CD964)
-private val Orange = Color(0xFFFFA33A)
-private val Red = Color(0xFFFF6B5F)
-private val Yellow = Color(0xFFFFD60A)
-private val Secondary = Color(0xFFB0B0B0)
-private val Tertiary = Color(0xFF7A7A7A)
+// The named colours of the look in force; see WatchTheme.kt.
+private val Green: Color @Composable get() = LocalWatchPalette.current.green
+private val Orange: Color @Composable get() = LocalWatchPalette.current.orange
+private val Red: Color @Composable get() = LocalWatchPalette.current.red
+private val Yellow: Color @Composable get() = LocalWatchPalette.current.yellow
+private val Secondary: Color @Composable get() = LocalWatchPalette.current.secondary
+private val Tertiary: Color @Composable get() = LocalWatchPalette.current.tertiary
 
 /** The whole point of the project: the check-in code, on the wrist, in one tap. */
 @Composable
@@ -229,12 +226,7 @@ fun WatchCardScreen(model: WatchCardModel) {
                     // box and pushed it down the screen.
                     Box(Modifier.fillMaxWidth().then(if (round) Modifier else Modifier.heightIn(min = codeHeight)), contentAlignment = Alignment.Center) {
                         when {
-                            state.isConfirmingPhone -> CheckingView()
                             state.canShowCode -> WearCode(code)
-                            // No blurred code here: a blur reads as "almost
-                            // usable", and with the phone gone the mirror has
-                            // nothing to almost show.
-                            state.isPhoneAwayState -> PhoneAwayView()
                             else -> BlurredCode(code, serious = state.unavailableIsSerious) { showUnavailable = true }
                         }
                     }
@@ -360,6 +352,7 @@ private fun ScrollHint(scroll: () -> Float, straightness: () -> Float, slotRestT
     val heightPx = with(density) { 6.dp.toPx() }
     val strokePx = with(density) { 2.dp.toPx() }
     val slidePx = with(density) { 34.dp.toPx() }
+    val tertiary = Tertiary
     var overlayTop by remember { mutableFloatStateOf(0f) }
     Canvas(modifier.onGloballyPositioned { overlayTop = it.positionInRoot().y }) {
         // At the slot's top: the bent line sits lower than the slot at rest,
@@ -372,7 +365,7 @@ private fun ScrollHint(scroll: () -> Float, straightness: () -> Float, slotRestT
             lineTo(cx, y + heightPx / 2f)
             lineTo(cx + widthPx / 2f, y - heightPx / 2f)
         }
-        drawPath(chevron, Tertiary, style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(chevron, tertiary, style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -397,7 +390,7 @@ private fun RefreshButton(isRefreshing: Boolean, onClick: () -> Unit, modifier: 
 }
 
 @Composable
-private fun WearCode(code: RenderedCode) {
+internal fun WearCode(code: RenderedCode) {
     val linear = BarcodeRenderer.isLinear(code.symbology)
     val bitmap = remember(code.payload, code.symbology) {
         BarcodeRenderer.bitmap(code, if (linear) 400 else 300, if (linear) 160 else 300)
@@ -440,7 +433,7 @@ private fun BlurredCode(code: RenderedCode, serious: Boolean, onTap: () -> Unit)
         }
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+            modifier = Modifier.size(40.dp).clip(CircleShape).background(LocalWatchPalette.current.scrim),
         ) {
             Icon(
                 if (serious) Icons.Default.Warning else Icons.Default.Smartphone,
@@ -449,27 +442,6 @@ private fun BlurredCode(code: RenderedCode, serious: Boolean, onTap: () -> Unit)
                 modifier = Modifier.size(20.dp),
             )
         }
-    }
-}
-
-/** The settled "phone is gone" slot: same footprint as the code, calm glyph, no blur. */
-@Composable
-private fun PhoneAwayView() {
-    Box(Modifier.fillMaxWidth().height(codeHeight), contentAlignment = Alignment.Center) {
-        Icon(Icons.Default.PhonelinkErase, contentDescription = null, tint = Secondary, modifier = Modifier.size(40.dp))
-    }
-}
-
-/** Stands in for the code while the watch is still deciding whether the phone is around. */
-@Composable
-private fun CheckingView() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        modifier = Modifier.fillMaxWidth().height(codeHeight),
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(28.dp))
-        Text(stringResource(R.string.watch_looking_for_phone), fontSize = 11.sp, color = Secondary, textAlign = TextAlign.Center)
     }
 }
 
@@ -517,23 +489,15 @@ private fun StatusLine(state: WatchCardModel.UiState, code: RenderedCode) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(Icons.Default.Refresh, contentDescription = null, tint = Tertiary, modifier = Modifier.size(11.dp))
                 Text(stringResource(R.string.watch_seconds, remaining), fontSize = 11.sp, color = Tertiary)
-                Box(Modifier.size(4.dp).clip(CircleShape).background(Tertiary))
-                Icon(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone, contentDescription = null, tint = Tertiary, modifier = Modifier.size(11.dp))
-                Text(
-                    stringResource(if (state.isTransferred) R.string.watch_card_on_this_watch else R.string.watch_card_on_phone),
-                    fontSize = 11.sp,
-                    color = Tertiary,
-                )
             }
         }
         code.secondsRemaining != null -> Text(stringResource(R.string.watch_seconds, code.secondsRemaining ?: 0), fontSize = 11.sp, color = Tertiary)
     }
 }
 
-/** One piece of the status line, laid along the bend: a glyph, a dot or a single character. */
+/** One piece of the status line, laid along the bend: a glyph or a single character. */
 private sealed class LinePiece(val width: Float) {
     class Glyph(val painter: Painter, val tint: Color, val side: Float) : LinePiece(side)
-    class Dot(val tint: Color, val side: Float) : LinePiece(side)
     class Letter(val layout: TextLayoutResult) : LinePiece(layout.size.width.toFloat())
     class Gap(width: Float) : LinePiece(width)
 }
@@ -573,31 +537,28 @@ private fun BendingStatusLine(
     val remaining = state.nextCodeRefreshAtMillis?.let { ((it - now + 999) / 1_000).coerceAtLeast(0) } ?: 0
     val expired = stringResource(R.string.watch_expired)
     val seconds = stringResource(R.string.watch_seconds, if (state.isLiveCode) remaining else (code.secondsRemaining ?: 0))
-    val custody = stringResource(if (state.isTransferred) R.string.watch_card_on_this_watch else R.string.watch_card_on_phone)
 
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val glyphPx = with(density) { 11.dp.toPx() }
-    val dotPx = with(density) { 4.dp.toPx() }
     val gapPx = with(density) { 4.dp.toPx() }
     val lineHeightPx = with(density) { statusLineHeight.toPx() }
     val edgePadPx = with(density) { 2.dp.toPx() }
     val refresh = rememberVectorPainter(Icons.Default.Refresh)
     val error = rememberVectorPainter(Icons.Default.Error)
-    val device = rememberVectorPainter(if (state.isTransferred) Icons.Default.Watch else Icons.Default.Smartphone)
 
     fun letters(text: String, tint: Color): List<LinePiece> {
         val style = TextStyle(fontSize = 11.sp, color = tint)
         return text.map { LinePiece.Letter(measurer.measure(AnnotatedString(it.toString()), style)) }
     }
-    val pieces: List<LinePiece> = remember(code.isStale, state.isLiveCode, seconds, expired, custody, state.isTransferred) {
+    val orange = Orange
+    val tertiary = Tertiary
+    val pieces: List<LinePiece> = remember(code.isStale, state.isLiveCode, seconds, expired, orange, tertiary) {
         when {
-            code.isStale -> listOf(LinePiece.Glyph(error, Orange, glyphPx), LinePiece.Gap(gapPx)) + letters(expired, Orange)
-            state.isLiveCode -> listOf(LinePiece.Glyph(refresh, Tertiary, glyphPx), LinePiece.Gap(gapPx)) +
-                letters(seconds, Tertiary) +
-                listOf(LinePiece.Gap(gapPx), LinePiece.Dot(Tertiary, dotPx), LinePiece.Gap(gapPx), LinePiece.Glyph(device, Tertiary, glyphPx), LinePiece.Gap(gapPx)) +
-                letters(custody, Tertiary)
-            code.secondsRemaining != null -> letters(seconds, Tertiary)
+            code.isStale -> listOf(LinePiece.Glyph(error, orange, glyphPx), LinePiece.Gap(gapPx)) + letters(expired, orange)
+            state.isLiveCode -> listOf(LinePiece.Glyph(refresh, tertiary, glyphPx), LinePiece.Gap(gapPx)) +
+                letters(seconds, tertiary)
+            code.secondsRemaining != null -> letters(seconds, tertiary)
             else -> emptyList()
         }
     }
@@ -658,7 +619,6 @@ private fun DrawScope.drawPiece(piece: LinePiece) {
         is LinePiece.Glyph -> translate(-piece.side / 2f, -piece.side / 2f) {
             with(piece.painter) { draw(Size(piece.side, piece.side), colorFilter = ColorFilter.tint(piece.tint)) }
         }
-        is LinePiece.Dot -> drawCircle(piece.tint, radius = piece.side / 2f, center = Offset.Zero)
         is LinePiece.Gap -> Unit
     }
 }
@@ -689,7 +649,7 @@ private fun Profile(state: WatchCardModel.UiState) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 1.dp)) {
                 val art = state.cardArt
-                Box(Modifier.width(42.dp).height(27.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF3A3A3A)), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(42.dp).height(27.dp).clip(RoundedCornerShape(3.dp)).background(LocalWatchPalette.current.artPlaceholder), contentAlignment = Alignment.Center) {
                     if (art != null) {
                         Image(art.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     } else {
@@ -775,11 +735,8 @@ private fun unavailableTitle(reason: WatchCardModel.Unavailable): Int = when (re
     WatchCardModel.Unavailable.REVOKED_ELSEWHERE -> R.string.watch_card_elsewhere_title
     WatchCardModel.Unavailable.REVOKED_NOT_SET_UP -> R.string.watch_revoked_not_set_up_title
     WatchCardModel.Unavailable.REVOKED -> R.string.watch_revoked_title
-    WatchCardModel.Unavailable.CARD_ELSEWHERE -> R.string.watch_card_elsewhere_title
-    WatchCardModel.Unavailable.PHONE_AWAY -> R.string.watch_phone_away_title
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_title
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_title
-    WatchCardModel.Unavailable.ON_PHONE -> R.string.watch_on_phone_title
 }
 
 private fun unavailableDetail(reason: WatchCardModel.Unavailable): Int = when (reason) {
@@ -787,12 +744,6 @@ private fun unavailableDetail(reason: WatchCardModel.Unavailable): Int = when (r
     WatchCardModel.Unavailable.REVOKED_ELSEWHERE -> R.string.watch_revoked_elsewhere_detail
     WatchCardModel.Unavailable.REVOKED_NOT_SET_UP -> R.string.watch_revoked_not_set_up_detail
     WatchCardModel.Unavailable.REVOKED -> R.string.watch_revoked_detail
-    WatchCardModel.Unavailable.CARD_ELSEWHERE -> R.string.watch_card_elsewhere_detail
-    WatchCardModel.Unavailable.PHONE_AWAY -> R.string.watch_on_phone_detail
     WatchCardModel.Unavailable.PHOTO_REJECTED -> R.string.watch_photo_rejected_detail
     WatchCardModel.Unavailable.PHOTO_PENDING -> R.string.watch_photo_pending_detail
-    WatchCardModel.Unavailable.ON_PHONE -> R.string.watch_on_phone_detail
 }
-
-@Suppress("unused")
-private val iconTypeCheck: ImageVector = Icons.Default.Watch

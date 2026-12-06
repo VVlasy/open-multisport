@@ -2,7 +2,157 @@ import Shared
 import SwiftUI
 import WatchKit
 
-/// The whole point of the project: the check-in code, on the wrist, in one tap.
+/// The watch's root: the wallet, the way the phone has it.
+///
+/// With more than one card it is a list, and the default card - chosen on the
+/// phone - is pushed on top of it at launch, so the wrist still opens straight
+/// on a code and the back arrow leads to the others. With one card there is
+/// no list to go back to, and that card fills the screen on its own.
+struct WatchWalletScreen: View {
+    @EnvironmentObject private var model: WatchCardModel
+    @State private var path: [String] = []
+    /// The default is opened once per launch, not every time the list shows:
+    /// backing out to the list has to stay at the list.
+    @State private var didOpenDefault = false
+
+    private var cardCount: Int { model.entryIds.count }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if cardCount > 1 {
+                    list
+                } else if let only = model.localCards.first, !model.hasMembership {
+                    WatchLocalCardScreen(card: only)
+                } else {
+                    WatchCardScreen()
+                }
+            }
+            .navigationDestination(for: String.self) { id in
+                Group {
+                    if id == model.accountType.id {
+                        WatchCardScreen()
+                    } else if let card = model.localCards.first(where: { $0.id == id }) {
+                        WatchLocalCardScreen(card: card)
+                    }
+                }
+            }
+        }
+        .onAppear(perform: openDefaultIfNeeded)
+        // The wallet can arrive after the first frame - a fresh install, or a
+        // phone that answers a moment late - so the default is opened when the
+        // list first has something to open.
+        .onChange(of: cardCount) { _, _ in openDefaultIfNeeded() }
+        // A card deleted on the phone while it is open here goes with it.
+        .onChange(of: model.localCards.map(\.id)) { _, ids in
+            path.removeAll { $0 != model.accountType.id && !ids.contains($0) }
+        }
+        .onChange(of: model.hasMembership) { _, has in
+            if !has { path.removeAll { $0 == model.accountType.id } }
+        }
+    }
+
+    private func openDefaultIfNeeded() {
+        guard !didOpenDefault, cardCount > 1, let id = model.resolvedDefaultCard else { return }
+        didOpenDefault = true
+        path = [id]
+    }
+
+    private var list: some View {
+        List {
+            if model.hasMembership {
+                NavigationLink(value: model.accountType.id) {
+                    row(title: model.accountType.name,
+                        subtitle: model.holderName) {
+                        if let art = model.cardArt {
+                            Image(uiImage: art).resizable().aspectRatio(contentMode: .fill)
+                        } else {
+                            swatch(Color.accentColor, symbol: model.accountType.symbol)
+                        }
+                    }
+                }
+            }
+            ForEach(model.localCards, id: \.id) { card in
+                NavigationLink(value: card.id) {
+                    row(title: card.name, subtitle: card.note.isEmpty ? nil : card.note) {
+                        swatch(WatchWalletColour.colour(card.colorHex),
+                               symbol: CodeRenderer.isLinear(card.symbology.name) ? "barcode" : "qrcode")
+                    }
+                }
+            }
+        }
+        .navigationTitle("Cards")
+    }
+
+    private func row<Thumb: View>(title: String, subtitle: String?, @ViewBuilder thumb: () -> Thumb) -> some View {
+        HStack(spacing: 8) {
+            thumb()
+                .frame(width: 36, height: 23)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private func swatch(_ colour: Color, symbol: String) -> some View {
+        ZStack {
+            colour
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+    }
+}
+
+/// One of the person's own cards on the wrist: its name, and its code as
+/// large as the screen will take. A fixed code, so there is nothing that
+/// counts down and nothing to refresh.
+struct WatchLocalCardScreen: View {
+    let card: LocalCard
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                Text(card.name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                CheckInCodeView(code: card.render(), maxHeight: 150)
+                if !card.note.isEmpty {
+                    Text(card.note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .topEdgeFadeWhenScrolled()
+    }
+}
+
+/// A card's tile colour from its `RRGGBB`. The phone has its own in the
+/// wallet screen; the watch does not compile that file.
+enum WatchWalletColour {
+    static func colour(_ hex: String) -> Color {
+        guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return .gray }
+        return Color(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
+    }
+}
+
+/// The provider's card: the check-in code, on the wrist, in one tap.
 struct WatchCardScreen: View {
     @EnvironmentObject private var model: WatchCardModel
 
@@ -10,97 +160,39 @@ struct WatchCardScreen: View {
     private enum Anchor: Hashable { case top, code, profile }
 
     @State private var showUnavailableSheet = false
-    /// Whole turns of the refresh glyph. Counting turns rather than setting an
-    /// angle keeps every spin a complete revolution, so it never stops askew.
-    @State private var refreshTurns = 0
-    /// Whether a spin is already running, so a press during one does not start
-    /// a second that fights it.
-    @State private var isSpinning = false
 
-    /// The link's type size, and the row height derived from it. Both offsets
-    /// below are expressed in these rather than in pixels picked by eye, so
-    /// they stay proportionate if the label ever changes size.
+    /// The height of the navigation bar's strip, in the units the content is
+    /// pulled up through it by - see `scrollingCard`.
     private static let topRowFontSize: CGFloat = 13
     private static var topRowHeight: CGFloat { topRowFontSize * 1.25 }
 
-    /// The refresh control sits beside the clock, in the toolbar slot the
-    /// system puts controls in.
-    ///
-    /// It used to be drawn *into* that strip by ignoring the top safe area and
-    /// laying the glyph over it. It looked right and could not be pressed: the
-    /// strip belongs to the system, which takes the touch for its own
-    /// scroll-to-top, so the button was a picture of a button. A real toolbar
-    /// item costs no height, sits where the old one appeared to, and works.
+    /// No control of its own up top any more: the refresh happens on every
+    /// wake and launch anyway, and the slot by the clock is the back arrow to
+    /// the list of cards, which the navigation stack draws.
     var body: some View {
-        NavigationStack {
-            content
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { refreshButton }
-                }
-        }
-        .sheet(isPresented: $showUnavailableSheet) { unavailableSheet }
-        // A sheet explaining why there is no code must not outlive the reason.
-        // The phone coming back while it is open would otherwise leave a
-        // warning sitting over a perfectly good code.
-        .onChange(of: model.canShowCode) { _, canShow in
-            if canShow { showUnavailableSheet = false }
-        }
-        // A revoke arriving while the sheet is open changes what it should
-        // say, so it is re-announced with the new reason rather than left
-        // showing the old one.
-        .onChange(of: model.isRevoked) { _, revoked in
-            if revoked {
-                model.hasAnnouncedUnavailable = false
-                announceUnavailableIfNeeded()
+        content
+            .sheet(isPresented: $showUnavailableSheet) {
+                unavailableSheet
             }
-        }
-        .onAppear { announceUnavailableIfNeeded() }
-        .onChange(of: model.isRefreshing) { _, refreshing in
-            if refreshing { spinRefreshGlyph() }
-        }
-        .onChange(of: model.canShowCode) { _, canShow in
-            if !canShow { announceUnavailableIfNeeded() }
-        }
-    }
-
-    private var refreshButton: some View {
-        Button {
-            // Spun from the press, not from the model's flag. The feedback is
-            // for the tap - it has to happen even when the refresh itself
-            // finishes instantly, or is a fire-and-forget message to a phone
-            // that will answer in its own time.
-            spinRefreshGlyph()
-            model.refresh()
-        } label: {
-            // The system's own symbol rotation where the OS has it: it spins
-            // the glyph around its optical centre, which no amount of manual
-            // frame arithmetic quite matched - the hand-rolled rotationEffect
-            // always wobbled slightly off-axis. The old path stays for
-            // watchOS 10.
-            Group {
-                if #available(watchOS 11.0, *) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: Self.topRowFontSize))
-                        .foregroundStyle(.blue)
-                        .symbolEffect(.rotate.byLayer, options: .nonRepeating, value: refreshTurns)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: Self.topRowFontSize))
-                        .foregroundStyle(.blue)
-                        .frame(width: 22, height: 22)
-                        .rotationEffect(.degrees(Double(refreshTurns) * 360))
+            // A sheet explaining why there is no code must not outlive the reason.
+            // A new snapshot clearing a photo hold while it is open would otherwise
+            // leave a warning sitting over a perfectly good code.
+            .onChange(of: model.canShowCode) { _, canShow in
+                if canShow { showUnavailableSheet = false }
+            }
+            // A revoke arriving while the sheet is open changes what it should
+            // say, so it is re-announced with the new reason rather than left
+            // showing the old one.
+            .onChange(of: model.isRevoked) { _, revoked in
+                if revoked {
+                    model.hasAnnouncedUnavailable = false
+                    announceUnavailableIfNeeded()
                 }
             }
-            .frame(width: 34, height: 22)
-        }
-        .buttonStyle(.plain)
-        // A 13-point glyph is a small thing to hit on a wrist, so the target is
-        // the padded box around it rather than the arrow itself.
-        .contentShape(Rectangle())
-        // Lifted with the content: the toolbar sits the glyph lower in the
-        // strip than the clock, which left it looking like a second row rather
-        // than part of the same one.
-        .offset(y: -Self.topRowHeight * 0.75)
+            .onAppear { announceUnavailableIfNeeded() }
+            .onChange(of: model.canShowCode) { _, canShow in
+                if !canShow { announceUnavailableIfNeeded() }
+            }
     }
 
     private var content: some View {
@@ -145,32 +237,24 @@ struct WatchCardScreen: View {
                     }
 
                     Group {
-                        if model.isConfirmingPhone {
-                            checkingView
-                        } else if model.canShowCode {
+                        if model.canShowCode {
                             // As large as the screen will take. The code is the
                             // reason the app exists, and module size is what
                             // decides whether a reader locks on at arm's length.
                             CheckInCodeView(code: code, maxHeight: 150)
-                        } else if model.isPhoneAwayState {
-                            // No blurred code here: a blur reads as "almost
-                            // usable", and with the phone gone the mirror has
-                            // nothing to almost show. The banner above says
-                            // why; this slot just holds the shape.
-                            phoneAwayView
                         } else {
                             blurredCode(code)
                         }
                     }
                     .id(Anchor.code)
 
-                    // One quiet line, not a stack of badges. At a turnstile the
-                    // code is the only thing that matters; everything else is
-                    // there to be glanced at, not read. Withheld when the code
-                    // is blurred - a countdown for a code nobody can scan is
-                    // noise, and the banner above already said why.
-                    if model.canShowCode {
-                        statusLine(for: code)
+                    // No countdown row: it cost the code a line of height
+                    // for a number nobody at a desk reads. Only an expired
+                    // code says so, because that one does need reading.
+                    if model.canShowCode, code.isStale {
+                        Label("Expired", systemImage: "exclamationmark.triangle")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
                     }
 
                     // Who the card belongs to, for the person checking it.
@@ -192,52 +276,13 @@ struct WatchCardScreen: View {
             // paid for a view with nothing in it.
             .id(Anchor.top)
         }
+        .topEdgeFadeWhenScrolled()
         // The navigation bar reserves a strip whether or not it draws anything
         // in it, and with only a toolbar glyph up there most of that strip is
         // empty. Pulling the content back up through it buys the code real
         // module size, which is what decides whether a reader locks on.
         .padding(.top, -Self.topRowHeight * 1.4)
 
-    }
-
-    @ViewBuilder
-    private func statusLine(for code: RenderedCode) -> some View {
-        if code.isStale {
-            Label("Expired", systemImage: "exclamationmark.triangle")
-                .font(.caption2)
-                .foregroundStyle(.orange)
-        } else if model.isLiveCode {
-            // One quiet line, two facts: when the code redraws, and where the
-            // card lives. A TimelineView so only this row re-renders each
-            // second - the 5-second model tick exists precisely so the rest
-            // of the screen does not.
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.clockwise")
-                    Text("\(String(refreshCountdown(at: context.date)))s")
-                        .monospacedDigit()
-
-                    Circle()
-                        .frame(width: 5, height: 5)
-
-                    Image(systemName: model.isTransferred ? "applewatch" : "iphone")
-                    model.isTransferred ? Text("Card on this watch") : Text("Card on iPhone")
-                }
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-            }
-        } else if let remaining = code.secondsRemaining?.intValue {
-            Text("\(String(remaining))s")
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.tertiary)
-        }
-    }
-
-    /// Whole seconds until the next redraw, pinned at zero if the ticker is
-    /// between fires (or stalled - zero is also the honest answer there).
-    private func refreshCountdown(at date: Date) -> Int {
-        guard let target = model.nextCodeRefreshAt else { return 0 }
-        return max(0, Int(target.timeIntervalSince(date).rounded(.up)))
     }
 
     /// Design B, second pass: the photo spans the block's full height on the
@@ -334,39 +379,15 @@ struct WatchCardScreen: View {
         }
     }
 
-    /// Stands in for the code while the watch is still deciding whether the
-    /// phone is around. Sized to the code exactly, so settling either way
-    /// leaves everything below it where it was.
-    /// The settled "phone is gone" slot: same footprint as the code, calm
-    /// glyph, no blur. The spinner belongs to *looking*; this is *found gone*.
-    private var phoneAwayView: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "iphone.slash")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 150)
-    }
-
-    private var checkingView: some View {
-        VStack(spacing: 8) {
-            ProgressView()
-            Text("Looking for your iPhone")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, minHeight: 150)
-    }
-
-    /// The card is on the phone and the phone is not here.
+    /// Why the code is withheld: signed out, withdrawn by the phone, or a photo
+    /// not yet accepted.
     ///
-    /// Yellow, not red: nothing is wrong and nothing has been taken away - the
-    /// watch is a mirror in this mode, and a mirror needs the thing it reflects.
-    /// Sits above the code so the reason is read before the blur is puzzled at.
+    /// Yellow, not red, for a photo merely waiting: nothing is wrong and
+    /// nothing has been taken away. Sits above the code so the reason is read
+    /// before the blur is puzzled at.
     private var unavailableBanner: some View {
         Label(model.unavailableTitle,
-              systemImage: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone")
+              systemImage: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "hourglass")
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
             .multilineTextAlignment(.center)
@@ -375,15 +396,15 @@ struct WatchCardScreen: View {
 
     /// The card, present but not this watch's to use.
     ///
-    /// Blurred past anything a reader could lock onto: in mirror mode the
-    /// phone is the holder, and offering a scannable code here is exactly the
-    /// duplicate that custody exists to prevent.
+    /// Blurred past anything a reader could lock onto: whatever withheld it
+    /// (a sign-out, a revoke, a photo the desk would query) applies to the
+    /// code itself, not just to the words around it.
     private func blurredCode(_ code: RenderedCode) -> some View {
         CheckInCodeView(code: code, maxHeight: 150)
             .blur(radius: 10)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
-                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone.gen3")
+                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "hourglass")
                     .font(.system(size: 20))
                     .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
                     .padding(10)
@@ -397,7 +418,7 @@ struct WatchCardScreen: View {
     private var unavailableSheet: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "iphone.gen3")
+                Image(systemName: model.unavailableIsSerious ? "exclamationmark.triangle.fill" : "hourglass")
                     .font(.title2)
                     .foregroundStyle(model.unavailableIsSerious ? .red : .yellow)
                 Text(model.unavailableTitle)
@@ -414,32 +435,6 @@ struct WatchCardScreen: View {
                 // is the empty state's button, not this sheet's.
             }
             .padding(.horizontal, 4)
-        }
-    }
-
-    /// One turn, then another if the refresh is still going. Chaining whole
-    /// turns rather than looping an animation means it always lands upright.
-    /// One full turn, and more while the refresh is still running.
-    ///
-    /// Counting whole turns rather than setting an angle is what keeps every
-    /// spin a complete revolution: it never stops askew, and a press during a
-    /// spin is ignored rather than starting a second one that fights it.
-    private func spinRefreshGlyph() {
-        guard !isSpinning else { return }
-        isSpinning = true
-        turnRefreshGlyph()
-    }
-
-    private func turnRefreshGlyph() {
-        withAnimation(.linear(duration: WatchCardModel.minimumSpin)) {
-            refreshTurns += 1
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + WatchCardModel.minimumSpin) {
-            if model.isRefreshing {
-                turnRefreshGlyph()
-            } else {
-                isSpinning = false
-            }
         }
     }
 
@@ -494,4 +489,30 @@ struct UsageCaption: View {
                 .foregroundStyle(.secondary)
         }
     }
+}
+
+/// The top edge's fade - the system's scroll-edge effect under the toolbar -
+/// only once something has scrolled under it. At rest the code sits right up
+/// at the top on purpose (see `scrollingCard`), and a fade over a resting
+/// code dims the modules a reader needs, for no content behind it.
+private struct TopEdgeFadeWhenScrolled: ViewModifier {
+    @State private var atTop = true
+
+    func body(content: Content) -> some View {
+        if #available(watchOS 26.0, *) {
+            content
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top <= 2
+                } action: { _, isAtTop in
+                    withAnimation(.easeInOut(duration: 0.2)) { atTop = isAtTop }
+                }
+                .scrollEdgeEffectHidden(atTop, for: .top)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func topEdgeFadeWhenScrolled() -> some View { modifier(TopEdgeFadeWhenScrolled()) }
 }

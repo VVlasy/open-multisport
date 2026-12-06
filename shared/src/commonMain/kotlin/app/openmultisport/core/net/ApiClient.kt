@@ -1,5 +1,8 @@
 package app.openmultisport.core.net
 
+import app.openmultisport.core.SystemClock
+import app.openmultisport.core.debug.ApiTrace
+import app.openmultisport.core.debug.JsonShape
 import app.openmultisport.core.model.FailureReason
 import app.openmultisport.core.platformHttpClient
 import app.openmultisport.core.runCatchingCancellable
@@ -154,6 +157,25 @@ class ApiClient(
         ensureSuccess(response)
     }
 
+    /**
+     * A plain-text GET, for an endpoint that answers with a bare string rather
+     * than JSON - Max Fitness's `/v1/time` returns Unix seconds as text. Status
+     * failures still become provider errors; the body is returned verbatim.
+     */
+    suspend fun getText(
+        path: String,
+        token: String? = null,
+        query: Map<String, String> = emptyMap(),
+    ): String {
+        val response = perform {
+            http.get(baseUrl + path) {
+                applyCommonHeaders(token)
+                query.forEach { (key, value) -> parameter(key, value) }
+            }
+        }
+        return response.bodyAsText()
+    }
+
     @PublishedApi
     internal fun io.ktor.client.request.HttpRequestBuilder.applyCommonHeaders(token: String?) {
         header("User-Agent", userAgent)
@@ -188,10 +210,32 @@ class ApiClient(
         } catch (failure: ProviderException) {
             throw failure
         } catch (failure: Throwable) {
+            ApiTrace.record(SystemClock.nowMillis(), "?", baseUrl, null, failure::class.simpleName ?: "failure")
             throw ProviderException(FailureReason.NETWORK, failure.message ?: "network request failed", failure)
         }
+        trace(response)
         ensureSuccess(response)
         return response
+    }
+
+    /**
+     * Notes the call for the developer's debug report - see [ApiTrace]: the
+     * method, the address without its query, the status and the answer's
+     * shape. Only while tracing is on, and never allowed to fail the call.
+     */
+    @PublishedApi
+    internal suspend fun trace(response: HttpResponse) {
+        if (!ApiTrace.enabled) return
+        runCatchingCancellable {
+            val url = response.request.url
+            ApiTrace.record(
+                atMillis = SystemClock.nowMillis(),
+                method = response.request.method.value,
+                url = "${url.protocol.name}://${url.host}${url.encodedPath}",
+                status = response.status.value,
+                detail = JsonShape.ofText(response.bodyAsText()),
+            )
+        }
     }
 
     @PublishedApi

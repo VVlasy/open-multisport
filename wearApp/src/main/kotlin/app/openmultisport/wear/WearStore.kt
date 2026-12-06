@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.link.WatchImages
+import com.google.android.gms.wearable.DataMap
 import java.io.File
 import java.util.UUID
 
@@ -22,7 +23,6 @@ class WearStore(context: Context) {
 
     /** The custody the watch has been told, and what it has been told about it. */
     data class Flags(
-        val transferred: Boolean = false,
         val revoked: Boolean = false,
         val acknowledged: Boolean = false,
         val signedOut: Boolean = false,
@@ -48,25 +48,19 @@ class WearStore(context: Context) {
 
     fun writeLastAppliedGeneratedAt(millis: Long) = writeText("last_generated.txt", millis.toString())
 
-    // ── Independence ──────────────────────────────────────────────────
-
-    fun readCredentials(): String? = readText("credentials.json")
-    fun writeCredentials(json: String) = writeText("credentials.json", json)
-    fun deleteCredentials() = file("credentials.json").delete()
-
-    /** The provider region the phone was signed in to. Defaults to the first rather than failing outright. */
-    fun readRegion(): String = readText("region.txt") ?: "cz"
-    fun writeRegion(code: String) = writeText("region.txt", code)
-    fun deleteRegion() = file("region.txt").delete()
+    // ── Left behind by 1.2 ────────────────────────────────────────────
 
     /**
-     * The virtual-access device the card this watch holds is registered to.
-     * Kept so an independent watch can notice the registration moving without
-     * waiting for the phone to tell it.
+     * 1.2 could hand the card to one watch along with the member's sign-in,
+     * the region and the card's device id, so that watch could refresh on its
+     * own. A mirror needs none of it, and the sign-in should not sit on a
+     * watch that no longer uses it.
      */
-    fun readCardDeviceId(): String? = readText("card_device.txt")
-    fun writeCardDeviceId(id: String) = writeText("card_device.txt", id)
-    fun deleteCardDeviceId() = file("card_device.txt").delete()
+    fun dropLegacyIndependence() {
+        file("credentials.json").delete()
+        file("region.txt").delete()
+        file("card_device.txt").delete()
+    }
 
     // ── Custody ───────────────────────────────────────────────────────
 
@@ -79,8 +73,8 @@ class WearStore(context: Context) {
 
     fun readFlags(): Flags {
         val state = readText("transfer_state.txt") ?: return Flags()
+        // "transferred", written by 1.2, is ignored: every watch is a mirror.
         return Flags(
-            transferred = state.contains("transferred"),
             revoked = state.contains("revoked"),
             acknowledged = state.contains("acknowledged"),
             signedOut = state.contains("signedout"),
@@ -91,7 +85,6 @@ class WearStore(context: Context) {
 
     fun writeFlags(flags: Flags) {
         val parts = listOf(
-            if (flags.transferred) "transferred" else "",
             if (flags.revoked) "revoked" else "",
             if (flags.acknowledged) "acknowledged" else "",
             if (flags.signedOut) "signedout" else "",
@@ -111,13 +104,19 @@ class WearStore(context: Context) {
     fun writeCardArt(bytes: ByteArray) = writeBytes("cardart.jpg", bytes)
     fun deleteCardArt() = file("cardart.jpg").delete()
 
+    // ── The wallet ────────────────────────────────────────────────────
+
+    /** The phone's last wallet item, as it came: see [WatchWallet]. */
+    fun readWallet(): DataMap? =
+        readBytes("wallet.bin")?.let { runCatching { DataMap.fromByteArray(it) }.getOrNull() }
+
+    fun writeWallet(map: DataMap) = writeBytes("wallet.bin", map.toByteArray())
+
     // ── Identity ──────────────────────────────────────────────────────
 
     /**
-     * Identifies this watch to the phone, so a card handed to one watch is not
-     * silently picked up by another paired one. Stable per install - a
-     * reinstall looks like a different watch, which is the safe direction to
-     * be wrong in.
+     * Identifies this watch to the phone, which keeps one state item per
+     * watch. Stable per install.
      */
     fun deviceId(): String {
         readText("device_id.txt")?.let { return it }

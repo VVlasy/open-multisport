@@ -27,8 +27,8 @@ import app.openmultisport.android.CoreEnvironment
 import app.openmultisport.android.R
 
 /**
- * Picks the MultiSport region (country). Shown once on first launch, and
- * reachable again from Settings. The choice sets the API's country/language
+ * Picks the membership provider's region (country). The first step of adding
+ * a membership card, and reachable again from Settings. The choice sets the API's country/language
  * path segments and the sign-in `country_code`, so it must match the account.
  */
 @OptIn(ExperimentalMaterial3Api::class)

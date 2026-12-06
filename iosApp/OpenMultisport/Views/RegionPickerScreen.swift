@@ -1,7 +1,7 @@
 import Shared
 import SwiftUI
 
-/// Picks the MultiSport region (country). Shown once on first launch, and
+/// Picks the provider region (country). Shown when a membership card is added, and
 /// reachable again from Settings. The choice sets the API's country/language
 /// path segments and the sign-in `country_code`, so it must match the account.
 struct RegionPickerScreen: View {
@@ -18,8 +18,10 @@ struct RegionPickerScreen: View {
                 Section {
                     ForEach(CoreEnvironment.regions, id: \.code) { region in
                         Button {
+                            // The owner moves on from here - to the sign-in,
+                            // in the same cover. Dismissing as well closed the
+                            // cover just as it turned into the sign-in.
                             onSelect(region.code)
-                            dismiss()
                         } label: {
                             HStack(spacing: 12) {
                                 Text(flag(for: region.code)).font(.title2)
@@ -35,7 +37,7 @@ struct RegionPickerScreen: View {
                 } header: {
                     Text("Region")
                 } footer: {
-                    Text("Choose the country your MultiSport account belongs to. It sets the service region for sign-in and your card.")
+                    Text("Choose the country your membership account belongs to. It sets the service region for sign-in and your card.")
                 }
             }
             .navigationTitle("Select region")

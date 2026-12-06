@@ -5,22 +5,31 @@ import SwiftUI
 struct SettingsScreen: View {
     @EnvironmentObject private var model: CardModel
     @EnvironmentObject private var connectivity: PhoneConnectivity
-    @State private var provider = CoreEnvironment.provider
+    @ObservedObject private var garmin = GarminConnectivity.shared
+    /// Set when shown as a sheet (from the welcome and sign-in screens), where
+    /// a Done button is the way out; nil on the tab.
+    var onClose: (() -> Void)?
+    /// Starts adding an account card of that service, for the rows offered
+    /// while no account is signed in.
+    var onAddMembership: ((ProviderChoice) -> Void)?
+    /// A card whose own page to open straight away: the card screen's
+    /// "Card settings" button lands here. A wallet entry id.
+    var initialCard: String?
+    /// The card pages pushed, by wallet entry id.
+    @State private var path: [String] = []
+    @State private var editingCard: LocalCard?
+    @State private var removingCard: LocalCard?
+    /// Bumped when a card type's backend changes, to redraw what reads it.
+    @State private var backendRevision = 0
     @State private var region = CoreEnvironment.region ?? "cz"
-    @State private var marketingConsent = false
-    @State private var systemConsent = false
-    @State private var consentsLoaded = false
-    @State private var consentError: String?
+    @State private var confirmingSignOut = false
     @State private var showPhotoChange = false
-    @State private var showRevokeConfirm = false
-    @State private var showReclaimProgress = false
-    @State private var showTransferProgress = false
     @State private var deviceMatching: String?
     @State private var smsViaEmail: String?
-    @State private var showWatchDetails = false
     @State private var showRegistrationDetails = false
 
-    /// Ten taps on the installation id, the usual way in. Sticky once found,
+    /// Ten taps on the registration verdict, or seven on the app version, are
+    /// the ways in. Sticky once found,
     /// because making someone tap ten times twice is a joke that stops being
     /// funny immediately.
     @AppStorage("developerMode") private var developerMode = false
@@ -28,10 +37,15 @@ struct SettingsScreen: View {
     /// Full brightness while the code is on screen. On by default - a dim
     /// screen is the most common reason a reader will not scan.
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
+    /// Which card opens first, in the app and on the watch. See `DefaultCard`.
+    @AppStorage(DefaultCard.key) private var defaultCard = ""
+    @AppStorage("permissionsIntroDone") private var permissionsIntroDone = true
+    @AppStorage("welcomePreview") private var welcomePreview = false
     @State private var developerTaps = 0
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var copyModeAvatarItem: PhotosPickerItem?
     @State private var showFactoryResetConfirm = false
+    @State private var debugReport: DebugReportFile?
     @State private var avatarRevision = 0
     /// The demo backend is a Kotlin singleton, so SwiftUI cannot observe it.
     /// Bumped by every demo control to redraw the state lines above them.
@@ -44,19 +58,283 @@ struct SettingsScreen: View {
     @State private var showCardSetup = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Toggle("Full brightness on card screen", isOn: $cardFullBrightness)
+        NavigationStack(path: $path) {
+            Group {
+                // Opened from a card: that card's page is all there is, with
+                // no way back to the rest of Settings - the card is what the
+                // person came from, and Done takes them back to it.
+                if let initialCard {
+                    cardPage(initialCard)
+                } else {
+                    allSettings
+                }
+            }
+            .navigationDestination(for: String.self) { id in
+                cardPage(id)
+            }
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: onClose)
+                    }
+                }
+            }
+            .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
+            .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
+            .sheet(item: $editingCard) { card in LocalCardEditor(initial: card) }
+            .sheet(item: $debugReport) { file in
+                ShareSheet(items: [file.url])
+                    .presentationDetents([.medium, .large])
+            }
+            .confirmationDialog(
+                "Remove card",
+                isPresented: Binding(get: { removingCard != nil }, set: { if !$0 { removingCard = nil } }),
+                titleVisibility: .visible,
+                presenting: removingCard
+            ) { card in
+                Button("Remove card", role: .destructive) {
+                    path.removeAll { $0 == card.id }
+                    model.deleteLocalCard(id: card.id)
+                    removingCard = nil
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { card in
+                Text("Remove \(card.name)? The code is stored only on this phone.")
+            }
+            .task { await loadDeviceInfo() }
+            // Server calls are noted for the debug report only while the
+            // developer settings are on.
+            .onChange(of: developerMode) { _, _ in DebugExport.syncTracing() }
+            // A card that goes - signed out, removed - takes its page with it.
+            .onChange(of: model.walletEntries.map(\.id)) { _, ids in
+                path.removeAll { id in
+                    !ids.contains(id) && !(developerMode && CardTypes.accounts.contains { $0.id == id })
+                }
+            }
+        }
+    }
 
-                    Picker("Language", selection: languageChoice) {
-                        Text("Phone language").tag("")
-                        ForEach(AppLanguage.all) { language in
-                            Text(language.endonym).tag(language.code)
+    /// The Max Fitness member's photo, and where it stands with the gym.
+    private var maxFitnessPhotoSection: some View {
+        let stored = AvatarStore.load(for: model.client.providerId, account: model.accountId)
+        let pending = model.memberPhotoAwaitingApproval
+        return Section {
+            HStack(spacing: 14) {
+                MaxFitnessAvatar(snapshot: model.snapshot, stored: stored, awaitingApproval: pending, size: 64)
+                VStack(alignment: .leading, spacing: 3) {
+                    if pending {
+                        Label("Pending verification", systemImage: "clock")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.orange)
+                        Text("Max Fitness staff check a new photo before it counts at the entrance.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if stored != nil || model.snapshot?.card.photoUrl != nil {
+                        Label("Verified", systemImage: "checkmark.seal.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.green)
+                        Text("This is the photo the staff see when you come in.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("No photo yet")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Add one in the Max Fitness app or at the reception.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .id(model.avatarRevision)
+        } header: {
+            Text("Photo")
+        }
+    }
+
+    /// Settings as the tab shows it: every card, then the app's own.
+    private var allSettings: some View {
+        Form {
+            cardsSection
+
+            Section {
+                Toggle("Full brightness on card screen", isOn: $cardFullBrightness)
+
+                Picker("Language", selection: languageChoice) {
+                    Text("Phone language").tag("")
+                    ForEach(AppLanguage.all) { language in
+                        Text(language.endonym).tag(language.code)
+                    }
+                }
+            } header: {
+                Text("General")
+            }
+
+            garminSection
+
+            // Without an account there is no card page to hold the
+            // registration, but the developer tools still want it.
+            if !model.isSignedIn, developerMode {
+                registrationSection
+            }
+
+            if developerMode {
+                developerSection
+            }
+
+            aboutSection
+        }
+        .navigationTitle("Settings")
+    }
+
+    // MARK: - Cards
+
+    /// Every card in the wallet, each a row into its own page, and which one
+    /// opens first. Settings that belong to one card live on that card's
+    /// page; this page keeps what is the app's.
+    @ViewBuilder
+    private var cardsSection: some View {
+        Section {
+            ForEach(model.walletEntries) { entry in
+                NavigationLink(value: entry.id) {
+                    HStack(spacing: 12) {
+                        cardBadge(entry)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: entry.type.isAccount ? entry.type.name : entry.title)
+                            let detail = entry.type.isAccount ? entry.title : entry.subtitle
+                            if !detail.isEmpty {
+                                Text(verbatim: detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
+                }
+            }
 
-                    if provider == .multisport {
+            // The account types with no card here yet, so their settings -
+            // the backend above all - can be set before the card is added.
+            // A developer's door only.
+            if developerMode {
+                ForEach(missingAccountTypes) { type in
+                    NavigationLink(value: type.id) {
+                        HStack(spacing: 12) {
+                            type.badge(size: 30).opacity(0.5)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: type.name)
+                                Text("Not added")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            DeveloperBadge()
+                        }
+                    }
+                }
+            }
+
+            // Signed out, the membership slot in the wallet is empty, and
+            // this is the second place to fill it from.
+            if !model.isSignedIn, let onAddMembership {
+                Button { onAddMembership(CoreEnvironment.provider) } label: {
+                    Label("Add a membership card", systemImage: "person.crop.circle.badge.plus")
+                }
+            }
+
+            if cardChoices.count > 1 {
+                Picker("Default card", selection: defaultCardChoice) {
+                    Text("None").tag(DefaultCard.none)
+                    ForEach(cardChoices, id: \.id) { choice in
+                        Text(verbatim: choice.name).tag(choice.id)
+                    }
+                }
+            }
+        } header: {
+            Text("Cards")
+        } footer: {
+            if cardChoices.count > 1 {
+                Text("Opens first in the app and on the watch. The watch lists the other cards behind it. With none, both start on the list of cards.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func cardBadge(_ entry: WalletEntry) -> some View {
+        if let local = entry.local {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(local.tileColour)
+                .frame(width: 30, height: 30)
+                .overlay(Image(systemName: entry.type.symbol).font(.footnote).foregroundStyle(.white))
+        } else {
+            entry.type.badge(size: 30)
+        }
+    }
+
+    /// One card's own page: its account for a provider's card, its code and
+    /// its removal for a card of the person's own.
+    @ViewBuilder
+    private func cardPage(_ id: String) -> some View {
+        if let entry = model.walletEntries.first(where: { $0.id == id }) {
+            if let card = entry.local {
+                localCardPage(card)
+            } else {
+                membershipPage(entry)
+                    // Another account's page: it becomes the live account,
+                    // whose client the page's controls act on.
+                    .onAppear {
+                        if case .account(let provider) = entry.type.origin { model.activate(provider) }
+                    }
+            }
+        } else if let type = CardTypes.type(id: id), case .account(let provider) = type.origin {
+            cardTypePage(type, provider: provider)
+        } else {
+            ContentUnavailableView("No such card", systemImage: "creditcard")
+        }
+    }
+
+    private func localCardPage(_ card: LocalCard) -> some View {
+        Form {
+            Section {
+                LabeledContent("Name", value: card.name)
+                LabeledContent("Code") {
+                    Text(card.payload)
+                        .font(.system(.body, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+                LabeledContent("Type", value: symbologyLabel(card.symbology))
+                if !card.note.isEmpty {
+                    LabeledContent("Note", value: card.note)
+                }
+            } footer: {
+                Text("A fixed code, stored only on this phone and sent to your watch.")
+            }
+
+            Section {
+                Button {
+                    editingCard = card
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    removingCard = card
+                } label: {
+                    Label("Remove card", systemImage: "trash")
+                }
+            }
+        }
+        .navigationTitle(card.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The provider account's page: everything that belongs to the account
+    /// and its card - region, photo, registration, removing it.
+    private func membershipPage(_ entry: WalletEntry) -> some View {
+        Form {
+            if CoreEnvironment.provider == .multisport {
+                Section {
                         Picker("Region", selection: $region) {
                             ForEach(CoreEnvironment.regions, id: \.code) { r in
                                 Text(r.displayName).tag(r.code)
@@ -67,46 +345,24 @@ struct SettingsScreen: View {
                                 // The session belongs to the old region's
                                 // account - and so does the watch's copy of the
                                 // card, so this has to go through the helper
-                                // that revokes it, not model.signOut() alone.
+                                // that clears it, not model.signOut() alone.
                                 await signOut()
                                 CoreEnvironment.region = newValue
                                 model.replaceClient(CoreEnvironment.rebuildClient())
                             }
                         }
-                    }
                 } header: {
-                    Text("General")
+                    Text("Region")
                 } footer: {
-                    if provider == .multisport {
-                        Text("The country your MultiSport account belongs to. Changing it signs you out.")
-                    }
+                    Text("The country your membership account belongs to. Changing it signs you out.")
                 }
-
-                // Signed out, most of this page is dead controls - consents
-                // and photos belong to an account, the watch belongs to a card.
-                // What remains is what actually works: general preferences and
-                // this device's own identity.
-                if model.isSignedIn {
-                    Section {
-                        Toggle("Marketing", isOn: $marketingConsent)
-                            .onChange(of: marketingConsent) { old, _ in saveConsents(revertingTo: old, .marketing) }
-                        Toggle("System", isOn: $systemConsent)
-                            .onChange(of: systemConsent) { old, _ in saveConsents(revertingTo: old, .system) }
-                    } header: {
-                        Text("Notifications")
-                    } footer: {
-                        if let consentError {
-                            Text(consentError).foregroundStyle(.red)
-                        } else {
-                            Text("Controls which push notifications the backend sends.")
-                        }
-                    }
+            }
 
                     // No card on this device, no face to change - the call
                     // carries the installation id, and there isn't one. The
                     // developer tools below need no card, so the section still
                     // appears for them.
-                    if !model.needsCardSetup || developerMode {
+                    if entry.type.hasMemberPhoto, !model.needsCardSetup || developerMode {
                         Section {
                             if !model.needsCardSetup {
                                 if CoreEnvironment.loginDeviceMode == "copy" {
@@ -172,333 +428,142 @@ struct SettingsScreen: View {
                             Text("Photo")
                         } footer: {
                             if !model.needsCardSetup, CoreEnvironment.loginDeviceMode == "copy" {
-                                Text("Copy mode: the photo changes only in this app. Nothing is sent to MultiSport, so the server's registration stays untouched.")
+                                Text("Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server's registration stays untouched.")
                             }
                         }
                         .id(avatarRevision)
                     }
 
-                    watchSection
-                }
+            // Max Fitness keeps the member's photo itself and shows it at
+            // the desk; a new one waits for its staff to approve it.
+            if CoreEnvironment.provider == .maxfitness {
+                maxFitnessPhotoSection
+            }
 
+            // A photo to change and a device to register are one service's
+            // ways; a card type without them says whose card it is instead.
+            if entry.type.hasDeviceRegistration {
                 registrationSection
-
-                if developerMode {
-                    developerSection
+            } else if let card = model.snapshot?.card {
+                Section {
+                    LabeledContent {
+                        Text(card.displayNumber ?? "")
+                            .font(.system(.body, design: .monospaced))
+                            .textSelection(.enabled)
+                    } label: {
+                        Text(verbatim: card.holderName ?? entry.type.name)
+                    }
+                } header: {
+                    Text("Membership card")
                 }
+            }
 
-                aboutSection
+            if developerMode, case .account(let type) = entry.type.origin {
+                cardTypeDeveloperSections(type)
+            }
 
-                if model.isSignedIn {
-                    Section {
-                        Button("Sign out", role: .destructive) {
-                            Task { await signOut() }
-                        }
-                    } footer: {
-                        if model.cardLocation == .watch {
-                            Text("Signing out also revokes the card on your Apple Watch.")
-                        }
+            Section {
+                Button("Remove card", role: .destructive) {
+                    confirmingSignOut = true
+                }
+            }
+        }
+        .confirmationDialog("Remove card", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+            // Removing the account's card is signing out: the card goes from
+            // the phone and the watch, and signing in again brings it back.
+            Button("Remove card", role: .destructive) {
+                Task { await signOut() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .navigationTitle(entry.type.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - Default card
+
+    /// Every card that can be the default, from the card registry: each by
+    /// the name of its type for an account card, by its own for the rest.
+    private var cardChoices: [(id: String, name: String)] {
+        model.walletEntries.map { entry in
+            (entry.id, entry.type.isAccount ? entry.type.name : entry.title)
+        }
+    }
+
+    /// The stored choice as the picker shows it: resolved, so a card that has
+    /// gone, or no choice yet, reads as whichever card actually opens first.
+    private var defaultCardChoice: Binding<String> {
+        Binding(
+            get: {
+                if defaultCard == DefaultCard.none { return DefaultCard.none }
+                return DefaultCard.resolve(
+                    stored: defaultCard.isEmpty ? nil : defaultCard,
+                    entryIds: model.walletEntries.map(\.id)
+                ) ?? ""
+            },
+            set: { newValue in
+                defaultCard = newValue
+                connectivity.sendPreferences()
+            }
+        )
+    }
+
+    // MARK: - Garmin
+
+    /// Garmin watches, picked once in Garmin Connect. Every one with the app
+    /// mirrors the card like the Apple Watch does; this only says which do.
+    @ViewBuilder
+    private var garminSection: some View {
+        Section {
+            if garmin.isReady && !garmin.isConnectMobileInstalled {
+                LabeledContent("Garmin") {
+                    StatusPill(text: L("Garmin Connect not installed"), systemImage: "applewatch.slash", color: .secondary)
+                }
+            } else if garmin.devices.isEmpty {
+                LabeledContent("Garmin") {
+                    StatusPill(text: L("No Garmin chosen yet"), systemImage: "applewatch.slash", color: .secondary)
+                }
+            }
+            ForEach(garmin.devices) { device in
+                LabeledContent(device.name) {
+                    if !device.appChecked {
+                        StatusPill(text: L("Checking"), color: .secondary)
+                    } else if device.appInstalled {
+                        StatusPill(text: L("Installed"), systemImage: "applewatch", color: .green)
+                    } else {
+                        StatusPill(text: L("Not installed"), systemImage: "applewatch.slash", color: .orange)
                     }
                 }
             }
-            .navigationTitle("Settings")
-            .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
-            .sheet(isPresented: $showCardSetup) { CardSetupScreen() }
-            .sheet(isPresented: $showReclaimProgress) {
-                CustodyProgressSheet(handoff: .toPhone, onConfirm: performReclaim)
+            if garmin.bluetoothOff {
+                LabeledContent("Bluetooth") {
+                    StatusPill(text: L("Bluetooth is off"), systemImage: "antenna.radiowaves.left.and.right.slash", color: .orange)
+                }
+            } else if garmin.bluetoothDenied {
+                LabeledContent("Bluetooth") {
+                    StatusPill(text: L("Not allowed"), systemImage: "antenna.radiowaves.left.and.right.slash", color: .orange)
+                }
             }
-            .sheet(isPresented: $showTransferProgress) {
-                CustodyProgressSheet(handoff: .toWatch, blocked: transferBlock, onConfirm: performTransfer)
+            if !garmin.devices.isEmpty {
+                LabeledContent("Last watch contact") {
+                    if let seen = garmin.lastContactAt {
+                        Text(seen, format: .relative(presentation: .named))
+                    } else {
+                        Text("Not yet").foregroundStyle(.secondary)
+                    }
+                }
             }
-            .task { await loadConsents() }
-            .task { await loadDeviceInfo() }
-            .alert("Revoke card from Apple Watch", isPresented: $showRevokeConfirm) {
-                Button("Revoke from Watch", role: .destructive) { performRevoke() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The watch has been disconnected for over 48 hours. Revoking will block the QR code on the watch the next time it connects, and return the card to your phone.\n\nThis prevents duplicate cards on multiple devices.")
+            Button(L("Choose Garmin watches in Garmin Connect")) {
+                garmin.chooseDevices()
             }
-        }
-    }
-
-    // MARK: - Apple Watch
-
-    @ViewBuilder
-    private var watchSection: some View {
-        Section {
-            watchStatusPanel
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-
-            watchActions
-
-            DisclosureGroup("Connection details", isExpanded: $showWatchDetails) {
-                watchDetails
+            if garmin.devices.contains(where: { $0.appChecked && !$0.appInstalled }) {
+                Link(L("Install from the Connect IQ store"), destination: GarminConnectivity.storeURL)
             }
         } header: {
-            Text("Apple Watch")
+            Text("Garmin")
         } footer: {
-            // The explanation still belongs where a Form puts explanations, not
-            // floating inside a disabled button's label. What changed is that it
-            // now comes from the same value the panel reads, so it can no longer
-            // be dropped: the old one was gated on `cardLocation == .phone`,
-            // which silently swallowed the reason in the `.watch` branch - the
-            // one branch where a missing watch app actually strands the card.
-            Text(watchStatus.explanation)
+            Text("Every Garmin with the app shows the same code as this iPhone. A Garmin reaches this iPhone through Garmin Connect, over Bluetooth; pick it there once and it is remembered.")
         }
-    }
-
-    /// The one fact this section leads with: where the card is, and whether
-    /// anything needs doing about it.
-    private struct WatchStatus {
-        enum Symbol { case transferToWatch, system(String) }
-        let symbol: Symbol
-        let tint: Color
-        let title: String
-        var caption: String?
-        var captionSymbol: String?
-        var busy: Bool = false
-        let explanation: String
-    }
-
-    /// Computed on every render, never cached in `@State`: `cardLocation`,
-    /// `isDeviceSuperseded` and `canRevokeFromWatch` are computed reads that
-    /// change without anything publishing, so a stored copy would sit there
-    /// being wrong.
-    private var watchStatus: WatchStatus {
-        // The order is the design. Both in-flight hand-offs come before custody
-        // because custody lies during both - a transfer leaves it on the phone
-        // until the watch confirms, a reclaim flips it to the phone before the
-        // watch has heard anything - and the supersede comes before everything,
-        // because a card that has moved makes the rest of the section moot.
-        if model.cardLocation == .watch, model.isDeviceSuperseded {
-            return WatchStatus(
-                symbol: .system("exclamationmark.triangle.fill"),
-                tint: .red,
-                title: L("The card has moved to another device"),
-                explanation: L("Your watch is still showing a code that no longer works. Setting the card up on this iPhone brings it back, and the other device stops working.")
-            )
-        }
-
-        if connectivity.isTransferPending {
-            return WatchStatus(
-                symbol: .transferToWatch,
-                tint: .accentColor,
-                title: L("Handing the card to your Apple Watch"),
-                caption: L("Open the app on your watch to finish"),
-                captionSymbol: "applewatch.radiowaves.left.and.right",
-                busy: true,
-                explanation: L("The card stays on this iPhone until the watch confirms it has taken it, so nothing is lost if the watch is asleep.")
-            )
-        }
-
-        if connectivity.isReclaimPending {
-            return WatchStatus(
-                symbol: .system("iphone"),
-                tint: .accentColor,
-                title: L("Returning the card to this iPhone"),
-                busy: true,
-                explanation: L("The card works here again already. Your watch stops showing the code the next time it wakes.")
-            )
-        }
-
-        switch model.cardLocation {
-        case .phone:
-            if let block = transferBlock {
-                return WatchStatus(
-                    symbol: .system(block.symbol),
-                    tint: block.tint,
-                    title: block.title,
-                    explanation: block.detail
-                )
-            }
-            return WatchStatus(
-                symbol: .transferToWatch,
-                tint: .accentColor,
-                title: L("Card is on this iPhone"),
-                explanation: L("Transfer it and your watch checks you in on its own — the code leaves this iPhone until you bring it back.")
-            )
-
-        case .watch:
-            // Guarded on `hasActivatedSession` as well: every flag starts false,
-            // so the bare check flashed an orange warning for the first moments
-            // after every launch.
-            if connectivity.hasActivatedSession,
-               connectivity.isWatchPaired,
-               !connectivity.isWatchAppInstalled {
-                return WatchStatus(
-                    symbol: .system("applewatch.slash"),
-                    tint: .orange,
-                    title: L("Card is on your Apple Watch"),
-                    caption: watchContactCaption,
-                    captionSymbol: "applewatch.radiowaves.left.and.right",
-                    explanation: L("The watch app is no longer installed, so the card cannot be reached there. Return it to this iPhone to use it again.")
-                )
-            }
-            return WatchStatus(
-                symbol: .system("applewatch"),
-                tint: .accentColor,
-                title: L("Card is on your Apple Watch"),
-                caption: watchContactCaption,
-                captionSymbol: "applewatch.radiowaves.left.and.right",
-                explanation: L("Your watch checks you in on its own, with or without this phone. If it stays disconnected for over 48 hours you can revoke the card from here.")
-            )
-
-        case .revoked:
-            return WatchStatus(
-                symbol: .system("xmark.circle.fill"),
-                tint: .red,
-                title: L("Card was revoked from your Apple Watch"),
-                explanation: L("Your watch stops showing the code the next time it connects. Bring the card back to this iPhone to use it here.")
-            )
-
-        default:
-            // `CardLocation` bridges from Kotlin as a non-frozen enum, so this
-            // arm has to exist even though only the three above occur.
-            return WatchStatus(
-                symbol: .system("questionmark.circle"),
-                tint: .secondary,
-                title: L("The card's location is unclear"),
-                explanation: L("This iPhone cannot tell where the card ended up. Bringing it back here is safe — it only changes what this iPhone believes, and sends nothing to the watch.")
-            )
-        }
-    }
-
-    @ViewBuilder
-    private var watchStatusPanel: some View {
-        let status = watchStatus
-        SectionStatusPanel(
-            tint: status.tint,
-            title: status.title,
-            caption: status.caption,
-            captionSymbol: status.captionSymbol,
-            busy: status.busy
-        ) {
-            switch status.symbol {
-            case .transferToWatch: TransferToWatchGlyph(size: 28)
-            case .system(let name): Image(systemName: name)
-            }
-        }
-    }
-
-    /// The same fact the card screen shows, in the same words - and, like there,
-    /// only when there is a date. "Never" was the honest answer to the wrong
-    /// question: the stamp only accrues while the card is on the watch, so it
-    /// read "Never" forever for someone who wears one daily.
-    private var watchContactCaption: String? {
-        guard let seen = connectivity.lastWatchContactAt else { return nil }
-        return L("Checked in \(seen.formatted(.relative(presentation: .named).locale(Localization.locale)))")
-    }
-
-    @ViewBuilder
-    private var watchActions: some View {
-        switch model.cardLocation {
-        case .phone:
-            Button {
-                showTransferProgress = true
-            } label: {
-                Label {
-                    Text("Transfer card to Watch")
-                } icon: {
-                    TransferToWatchGlyph(size: 17)
-                }
-            }
-            // Also disabled while a hand-off is in flight either way. The button
-            // used to stay live during both, so a second `transferUserInfo`
-            // could be queued behind the first, or a transfer started while a
-            // reclaim the watch had not seen yet was still on its way.
-            // Live even when blocked: the sheet says why. Only a hand-off
-            // already in flight disables it, because that is a thing in
-            // progress rather than a thing to explain.
-            .disabled(connectivity.isTransferPending || connectivity.isReclaimPending)
-
-        case .watch:
-            Button {
-                showReclaimProgress = true
-            } label: {
-                Label("Return card to phone", systemImage: "iphone")
-            }
-
-            if model.canRevokeFromWatch {
-                Button(role: .destructive) {
-                    showRevokeConfirm = true
-                } label: {
-                    Label("Revoke from watch (48h disconnected)", systemImage: "xmark.circle")
-                }
-            }
-
-        case .revoked:
-            // Deliberately not the same call as the `.watch` button above: the
-            // watch has already been sent the revoke, so there is nothing to
-            // wait for and a `sendReclaim()` would ship a second, contradictory
-            // instruction. Two identical-looking buttons doing materially
-            // different things was the trap, so this one says the smaller thing
-            // it actually does.
-            Button {
-                model.reclaimToPhone()
-            } label: {
-                Label("Use the card on this iPhone again", systemImage: "iphone")
-            }
-
-        default:
-            // Used to be a dead end - a row saying "Unknown" and no way out.
-            // The reclaim is the safe reset: it writes PHONE locally and sends
-            // nothing to anyone.
-            Button {
-                model.reclaimToPhone()
-            } label: {
-                Label("Use the card on this iPhone again", systemImage: "iphone")
-            }
-        }
-    }
-
-    /// The diagnostics, behind a disclosure. None of it is a health signal and
-    /// none of it is presented as one.
-    @ViewBuilder
-    private var watchDetails: some View {
-        LabeledContent("Watch app") {
-            if !connectivity.hasActivatedSession {
-                StatusPill(text: L("Checking"), color: .secondary)
-            } else if !connectivity.isWatchPaired {
-                StatusPill(text: L("No watch paired"), systemImage: "applewatch.slash", color: .secondary)
-            } else if connectivity.isWatchAppInstalled {
-                StatusPill(text: L("Installed"), systemImage: "applewatch", color: .green)
-            } else {
-                StatusPill(text: L("Not installed"), systemImage: "applewatch.slash", color: .orange)
-            }
-        }
-
-        LabeledContent("Watch app open now") {
-            // No colour. "No" is the normal, healthy reading for a watch on a
-            // wrist - reachability is only true while the watch app is
-            // frontmost - and the old green/grey pair dressed the ordinary case
-            // up as a fault.
-            connectivity.isWatchReachable ? Text("Yes") : Text("No")
-                .foregroundStyle(.secondary)
-        }
-
-        LabeledContent("Last watch contact") {
-            if let seen = connectivity.lastWatchContactAt {
-                Text(seen, format: .relative(presentation: .named))
-            } else {
-                Text("Not yet").foregroundStyle(.secondary)
-            }
-        }
-
-        LabeledContent("Card sent to watch") {
-            // Both facts survive a relaunch now - the contact stamp in the
-            // transfer state, the send time in UserDefaults - and both are
-            // forgotten on sign-out, because they describe an account's watch
-            // and not this phone's.
-            if let synced = connectivity.lastSyncedAt {
-                Text(synced, format: .dateTime.day().month().hour().minute())
-            } else {
-                Text("Not yet").foregroundStyle(.secondary)
-            }
-        }
-
-        Text("\"Watch app open now\" is only yes while OpenMultisport is on screen on the watch. Checking in from your wrist does not need it.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
     }
 
     /// Applies the language before the tree is rebuilt.
@@ -513,39 +578,48 @@ struct SettingsScreen: View {
                 Localization.preference = picked.isEmpty ? nil : picked
                 Localization.apply()
                 languageRevision += 1
+                // Straight to the wrist, not with the next card sync - which
+                // never comes while the card is set up elsewhere.
+                connectivity.sendPreferences()
             }
         )
     }
 
-    /// Why the transfer is unavailable, or nil when it is fine. See
-    /// `TransferBlock`, which the Card screen and the progress sheet share.
-    private var transferBlock: TransferBlock? {
-        TransferBlock.current(model: model, connectivity: connectivity)
-    }
-
     // MARK: - Device registration
 
-    @ViewBuilder
-    /// The region's own public pages, the way the official app links them:
-    /// about, FAQ, terms and privacy, each on the national site the account
-    /// belongs to. Rows exist only where the address has been verified.
+    /// Who made this, where to get help, and whose app it is not. The
+    /// provider's own pages are deliberately not linked from here: this is
+    /// not the provider's app, and a row of their links made it look like one.
     private var aboutSection: some View {
-        Section("About MultiSport") {
-            if let region = CoreEnvironment.regions.first(where: { $0.code == CoreEnvironment.region }) {
-                if let url = URL(string: region.aboutUrl), !region.aboutUrl.isEmpty {
-                    Link(destination: url) { Label("About MultiSport", systemImage: "info.circle") }
-                }
-                if let url = URL(string: region.faqUrl), !region.faqUrl.isEmpty {
-                    Link(destination: url) { Label("Frequently asked questions", systemImage: "questionmark.circle") }
-                }
-                if let url = URL(string: region.termsUrl), !region.termsUrl.isEmpty {
-                    Link(destination: url) { Label("Terms of use", systemImage: "doc.text") }
-                }
-                if let url = URL(string: region.privacyUrl), !region.privacyUrl.isEmpty {
-                    Link(destination: url) { Label("Privacy policy", systemImage: "hand.raised") }
-                }
+        Section {
+            LabeledContent(L("Version")) {
+                Text(verbatim: Self.appVersion)
             }
+            // Seven taps on the version open the developer settings, the way
+            // a phone's build number does.
+            .contentShape(Rectangle())
+            .onTapGesture(perform: countVersionTap)
+            if let url = URL(string: Self.supportURL) {
+                Link(destination: url) { Label("Support and FAQ", systemImage: "questionmark.circle") }
+            }
+            if let url = URL(string: Self.privacyURL) {
+                Link(destination: url) { Label("Privacy policy", systemImage: "hand.raised") }
+            }
+        } header: {
+            Text("About")
+        } footer: {
+            Text("\(Brand.name) is an independent app and is not affiliated with, endorsed by or connected to \(CoreEnvironment.provider.displayName) or its operators. \(CoreEnvironment.provider.displayName) is a trademark of its owner. Cards from any gym or provider can be added as a QR code or barcode.")
         }
+    }
+
+    private static let supportURL = "https://vvlasy.github.io/open-multisport/support"
+    private static let privacyURL = "https://vvlasy.github.io/open-multisport/privacy"
+
+    private static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
     }
 
     private var registrationSection: some View {
@@ -714,45 +788,37 @@ struct SettingsScreen: View {
     @ViewBuilder
     private var developerSection: some View {
         Section {
-            Picker("Backend", selection: $provider) {
-                ForEach(ProviderChoice.allCases, id: \.self) { choice in
-                    Text(choice.displayName).tag(choice)
+            // Each account card type's own developer settings - its backend
+            // above all - on its page, added or not.
+            ForEach(CardTypes.accounts) { type in
+                NavigationLink(value: type.id) {
+                    HStack(spacing: 12) {
+                        type.badge(size: 30)
+                        Text(verbatim: type.name)
+                        Spacer()
+                        if case .account(let provider) = type.origin {
+                            Text(CoreEnvironment.backend(for: provider).displayName)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
-            .onChange(of: provider) { _, newValue in
-                CoreEnvironment.provider = newValue
-                model.replaceClient(CoreEnvironment.rebuildClient())
-                Task { await model.load() }
+            .id(backendRevision)
+
+            // What the app is, what state each card is in and the recent
+            // server calls, as a text file to send to whoever is helping:
+            // field names and kinds only, nothing personal. See DebugExport.
+            Button("Export debug info") {
+                debugReport = (try? DebugExport.write(model: model)).map(DebugReportFile.init(url:))
             }
 
-            Picker("Login device id", selection: $loginDeviceMode) {
-                Text("Generate new").tag("generate")
-                Text("Copy from server").tag("copy")
-            }
-            .onChange(of: loginDeviceMode) { _, _ in
-                // The binding records an id whose meaning depends on the mode:
-                // in generate mode it is *this* install, in copy mode it is the
-                // registered one. Carried across a switch it can never match
-                // again, and the card would stay blocked for good.
-                model.client.clearDeviceBinding()
-                model.replaceClient(CoreEnvironment.rebuildClient())
-                Task { await model.load(forceRefresh: true) }
-            }
+            // The start-up screen about location and notifications shows
+            // once; this brings it back, to see it or to check a change.
+            Button("Show the start-up screen again") { permissionsIntroDone = false }
 
-            Picker("Photo status override", selection: photoStatusOverrideSelection) {
-                Text("Server's answer").tag("")
-                Text("Approved").tag("VERIFIED")
-                Text("In review").tag("UNVERIFIED")
-                Text("Re-verification").tag("REVERIFICATION")
-                Text("Rejected").tag("REJECTED")
-            }
-
-            Button {
-                showCardSetup = true
-            } label: {
-                Label("Run card setup again", systemImage: "arrow.triangle.2.circlepath")
-            }
-            .tint(.orange)
+            // The first screen of a fresh install, with the wallet left as
+            // it is: a button there leads back to the cards.
+            Button("Show the welcome screen (keeps your cards)") { welcomePreview = true }
 
             Button("Hide developer settings") { developerMode = false }
 
@@ -762,7 +828,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Developer")
         } footer: {
-            Text("The photo status override applies to every screen and the watch until it is set back to the server's answer.")
+            Text("Each card type keeps its own developer settings: open it above.")
         }
         .confirmationDialog(
             "Reset app to first install",
@@ -791,7 +857,6 @@ struct SettingsScreen: View {
             Text("Erases the account, card, caches and every setting on this iPhone, tells the watch to clear itself, and closes the app. The next launch behaves like a fresh install. The server is not touched.")
         }
 
-        demoBackendSection
     }
 
     /// Plays the server, so every state the real one can put the app in is
@@ -799,7 +864,7 @@ struct SettingsScreen: View {
     /// on none, photo in review, photo turned down.
     @ViewBuilder
     private var demoBackendSection: some View {
-        if provider == .demo {
+        if CoreEnvironment.isDemo {
             Section {
                 LabeledContent("Card") {
                     Text(DemoBackend.shared.describe(localInstallationId: CoreEnvironment.deviceId))
@@ -896,6 +961,129 @@ struct SettingsScreen: View {
         }
     }
 
+    // MARK: - Card type developer settings
+
+    /// The account types with no card in the wallet.
+    private var missingAccountTypes: [CardType] {
+        CardTypes.accounts.filter { type in !model.walletEntries.contains { $0.type.id == type.id } }
+    }
+
+    /// A card type's page when it has no card here yet: its developer
+    /// settings, and the way to add it.
+    private func cardTypePage(_ type: CardType, provider: ProviderChoice) -> some View {
+        Form {
+            Section {
+                Button {
+                    path.removeAll()
+                    onAddMembership?(provider)
+                } label: {
+                    Label("Add \(type.name) card", systemImage: "plus.circle")
+                }
+                .disabled(onAddMembership == nil)
+            }
+
+            cardTypeDeveloperSections(provider)
+        }
+        .navigationTitle(type.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// One card type's developer settings: which server it talks to, and -
+    /// for the account in use - the tools that act on its session.
+    @ViewBuilder
+    private func cardTypeDeveloperSections(_ provider: ProviderChoice) -> some View {
+        let isActive = CoreEnvironment.provider == provider
+        // Device binding, photo and SMS setup are MultiSport's alone, on its
+        // own server and on its demo.
+        let hasAccountTools = isActive && provider == .multisport
+        Section {
+            Picker("Backend", selection: backendBinding(for: provider)) {
+                ForEach(CardBackend.allCases, id: \.self) { backend in
+                    Text(backend.displayName).tag(backend)
+                }
+            }
+
+            if hasAccountTools {
+                Picker("Login device id", selection: $loginDeviceMode) {
+                    Text("Generate new").tag("generate")
+                    Text("Copy from server").tag("copy")
+                }
+                .onChange(of: loginDeviceMode) { _, _ in
+                    // The binding records an id whose meaning depends on the mode:
+                    // in generate mode it is *this* install, in copy mode it is the
+                    // registered one. Carried across a switch it can never match
+                    // again, and the card would stay blocked for good.
+                    model.client.clearDeviceBinding()
+                    model.replaceClient(CoreEnvironment.rebuildClient())
+                    Task { await model.load(forceRefresh: true) }
+                }
+
+                Picker("Photo status override", selection: photoStatusOverrideSelection) {
+                    Text("Server's answer").tag("")
+                    Text("Approved").tag("VERIFIED")
+                    Text("In review").tag("UNVERIFIED")
+                    Text("Re-verification").tag("REVERIFICATION")
+                    Text("Rejected").tag("REJECTED")
+                }
+
+                Button {
+                    showCardSetup = true
+                } label: {
+                    Label("Run card setup again", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .tint(.orange)
+            }
+        } header: {
+            HStack {
+                Text("Developer")
+                Spacer()
+                DeveloperBadge()
+            }
+        } footer: {
+            if hasAccountTools {
+                Text("Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server's answer.")
+            } else {
+                Text("Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in.")
+            }
+        }
+        .id(backendRevision)
+
+        if isActive, provider == .multisport {
+            demoBackendSection
+        }
+    }
+
+    /// A type's backend; changing the one in use rebuilds the client onto
+    /// the other server and loads whatever account is kept there.
+    private func backendBinding(for provider: ProviderChoice) -> Binding<CardBackend> {
+        Binding(
+            get: { _ = backendRevision; return CoreEnvironment.backend(for: provider) },
+            set: { backend in
+                guard backend != CoreEnvironment.backend(for: provider) else { return }
+                CoreEnvironment.setBackend(backend, for: provider)
+                backendRevision += 1
+                if CoreEnvironment.provider == provider {
+                    model.replaceClient(CoreEnvironment.rebuildClient())
+                    Task { await model.load(forceRefresh: true) }
+                }
+            }
+        )
+    }
+
+    @State private var versionTaps = 0
+
+    private func countVersionTap() {
+        guard !developerMode else { return }
+        versionTaps += 1
+        if versionTaps >= 7 {
+            versionTaps = 0
+            developerMode = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        } else if versionTaps >= 4 {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+    }
+
     private func countDeveloperTap() {
         guard !developerMode else { return }
         developerTaps += 1
@@ -922,110 +1110,16 @@ struct SettingsScreen: View {
         connectivity.reconcile(snapshot)
     }
 
-    /// Why the transfer button is unavailable, or nil when it is fine.
-    private var transferBlockedReason: String? {
-        if !connectivity.isWatchAppInstalled {
-            return "Install the watch app first: open the Watch app on this iPhone and turn on OpenMultisport."
-        }
-        // Deliberately no reachability requirement. The hand-off is queued and
-        // guaranteed, and custody only moves when the watch confirms - so
-        // starting it with the watch asleep is safe, and the progress sheet is
-        // where the "open the app on your watch" prompt lives. Only the two
-        // genuinely impossible cases stay disabled.
-        if model.snapshot == nil {
-            return "No card loaded yet. Pull to refresh on the Check in tab."
-        }
-        if model.needsCardSetup {
-            return model.isRegisteredElsewhere
-                ? "The card is registered to another device, so there is no code to put on the watch. Set it up on this iPhone first."
-                : "The card is not set up on this iPhone yet, so there is no code to transfer."
-        }
-        return nil
-    }
-
-    private func performTransfer() {
-        guard let snapshot = model.snapshot, !model.needsCardSetup else { return }
-        // Pins the card to this watch. Null when it has not checked in yet;
-        // the first check-in after the transfer fills it in.
-        // Custody is not flipped here. `PhoneConnectivity` moves it only when
-        // the watch confirms delivery - until then the card stays usable on
-        // this phone, so a hand-off that never lands cannot strand it.
-        let creds = model.client.storedCredentialsJson() ?? ""
-        connectivity.sendTransfer(snapshot: snapshot, credentialsJson: creds)
-    }
-
-    /// Signing out has to take the card off the watch too: the watch holds
-    /// credentials of its own, and leaving a usable card on a wrist after the
-    /// account has been signed out on the phone is the one thing the custody
-    /// rules exist to prevent.
+    /// Signing out has to take the card off the watch too: leaving a usable
+    /// card on a wrist after the account has been signed out on the phone
+    /// would show a code for nobody.
     private func signOut() async {
         // The watch is told by `model.willSignOut`, which every sign-out path
         // goes through - and it is told the account is gone rather than that
-        // the card was revoked, so it clears itself instead of sitting there
+        // the card is elsewhere, so it clears itself instead of sitting there
         // explaining a card that no longer has an owner. `client.signOut()`
-        // resets local custody, so signing in again starts clean.
+        // forgets the custody stamp, so signing in again starts clean.
         await model.signOut()
-    }
-
-    private func performRevoke() {
-        model.revokeFromWatch()
-        connectivity.sendRevoke(reason: WatchSync.shared.REASON_WITHDRAWN)
-    }
-
-    private func performReclaim() {
-        // Local custody flips at once - the phone is the authority, and making
-        // it wait on a watch that might be in a drawer is how someone ends up
-        // with a card they cannot use anywhere. The sheet then waits for the
-        // watch to confirm it has let go, which is the part worth watching.
-        model.reclaimToPhone()
-        connectivity.sendReclaim()
-    }
-
-    private func loadConsents() async {
-        guard !consentsLoaded else { return }
-        guard let result = try? await model.client.loadNotificationConsents(),
-              let consents = result.successOrNull as? NotificationConsents else { return }
-        marketingConsent = consents.marketing
-        systemConsent = consents.system
-        consentsLoaded = true
-    }
-
-    private enum Consent { case marketing, system }
-
-    /// Writes the consents, and puts the switch back if the server refused.
-    ///
-    /// It used to be `_ = try? await ...`, which discarded the result twice
-    /// over: the client turns a failure into an `Outcome` rather than a throw,
-    /// so `try?` catches nothing and `_ =` drops the value. A 500 left the
-    /// switch showing a decision the account never took - which is worse than
-    /// no switch, because it reads as saved.
-    private func saveConsents(revertingTo previous: Bool, _ which: Consent) {
-        guard consentsLoaded else { return }
-        Task {
-            consentError = nil
-            // Boxed: the parameters are Kotlin `Boolean?`, so a caller that is
-            // not recording a decision can pass nil and leave the stored
-            // consent alone. This screen is recording one, so it sends both.
-            // Both, always: this screen is recording a decision, and a decision
-            // is both switches. The client no longer takes a half-set pair.
-            let result = try? await model.client.setNotificationConsents(
-                marketing: marketingConsent,
-                system: systemConsent
-            )
-            guard let result, result.isSuccess else {
-                consentsLoaded = false
-                switch which {
-                case .marketing: marketingConsent = previous
-                case .system: systemConsent = previous
-                }
-                consentsLoaded = true
-                // `Outcome` bridges with `isSuccess` but no message accessor;
-                // the words live on the Failure case.
-                consentError = (result as? OutcomeFailure)?.message
-                    ?? L("Could not save that. Check your connection and try again.")
-                return
-            }
-        }
     }
 
     /// Which install the card is registered to, as far as this device knows

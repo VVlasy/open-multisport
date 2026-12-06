@@ -1,3 +1,4 @@
+import UIKit
 import Combine
 import Foundation
 import Shared
@@ -30,6 +31,19 @@ final class CardModel: ObservableObject {
         case failed(String)
     }
 
+    /// The person's own cards - typed or scanned in, no account behind them.
+    /// Loaded once from the Keychain and kept here; every change is written
+    /// through. The watch does not get these yet - see the wallet screen.
+    @Published private(set) var localCards: [LocalCard] = []
+
+    /// The account cards signed in besides the one in use, each with the card
+    /// it last showed. Several accounts live side by side, each in its own
+    /// namespace; one at a time is live here - its client, its watch mirror,
+    /// its alerts - and opening another card makes that one live.
+    @Published private(set) var otherAccounts: [ProviderChoice] = []
+    @Published private(set) var otherSnapshots: [ProviderChoice: CardSnapshot] = [:]
+    private let localCardStore = CoreEnvironment.localCards()
+
     private(set) var client: OpenMultisportClient
     private var ticker: Timer?
 
@@ -38,6 +52,47 @@ final class CardModel: ObservableObject {
         if let cached = client.cachedSnapshot() {
             apply(cached)
         }
+        localCards = localCardStore.list()
+        refreshOtherAccounts()
+    }
+
+    /// True once there is anything to show: a provider account, or a card of
+    /// the person's own. Until then the welcome screen stands in for the wallet.
+    var hasCards: Bool { isSignedIn || !otherAccounts.isEmpty || !localCards.isEmpty }
+
+    /// Re-reads which other accounts are signed in, and their cards.
+    func refreshOtherAccounts() {
+        let active = CoreEnvironment.provider
+        let others = CoreEnvironment.keepsAccountsApart
+            ? ProviderChoice.allCases.filter { $0 != active && CoreEnvironment.isSignedIn($0) }
+            : []
+        otherAccounts = others
+        otherSnapshots = Dictionary(uniqueKeysWithValues: others.compactMap { type in
+            CoreEnvironment.storedSnapshot(for: type).map { (type, $0) }
+        })
+    }
+
+    /// Makes another account card the live one: its client, its code, its
+    /// watch mirror. The one that was live stays signed in, in its own
+    /// namespace, and is a tile in the wallet like any other.
+    func activate(_ provider: ProviderChoice) {
+        guard provider != CoreEnvironment.provider else { return }
+        // A signed-in account still in the old shared layout would be moved
+        // under the other type by its client: keep it where it is.
+        guard CoreEnvironment.keepsAccountsApart || !isSignedIn else { return }
+        CoreEnvironment.provider = provider
+        replaceClient(CoreEnvironment.rebuildClient())
+        Task { await load() }
+    }
+
+    func saveLocalCard(_ card: LocalCard) {
+        localCardStore.save(card: card)
+        localCards = localCardStore.list()
+    }
+
+    func deleteLocalCard(id: String) {
+        localCardStore.delete(id: id)
+        localCards = localCardStore.list()
     }
 
     deinit {
@@ -47,25 +102,9 @@ final class CardModel: ObservableObject {
 
     var isSignedIn: Bool { client.isSignedIn }
 
-    var cardLocation: CardLocation { client.cardLocation }
-
-    var isCardOnWatch: Bool { client.cardLocation == .watch }
-
-    var canRevokeFromWatch: Bool { client.canRevokeAfterDisconnect() }
-
-    func transferToWatch(watchDeviceId: String?) {
-        client.transferToWatch(watchDeviceId: watchDeviceId)
-        objectWillChange.send()
-    }
-
     /// True once the card has been activated on some other device, which
     /// retires this phone and its watch together.
     var isDeviceSuperseded: Bool { client.isDeviceSuperseded }
-
-    /// The device that took over, for telling the user what happened.
-    var supersededByDeviceId: String? {
-        client.readDeviceBinding().supersededByInstallationId
-    }
 
     /// True when there is no usable code here and the card has to be claimed on
     /// this device - either the server has no virtual access registered at all,
@@ -88,7 +127,7 @@ final class CardModel: ObservableObject {
 
     /// True while the server has said something unfinished about the photo -
     /// pending, re-verification, or rejected. The watch refuses to draw a code
-    /// in any of these, so they gate the hand-off too.
+    /// in any of these.
     var isPhotoUnvalidated: Bool {
         switch snapshot?.photoVerificationStatus?.name {
         case "REJECTED", "UNVERIFIED", "REVERIFICATION": return true
@@ -113,16 +152,6 @@ final class CardModel: ObservableObject {
     var isRegisteredElsewhere: Bool {
         guard let snapshot else { return isDeviceSuperseded }
         return isDeviceSuperseded && !client.cardNeedsSetup(snapshot: snapshot)
-    }
-
-    func reclaimToPhone() {
-        client.reclaimToPhone()
-        objectWillChange.send()
-    }
-
-    func revokeFromWatch() {
-        client.revokeFromWatch()
-        objectWillChange.send()
     }
 
     /// The account the current snapshot belongs to, for anything stored per
@@ -218,7 +247,7 @@ final class CardModel: ObservableObject {
         // Only while there is a code here a reader could have refused, and
         // never two requests in flight at once.
         guard !isCheckingFailedVisit, failedVisit == nil, code != nil,
-              !needsCardSetup, !isDeviceSuperseded, !isCardOnWatch else { return }
+              !needsCardSetup, !isDeviceSuperseded else { return }
         isCheckingFailedVisit = true
         defer { isCheckingFailedVisit = false }
         guard let refused = try? await client.fetchFailedVisit() else { return }
@@ -253,6 +282,7 @@ final class CardModel: ObservableObject {
     var isLiveCode: Bool {
         guard let credential = snapshot?.credential else { return false }
         if credential is CheckInCredentialMultisport { return true }
+        if credential is CheckInCredentialMaxFitness { return true }
         if let rotating = credential as? CheckInCredentialRotating { return rotating.periodSeconds <= 2 }
         return false
     }
@@ -331,6 +361,7 @@ final class CardModel: ObservableObject {
 
         if let fresh = result.snapshot {
             apply(fresh)
+            await adoptMemberPhoto()
         } else if result.requiresSignIn {
             status = .needsSignIn
         } else if result.isOffline, snapshot != nil {
@@ -348,7 +379,8 @@ final class CardModel: ObservableObject {
         // account and no SMS - and the demo, unlike developer mode, is dressed
         // to look like production while they are in it.
         if CoreEnvironment.isReviewLogin(email: identifier, password: secret) {
-            CoreEnvironment.provider = .demo
+            CoreEnvironment.provider = .multisport
+            CoreEnvironment.setBackend(.demo, for: .multisport)
             CoreEnvironment.isReviewMode = true
             replaceClient(CoreEnvironment.rebuildClient())
             DemoBackend.shared.reset()
@@ -356,7 +388,7 @@ final class CardModel: ObservableObject {
             // A normal sign-in after a review session takes the app back to the
             // real backend, so a shared simulator is not stuck in demo.
             CoreEnvironment.isReviewMode = false
-            CoreEnvironment.provider = .multisport
+            CoreEnvironment.setBackend(.live, for: .multisport)
             replaceClient(CoreEnvironment.rebuildClient())
         }
 
@@ -415,7 +447,7 @@ final class CardModel: ObservableObject {
         willSignOut?()
         if CoreEnvironment.isReviewMode {
             CoreEnvironment.isReviewMode = false
-            CoreEnvironment.provider = .multisport
+            CoreEnvironment.setBackend(.live, for: .multisport)
         }
         // A load still in flight belongs to the session being torn down;
         // bumping the generation makes its result land in the bin instead of
@@ -429,8 +461,13 @@ final class CardModel: ObservableObject {
         try? await client.signOut()
         // Match the official app: a signed-out install keeps no device identity
         // and no face. Drop the local device id (so the next login mints a fresh
-        // one) and the cached avatar, phone- and watch-side.
-        CoreEnvironment.clearDeviceId()
+        // one) and the cached avatar, phone- and watch-side. The device id is
+        // MultiSport's - the installation it registers the card to - so it goes
+        // only with a MultiSport account; another service signing out must not
+        // knock MultiSport's card off this phone.
+        if CoreEnvironment.provider == .multisport {
+            CoreEnvironment.clearDeviceId()
+        }
         AvatarStore.delete(for: providerId)
         WatchAvatar.Cache.delete(for: providerId)
 
@@ -443,12 +480,45 @@ final class CardModel: ObservableObject {
         // launch happened to build a client that agreed with itself.
         replaceClient(CoreEnvironment.rebuildClient())
         status = .needsSignIn
+        // Another account still signed in takes over as the live one.
+        if let next = otherAccounts.first {
+            activate(next)
+        }
     }
 
     /// Replaces the underlying client (e.g. after switching provider in Settings).
+    /// Bumped when the stored face changes, so what shows it draws again.
+    @Published private(set) var avatarRevision = 0
+    /// True when the stored face is a photo the service's staff have yet to
+    /// approve; what shows it marks it so.
+    @Published private(set) var memberPhotoAwaitingApproval = false
+    /// Which inline photo was last stored, so the same one is not decoded and
+    /// written again on every refresh.
+    private var memberPhotoSignature: Int?
+
+    /// A service that sends the member's photo with the profile, rather than
+    /// a link to it, has it kept as the card's stored face - the same file a
+    /// photo set by hand goes in. Does nothing for every other service.
+    private func adoptMemberPhoto() async {
+        let source = client
+        guard let base64 = try? await source.memberPhotoBase64(), source === client else { return }
+        let waiting = (try? await source.isMemberPhotoAwaitingApproval())?.boolValue ?? false
+        guard source === client else { return }
+        if memberPhotoAwaitingApproval != waiting { memberPhotoAwaitingApproval = waiting }
+        let signature = base64.hashValue
+        guard signature != memberPhotoSignature,
+              let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+              let image = UIImage(data: data) else { return }
+        memberPhotoSignature = signature
+        AvatarStore.save(image, for: client.providerId, account: accountId)
+        avatarRevision += 1
+    }
+
     func replaceClient(_ newClient: OpenMultisportClient) {
         ticker?.invalidate()
         ticker = nil
+        memberPhotoSignature = nil
+        memberPhotoAwaitingApproval = false
         loadGeneration += 1
         hasAnnouncedElsewhere = false
         hasOfferedSetup = false
@@ -460,6 +530,7 @@ final class CardModel: ObservableObject {
         } else {
             status = client.isSignedIn ? .idle : .needsSignIn
         }
+        refreshOtherAccounts()
     }
 
     var codeRefreshInterval: TimeInterval { isLiveCode ? Self.liveCodeInterval : 1 }

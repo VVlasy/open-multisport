@@ -6,35 +6,119 @@ import WatchKit
 import UIKit
 #endif
 
-/// Chooses the provider and builds the client both apps use.
+/// The account services a card can come from - one card type each - and so
+/// the client both apps build.
 ///
-/// `DemoProvider` is the default so the app runs, and the watch can be
-/// developed and demoed, before the real API has been captured. Switch to
-/// `.multisport` once `MultisportEndpoints` is filled in - see docs/SNIFFING.md.
+/// Whether a type talks to its real server or to the built-in demo is a
+/// separate, per-type developer setting: see `CardBackend`.
 enum ProviderChoice: String, CaseIterable {
-    case demo
     case multisport
+    case maxfitness
 
     var displayName: String {
         switch self {
-        case .demo: return "Demo"
         case .multisport: return "MultiSport"
+        case .maxfitness: return "Max Fitness"
+        }
+    }
+
+    /// True when adding this card needs a region picked first. MultiSport's API
+    /// paths carry a country; Max Fitness and Demo have none, so they sign in
+    /// straight away.
+    var needsRegion: Bool { self == .multisport }
+}
+
+/// Which server a card type talks to: its own, or the demo built into the
+/// app, which plays every state the real one can put the app in.
+enum CardBackend: String, CaseIterable {
+    case live
+    case demo
+
+    var displayName: String {
+        switch self {
+        case .live: return L("Live")
+        case .demo: return L("Demo")
         }
     }
 }
 
 enum CoreEnvironment {
 
-    /// Change this (or the stored preference) once the API is mapped.
+    /// The account card in use: one account at a time for now.
     static var provider: ProviderChoice {
         get {
-            // The real backend by default: demo was the right default while
-            // the API was unmapped, and is a developer tool now that it is.
-            guard let raw = UserDefaults.standard.string(forKey: "provider"),
-                  let choice = ProviderChoice(rawValue: raw) else { return .multisport }
-            return choice
+            guard let raw = UserDefaults.standard.string(forKey: "provider") else { return .multisport }
+            if let choice = ProviderChoice(rawValue: raw) { return choice }
+            // "demo" was a provider of its own before the backend became a
+            // per-type setting: it was MultiSport-shaped, so it becomes
+            // MultiSport on the demo backend, keeping its signed-in account.
+            if raw == "demo" {
+                UserDefaults.standard.set(ProviderChoice.multisport.rawValue, forKey: "provider")
+                setBackend(.demo, for: .multisport)
+            }
+            return .multisport
         }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "provider") }
+    }
+
+    /// Live or demo, per card type, so MultiSport can stay on the demo while
+    /// Max Fitness talks to its real server, say. Live unless changed in the
+    /// developer settings.
+    static func backend(for type: ProviderChoice) -> CardBackend {
+        UserDefaults.standard.string(forKey: "backend.\(type.rawValue)").flatMap(CardBackend.init) ?? .live
+    }
+
+    static func setBackend(_ backend: CardBackend, for type: ProviderChoice) {
+        UserDefaults.standard.set(backend.rawValue, forKey: "backend.\(type.rawValue)")
+    }
+
+    /// The account card in use is on the demo backend.
+    static var isDemo: Bool { backend(for: provider) == .demo }
+
+    /// Where a type's account is kept, per backend, so a demo sign-in sits
+    /// beside the real one and switching back finds the real one still there.
+    /// MultiSport's demo keeps "demo", the namespace the demo had as a
+    /// provider of its own.
+    static func storageId(for type: ProviderChoice, backend: CardBackend) -> String {
+        let id = CardTypes.type(for: type).id
+        switch backend {
+        case .live: return id
+        case .demo: return type == .multisport ? "demo" : "\(id)-demo"
+        }
+    }
+
+    /// True once the store keeps each account under its own namespace - see
+    /// `ProviderStorage`. Until the one-time move has happened (or while it
+    /// keeps failing) there is a single account in the old, shared layout,
+    /// and opening another type would move that account under it - so no
+    /// second account is offered until this holds.
+    static var keepsAccountsApart: Bool {
+        KeychainSecureStore().read(key: ProviderStorage.shared.LAYOUT_KEY) == ProviderStorage.shared.LAYOUT_PER_PROVIDER
+    }
+
+    /// Whether a type has an account signed in on its current backend, read
+    /// from its own namespace without building a client for it.
+    static func isSignedIn(_ type: ProviderChoice) -> Bool {
+        let key = ProviderStorage.shared.scopedKey(
+            providerId: storageId(for: type, backend: backend(for: type)),
+            key: StoreKeys.shared.SESSION
+        )
+        return KeychainSecureStore().read(key: key) != nil
+    }
+
+    /// The card a type's account last showed, cached in its own namespace:
+    /// what the wallet draws for an account that is not the one in use.
+    static func storedSnapshot(for type: ProviderChoice) -> CardSnapshot? {
+        let key = ProviderStorage.shared.scopedKey(
+            providerId: storageId(for: type, backend: backend(for: type)),
+            key: StoreKeys.shared.SNAPSHOT
+        )
+        return KeychainSecureStore().read(key: key).flatMap { SnapshotCodec.shared.decode(text: $0) }
+    }
+
+    /// Every namespace any type's account can be kept under.
+    static var allStorageIds: [String] {
+        ProviderChoice.allCases.flatMap { type in CardBackend.allCases.map { storageId(for: type, backend: $0) } }
     }
 
     /// The MultiSport region (country) the user picked. Nil until first launch.
@@ -46,8 +130,6 @@ enum CoreEnvironment {
         get { UserDefaults.standard.string(forKey: "region") }
         set { UserDefaults.standard.set(newValue, forKey: "region") }
     }
-
-    static var hasSelectedRegion: Bool { region != nil }
 
     // MARK: - App Review access
 
@@ -64,6 +146,7 @@ enum CoreEnvironment {
     }
 
     /// True while the app is standing in the Demo backend for App Review.
+    /// App Review uses MultiSport on the demo backend.
     ///
     /// It is Demo underneath, but must not *look* like the developer demo: no
     /// "the code is 123456" hints, no demo callouts. This flag is what the
@@ -106,14 +189,39 @@ enum CoreEnvironment {
         return created
     }
 
-    static func makeClient() -> OpenMultisportClient {
-        let sportsProvider: SportsProvider
-        switch provider {
-        case .demo:
-            sportsProvider = DemoProvider(clock: SystemClock.shared, thisInstallationId: deviceId)
+    /// The service behind a card type, on the backend chosen for it - Live
+    /// or Demo. The live account's client is built on it; a map asks any
+    /// type's for its places, which need no account.
+    static func sportsProvider(for type: ProviderChoice) -> SportsProvider {
+        if backend(for: type) == .demo {
+            // Each type's demo plays an account shaped like the real one:
+            // MultiSport's with SMS setup, photo and device binding, Max
+            // Fitness's with just a member id and its encrypted code.
+            switch type {
+            case .multisport:
+                return DemoProvider(clock: SystemClock.shared, thisInstallationId: deviceId)
+            case .maxfitness:
+                return DemoMaxFitnessProvider(clock: SystemClock.shared)
+            }
+        }
+        switch type {
         case .multisport:
             let endpoints = MultisportEndpoints.companion.forCountry(code: region ?? "cz")
-            sportsProvider = MultisportProvider(
+            return MultisportProvider(
+                endpoints: endpoints,
+                api: ApiClient(
+                    baseUrl: endpoints.baseUrl,
+                    userAgent: endpoints.userAgent,
+                    staticHeaders: endpoints.staticHeaders,
+                    enableLogging: false,
+                    timeoutMillis: 20_000,
+                    client: nil
+                ),
+                clock: SystemClock.shared
+            )
+        case .maxfitness:
+            let endpoints = MaxFitnessEndpoints.companion.CZ
+            return MaxFitnessProvider(
                 endpoints: endpoints,
                 api: ApiClient(
                     baseUrl: endpoints.baseUrl,
@@ -126,6 +234,11 @@ enum CoreEnvironment {
                 clock: SystemClock.shared
             )
         }
+    }
+
+    static func makeClient() -> OpenMultisportClient {
+        let backend = backend(for: provider)
+        let sportsProvider = sportsProvider(for: provider)
         // In "generate" mode the client is told this device's own id, so the
         // card is active only once setup has claimed it here. In "copy" mode it
         // stays nil and the client impersonates the registered device.
@@ -134,11 +247,16 @@ enum CoreEnvironment {
         // own registered install, so generate mode behaves there exactly as it
         // does against MultiSport - which is the point of having a demo.
         let localId: String? = loginDeviceMode == "generate" ? deviceId : nil
-        let store = KeychainSecureStore()
+        let keychain = KeychainSecureStore()
         // The demo's "server side" lives in the same Keychain, attached here so
         // a demo registration survives a relaunch the way a real one does. The
         // watch kept its own files and remembered; the phone forgot everything.
-        DemoBackend.shared.attach(store: store)
+        DemoBackend.shared.attach(store: keychain)
+        // Each provider's account under its own keys, so another service's
+        // sign-in can sit beside this one. Opening it moves the single-account
+        // layout of 1.2 and 1.3 under the selected provider, once - see
+        // `ProviderStorage` - before the client reads anything.
+        let store = ProviderStorage.shared.open(store: keychain, providerId: storageId(for: provider, backend: backend))
         return OpenMultisportClient(
             provider: sportsProvider,
             secureStore: store,
@@ -146,6 +264,13 @@ enum CoreEnvironment {
             localInstallationId: localId,
             deviceInfo: deviceInfo
         )
+    }
+
+    /// The person's own cards, in the same Keychain as the session. Not
+    /// cached: the store is a thin reader over the Keychain and `CardModel`
+    /// keeps the list in memory.
+    static func localCards() -> LocalCardStore {
+        LocalCardStore(secureStore: KeychainSecureStore())
     }
 
     /// What the SMS registration calls tell the server about this device.

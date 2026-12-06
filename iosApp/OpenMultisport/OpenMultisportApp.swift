@@ -13,8 +13,10 @@ struct OpenMultisportApp: App {
     /// `Text` resolves its string when it is built, so the tree has to be built
     /// again for a new language to reach the screen.
     @AppStorage("languageRevision") private var languageRevision = 0
-
-    init() { Localization.apply() }
+    init() {
+        Localization.apply()
+        DebugExport.syncTracing()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -25,6 +27,9 @@ struct OpenMultisportApp: App {
                 // do; without this a Czech app formats "2 September" the way
                 // the phone would.
                 .environment(\.locale, Localization.locale)
+                // The MultiSport look is light whatever the phone is set to,
+                // and wears the brand blue; the project's own look follows the
+                // system and the asset catalogue's accent.
                 .id(languageRevision)
                 .task {
                     // The session is already live - `AppDelegate` activated it
@@ -48,8 +53,21 @@ struct OpenMultisportApp: App {
                     connectivity.activate()
                     await model.load()
                 }
+                // Garmin Connect Mobile answering the device picker. A SwiftUI
+                // app runs the scene lifecycle, in which the UIKit delegate's
+                // open-URL method is never called; this is where the URL
+                // lands, on a cold launch too.
+                .onOpenURL { url in
+                    GarminConnectivity.shared.handle(url: url)
+                }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { model.resume() } else { model.suspend() }
+                    if phase == .active {
+                        model.resume()
+                        // The Garmin link, made afresh: see refreshLink.
+                        GarminConnectivity.shared.refreshLink()
+                    } else {
+                        model.suspend()
+                    }
                 }
                 .onReceive(model.$snapshot.compactMap { $0 }) { snapshot in
                     // Handles both halves: sync while the card is on the phone,

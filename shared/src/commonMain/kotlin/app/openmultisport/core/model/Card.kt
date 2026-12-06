@@ -31,7 +31,7 @@ data class DeviceInstallationInfo(
 
 /** Device descriptors the SMS registration calls carry. */
 data class DeviceInfo(
-    val phoneName: String = "OpenMultisport",
+    val phoneName: String = "Phone",
     val osVersionNumber: String = "18.0",
     val phoneBrand: String = "Apple",
     val phoneModel: String = "iPhone",
@@ -95,6 +95,10 @@ data class Card(
     val loyaltyEnabled: Boolean? = null,
     val productCode: String? = null,
     val isVirtualOnly: Boolean? = null,
+    /** Money kept with the service for spending there, in [creditCurrency]; null where there is no such thing. */
+    val credit: Double? = null,
+    /** ISO 4217 code of [credit], e.g. "CZK". */
+    val creditCurrency: String? = null,
 )
 
 /**
@@ -177,6 +181,22 @@ sealed interface CheckInCredential {
         val installationId: String,
         val countryCode: String,
         val countryWindId: Int,
+    ) : CheckInCredential
+
+    /**
+     * My Max Fitness's member QR, built on the device once per second from the
+     * member id and the clock (see [app.openmultisport.core.code.MaxFitnessQr]).
+     *
+     * Like [Multisport] it carries no shared secret of its own - the app key
+     * lives in the code module and every input here is the member's own public
+     * id - so the watch can produce a scannable code with only the clock, which
+     * is why it is offline-forever.
+     */
+    @Serializable
+    @SerialName("maxfitness")
+    data class MaxFitness(
+        override val symbology: Symbology = Symbology.QR,
+        val memberId: String,
     ) : CheckInCredential
 }
 

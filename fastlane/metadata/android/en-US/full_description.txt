@@ -1,13 +1,13 @@
-OpenMultisport puts your gym check-in code where you actually need it: on your wrist.
+Fitnesska keeps every gym card in one place — and puts your check-in code where you actually need it: on your wrist.
 
-Transfer your card to your Wear OS watch and it works on its own — no phone in range required. Raise your wrist at the turnstile, and the code is already there.
+Add any card as a QR code or barcode: photograph it, pick a screenshot, or type the number printed on it. Cards from fitness providers that issue a live code, such as MultiSport, can be added by signing in with your existing account; the code then refreshes on its own.
 
-• On the watch, on its own. Hand the card to your Wear OS watch and check in with a glance. The phone can stay in your bag, or at home.
+• A wallet of cards. Your gym, your pool, your climbing hall, your membership — one stack, tap a card to show it.
+• On the watch, on its own. Your membership card shows on your Wear OS watch too, so you check in with a glance. The phone can stay in your bag, or at home.
 • One tap from the watch face. A Tile shows the code, and a complication puts your card on the face itself.
-• One card, one place. The card lives on one device at a time. Move it to the watch before a workout, bring it back to the phone after — the app keeps both honest, so a code is never live in two places at once.
-• A card that reads at arm's length. The code fills the screen and refreshes on its own, sized to be scanned quickly at a busy desk.
-• Your photo, your card. See the card exactly as reception does — your photo, your number, your plan, and how many visits are left this period.
-• Yours, quietly. Your credentials are kept in the device's secure keystore and go only to the service you signed in to. No analytics, no third-party trackers, nothing sent anywhere else.
+• One card, one place. The membership card lives on one device at a time. Move it to the watch before a workout, bring it back after — a live code is never in two places at once.
+• A card that reads at arm's length. The code fills the screen, bright, sized to be scanned quickly at a busy desk.
+• Yours, quietly. Your cards and credentials are kept in the device's secure store and go only to the service you signed in to. No analytics, no third-party trackers, nothing sent anywhere else.
 • Six languages. English, Čeština, Slovenčina, Български, Hrvatski and Türkçe, switchable in Settings and mirrored to the watch.
 
-OpenMultisport is an independent companion app, not affiliated with or endorsed by the operators of the card service it connects to. Sign in with your existing account.
+Fitnesska is an independent app. It is not affiliated with, endorsed by or connected to MultiSport or its operators, or with any other card provider. MultiSport is a trademark of its owner. You sign in with your own existing account.

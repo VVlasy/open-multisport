@@ -16,9 +16,6 @@
     <string name="watch_refresh">Obnoviť</string>
     <string name="watch_try_again">Skúsiť znova</string>
     <string name="watch_expired">Vypršal</string>
-    <string name="watch_card_on_this_watch">Karta na hodinkách</string>
-    <string name="watch_card_on_phone">Karta na telefón</string>
-    <string name="watch_looking_for_phone">Hľadá sa váš telefón</string>
     <string name="watch_left_this_period">V tomto období zostáva %1$d</string>
     <string name="watch_visits">%1$d návštev</string>
     <string name="watch_photo_rejected_warning">Fotografia zamietnutá — opravte ju na telefón</string>
@@ -27,17 +24,14 @@
     <string name="watch_no_card_signed_out">Odhlásené. Prihláste sa na telefón a karta tu bude znova.</string>
     <string name="watch_signed_out_title">Odhlásené</string>
     <string name="watch_card_elsewhere_title">Karta je na inom zariadení</string>
-    <string name="watch_card_elsewhere_detail">Karta bola aktivovaná na inom zariadení, takže kód z hodiniek by bol odmietnutý. Aktivujte ju znova z telefónu.</string>
     <string name="watch_revoked_elsewhere_detail">Karta bola aktivovaná na inom zariadení — tieto hodinky aj váš telefón sú teraz to staré. Aktivujte ju znova na telefón.</string>
     <string name="watch_revoked_not_set_up_title">Karta zatiaľ nie je aktivovaná</string>
     <string name="watch_revoked_not_set_up_detail">Karta zatiaľ nie je aktivovaná na žiadnom zariadení. Dokončite aktiváciu na telefón a vráti sa sem.</string>
     <string name="watch_revoked_title">Karta odobratá</string>
-    <string name="watch_revoked_detail">Karta už na týchto hodinkách nie je aktívna. Pošlite ju z telefónu a bude tu znova.</string>
-    <string name="watch_phone_away_title">telefón nie je nablízku</string>
+    <string name="watch_revoked_detail">Karta teraz na týchto hodinkách nie je aktívna. Otvorte aplikáciu na telefón a bude tu znova.</string>
     <string name="watch_photo_rejected_title">Fotografia zamietnutá</string>
     <string name="watch_photo_rejected_detail">Fotografia na karte bola zamietnutá. Zmeňte ju na telefón a kód sa sem vráti, len čo bude nová nahraná.</string>
     <string name="watch_photo_pending_title">Fotografia čaká na overenie</string>
     <string name="watch_photo_pending_detail">Fotografia zatiaľ nebola skontrolovaná. Dovtedy používajte kartu na telefón.</string>
-    <string name="watch_on_phone_title">Karta je k dispozícii na telefón</string>
-    <string name="watch_on_phone_detail">Funguje len v dosahu vášho telefónu. Preneste kartu do hodiniek a bude fungovať samostatne.</string>
+    <string name="wallet_title">Karty</string>
 </resources>

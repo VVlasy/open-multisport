@@ -1,0 +1,31 @@
+<strings>
+    <string id="AppName" scope="glance">Fitnesska</string>
+    <string id="NoCard" scope="glance">Nema kartice</string>
+    <string id="NoCardDetail">Prijavite se u aplikaciju Fitnesska na telefonu i kartica će stići ovamo sama.</string>
+    <string id="CardElsewhere">Kartica je na drugom uređaju</string>
+    <string id="CardElsewhereDetail">Kartica je aktivirana na drugom uređaju, pa bi kod s ovog sata bio odbijen. Postavite je ponovno s telefona.</string>
+    <string id="NotSetUp">Kartica još nije postavljena</string>
+    <string id="NotSetUpDetail">Kartica još nije postavljena ni na jednom uređaju. Dovršite postavljanje na telefonu.</string>
+    <string id="CardRemoved" scope="glance">Kartica uklonjena</string>
+    <string id="CardRemovedDetail">Ova kartica više nije aktivna na ovom satu. Otvorite aplikaciju Fitnesska na telefonu da je vratite.</string>
+    <string id="CodeTooLong">Kod se ne može iscrtati</string>
+    <string id="PreparingCode">Priprema koda…</string>
+    <string id="Inactive">Kartica neaktivna</string>
+    <string id="CodeHere">Aktivna · kod na ovom satu</string>
+    <string id="CodeWithheld">Kod zadržan · pogledajte stranicu s kodom</string>
+    <string id="StatusActive">Aktivna</string>
+    <string id="StatusSuspended">Obustavljena</string>
+    <string id="StatusExpired">Istekla</string>
+    <string id="StatusUnknown">Status nepoznat</string>
+    <string id="LeftThisPeriod" scope="glance">Preostalo $1$ u ovom razdoblju</string>
+    <string id="VisitsUsed">$1$ posjeta</string>
+    <string id="PhotoRejected">Fotografija odbijena</string>
+    <string id="PhotoRejectedDetail">Fotografija na vašoj kartici je odbijena. Promijenite je na telefonu i kod se vraća ovamo čim nova bude prihvaćena.</string>
+    <string id="PhotoPending">Fotografija čeka provjeru</string>
+    <string id="PhotoPendingDetail">Vaša fotografija još nije provjerena. Do tada koristite karticu na telefonu.</string>
+    <string id="PhotoRejectedLine">Fotografija odbijena · ispravite na telefonu</string>
+    <string id="PhotoPendingLine">Fotografija čeka provjeru</string>
+    <string id="WaitingForCard">Čekam karticu</string>
+    <string id="WaitingForCardDetail">Otvorite aplikaciju Fitnesska na telefonu dok radi Garmin Connect i kartica će se poslati ovamo.</string>
+    <string id="CardReady" scope="glance">Kartica spremna</string>
+</strings>

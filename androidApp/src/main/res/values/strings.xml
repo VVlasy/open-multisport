@@ -3,20 +3,16 @@
      here; the other five languages are generated from the iOS translations by
      scripts/android-strings.py and land in values-xx/ beside this file. -->
 <resources>
-    <!-- Two words on purpose, as on iOS: launcher search matches by word prefix. -->
-    <string name="app_name" translatable="false">Open Multisport</string>
-    <string name="app_title" translatable="false">OpenMultisport</string>
+    <!-- app_name and app_title come from brand.properties at the repository
+         root, through resValue in build.gradle.kts - not from here. -->
 
-    <string name="tab_card">Card</string>
+    <string name="tab_card">Cards</string>
     <string name="tab_alerts">Alerts</string>
     <string name="tab_settings">Settings</string>
 
     <string name="common_cancel">Cancel</string>
-    <string name="common_close">Close</string>
     <string name="common_done">Done</string>
     <string name="common_ok">OK</string>
-    <string name="common_yes">Yes</string>
-    <string name="common_no">No</string>
     <string name="common_not_yet">Not yet</string>
     <string name="common_today">Today</string>
     <string name="common_try_again">Try again</string>
@@ -24,44 +20,38 @@
     <string name="sign_out">Sign out</string>
     <string name="region">Region</string>
     <string name="change_photo">Change photo</string>
-    <string name="return_to_phone">Return to phone</string>
     <string name="setup_on_this_phone">Set up on this phone</string>
 
-    <!-- Sign in -->
-    <string name="signin_tagline">Your MultiSport code, on your wrist.</string>
+    <!-- Sign in (to a membership provider, when adding its card) -->
+    <string name="signin_subtitle">Sign in with your %1$s account to add its card.</string>
+    <string name="signin_disclaimer">%1$s is an independent app, not affiliated with or endorsed by %2$s. %2$s is a trademark of its owner. Your credentials go only to %2$s\'s own server.</string>
     <string name="signin_email">Email</string>
     <string name="signin_password">Password</string>
     <string name="signin_action">Sign in</string>
-    <string name="signin_no_account">Don\'t have a MultiSport account?</string>
+    <string name="signin_no_account">Don\'t have an account yet?</string>
     <string name="signin_keystore_note">The token is kept in the Android Keystore. Nothing is sent anywhere else.</string>
     <string name="signin_error_rejected">That email or password wasn\'t accepted.</string>
     <string name="signin_error_empty">Enter your email and password.</string>
     <string name="signin_error_rate_limited">Too many attempts. Wait a moment and try again.</string>
-    <string name="signin_error_server">MultiSport\'s server had a problem. Try again shortly.</string>
+    <string name="signin_error_server">The provider\'s server had a problem. Try again shortly.</string>
 
     <!-- Region -->
     <string name="region_select_title">Select region</string>
-    <string name="region_footer">Choose the country your MultiSport account belongs to. It sets the service region for sign-in and your card.</string>
+    <string name="region_footer">Choose the country your membership account belongs to. It sets the service region for sign-in and your card.</string>
     <string name="language_offer_detail">Your card\'s region uses this language. Switch the app to it?</string>
     <string name="language_offer_switch">Switch</string>
     <string name="language_offer_keep">Keep %1$s</string>
 
     <!-- Card -->
-    <string name="card_transfer_link">Transfer to watch</string>
     <string name="card_none_title">No card yet</string>
     <string name="card_none_detail">Pull to refresh once you are signed in.</string>
     <string name="card_updated_at">Updated %1$s</string>
-    <string name="card_on_this_phone">Card on this phone</string>
-    <string name="card_on_watch_title">Card is on your watch</string>
-    <string name="card_on_watch_detail">Check in from your watch — it works on its own, with or without this phone.</string>
     <string name="card_virtual">Virtual</string>
     <string name="card_valid_until">Valid until %1$s</string>
     <string name="card_member_since">Member since %1$s</string>
-    <string name="watch_last_checked_in">Watch last checked in %1$s</string>
     <string name="code_description">Check-in code</string>
     <string name="code_cannot_draw">Cannot draw %1$s here</string>
     <string name="code_expired_refresh">Expired - refresh to get a new code</string>
-    <string name="code_seconds" translatable="false">%1$ds</string>
     <string name="code_new_in">New code in %1$ds</string>
     <string name="code_does_not_expire">This code does not expire</string>
     <string name="status_active">Active</string>
@@ -86,35 +76,7 @@
     <string name="elsewhere_title">Set up virtual card on this device</string>
     <string name="elsewhere_detail">Your card is active on another device. Setting it up here moves it to this phone — the official app stops showing its code until you set it up there again.</string>
 
-    <!-- Custody sheets -->
-    <string name="custody_confirm_title_watch">Transfer card to watch</string>
-    <string name="custody_confirm_title_phone">Return card to phone</string>
-    <string name="custody_confirm_detail_watch">Your watch will show the code instead of this phone, and works on its own — no phone needed.\n\nIf the watch is disconnected for over 48 hours, you can revoke the card from here.</string>
-    <string name="custody_confirm_detail_phone">The card will return to this phone, and the watch will stop showing the code when it next connects.</string>
-    <string name="custody_action_watch">Transfer to watch</string>
-    <string name="custody_action_phone">Return to phone</string>
-    <string name="custody_pending_title_watch">Open the app on your watch</string>
-    <string name="custody_pending_title_phone">Returning your card</string>
-    <string name="custody_pending_detail_watch">The card is handed over the moment your watch receives it. Until it confirms, the card stays right here on this phone — you can close this and it will finish on its own next time the watch connects.</string>
-    <string name="custody_pending_detail_phone">Open OpenMultisport on your watch to finish. The watch stops showing the code as soon as it receives this — it will happen on its own the next time the watch connects.</string>
-    <string name="custody_done_title_watch">Card is on your watch</string>
-    <string name="custody_done_title_phone">Card returned</string>
-    <string name="custody_done_detail_watch">Your watch has confirmed it holds the card, and can check you in on its own.</string>
-    <string name="custody_done_detail_phone">Your watch has confirmed it let go of the card.</string>
-    <string name="transfer_block_no_watch_title">No watch found</string>
-    <string name="transfer_block_no_watch_detail">No Wear OS watch is paired with this phone. Pair one and install OpenMultisport on it to check in from your wrist.</string>
-    <string name="transfer_block_no_app_title">Watch app not installed</string>
-    <string name="transfer_block_no_app_detail">Install the watch app first: open the Play Store on your watch and install OpenMultisport.</string>
-    <string name="transfer_block_no_card_title">No card loaded yet</string>
-    <string name="transfer_block_no_card_detail">Pull to refresh on the Card tab and the transfer becomes available.</string>
-    <string name="transfer_block_elsewhere_title">The card is on another device</string>
-    <string name="transfer_block_elsewhere_detail">The card is registered to another device, so there is no code to put on the watch. Set it up on this phone first.</string>
-    <string name="transfer_block_not_set_up_title">The card is not set up yet</string>
-    <string name="transfer_block_not_set_up_detail">The card is not set up on this phone yet, so there is no code to transfer. Set it up and the transfer becomes available.</string>
-    <string name="transfer_block_photo_rejected_title">Photo rejected</string>
-    <string name="transfer_block_photo_rejected_detail">Your watch would show no code while the photo is rejected. Change the photo on this phone first.</string>
-    <string name="transfer_block_photo_pending_title">Photo not verified yet</string>
-    <string name="transfer_block_photo_pending_detail">Your watch would show no code until the photo has been checked — that happens at reception on your next visit. Transfer the card after that.</string>
+    <!-- Watch status -->
 
     <!-- Photo -->
     <string name="photo_status">Status</string>
@@ -154,7 +116,7 @@
     <string name="setup_confirm">Confirm</string>
     <string name="setup_finish">Finish — claim the card</string>
     <string name="setup_start_again">Start again</string>
-    <string name="setup_caption_real_sms">MultiSport sends a real SMS to this number.</string>
+    <string name="setup_caption_real_sms">Your provider sends a real SMS to this number.</string>
     <string name="setup_caption_code_required">A verification code is required on the next step.</string>
     <string name="setup_caption_photo_required">A photo is part of setting the card up.</string>
     <string name="setup_chip_here">On this phone</string>
@@ -162,7 +124,7 @@
     <string name="setup_chip_not_set_up">Not set up</string>
     <string name="setup_chip_not_here">Not on this phone</string>
     <string name="setup_step_phone">Your phone number</string>
-    <string name="setup_step_phone_detail">The one MultiSport has on file</string>
+    <string name="setup_step_phone_detail">The one your provider has on file</string>
     <string name="setup_step_code">Code from the SMS</string>
     <string name="setup_step_code_detail">Sent to that number</string>
     <string name="setup_step_photo">A photo of your face</string>
@@ -189,7 +151,7 @@
     <string name="setup_callout_elsewhere_lead">Your card is active on another device.</string>
     <string name="setup_callout_elsewhere_body">Setting it up here moves it to this phone — the official app stops showing its code until you set it up there again.</string>
     <string name="setup_callout_moves_lead">From here the card moves to this phone.</string>
-    <string name="setup_callout_moves_body">Your official MultiSport app stops showing its QR until you set it up there again.</string>
+    <string name="setup_callout_moves_body">Your provider\'s official app stops showing its QR until you set it up there again.</string>
     <string name="setup_err_invalid_phone">That phone number wasn\'t accepted.</string>
     <string name="setup_err_sms_limit">Too many SMS requests — try again later.</string>
     <string name="setup_err_device_limit">Device assignment limit reached for this account.</string>
@@ -216,49 +178,23 @@
     <string name="settings_general">General</string>
     <string name="settings_full_brightness">Full brightness on card screen</string>
     <string name="settings_language">Language</string>
+    <string name="multisport_card_number">Card number</string>
+    <string name="multisport_photo_pending">Pending verification</string>
     <string name="settings_phone_language">Phone language</string>
-    <string name="settings_region_footer">The country your MultiSport account belongs to. Changing it signs you out.</string>
-    <string name="consent_marketing">Marketing</string>
-    <string name="consent_system">System</string>
-    <string name="consent_footer">Controls which push notifications the backend sends.</string>
-    <string name="consent_could_not_save">Could not save that. Check your connection and try again.</string>
+    <string name="settings_region_footer">The country your membership account belongs to. Changing it signs you out.</string>
     <string name="settings_photo">Photo</string>
-    <string name="settings_photo_copy_footer">Copy mode: the photo changes only in this app. Nothing is sent to MultiSport, so the server\'s registration stays untouched.</string>
+    <string name="settings_photo_copy_footer">Copy mode: the photo changes only in this app. Nothing is sent to the provider, so the server\'s registration stays untouched.</string>
     <string name="settings_set_avatar_manually">Set avatar manually</string>
     <string name="settings_clear_avatar">Clear stored avatar</string>
-    <string name="settings_watch">Watch</string>
-    <string name="settings_transfer_to_watch">Transfer card to watch</string>
-    <string name="settings_return_to_phone">Return card to phone</string>
-    <string name="settings_revoke_48h">Revoke from watch (48h disconnected)</string>
-    <string name="settings_use_here_again">Use the card on this phone again</string>
-    <string name="settings_connection_details">Connection details</string>
-    <string name="watch_app">Watch app</string>
     <string name="watch_checking">Checking</string>
-    <string name="watch_no_watch_paired">No watch paired</string>
-    <string name="watch_installed">Installed</string>
-    <string name="watch_not_installed">Not installed</string>
-    <string name="watch_connected_now">Watch connected now</string>
     <string name="watch_last_contact">Last watch contact</string>
-    <string name="watch_card_sent">Card sent to watch</string>
-    <string name="watch_details_note">"Watch connected now" is only yes while the watch is in Bluetooth or Wi-Fi range of this phone. Checking in from your wrist does not need it.</string>
-    <string name="watch_checked_in">Checked in %1$s</string>
-    <string name="watch_status_moved_title">The card has moved to another device</string>
-    <string name="watch_status_moved_detail">Your watch is still showing a code that no longer works. Setting the card up on this phone brings it back, and the other device stops working.</string>
-    <string name="watch_status_handing_title">Handing the card to your watch</string>
-    <string name="watch_status_handing_caption">Open the app on your watch to finish</string>
-    <string name="watch_status_handing_detail">The card stays on this phone until the watch confirms it has taken it, so nothing is lost if the watch is asleep.</string>
-    <string name="watch_status_returning_title">Returning the card to this phone</string>
-    <string name="watch_status_returning_detail">The card works here again already. Your watch stops showing the code the next time it connects.</string>
-    <string name="watch_status_on_phone_title">Card is on this phone</string>
-    <string name="watch_status_on_phone_detail">Transfer it and your watch checks you in on its own — the code leaves this phone until you bring it back.</string>
-    <string name="watch_status_on_watch_title">Card is on your watch</string>
-    <string name="watch_status_on_watch_detail">Your watch checks you in on its own, with or without this phone. If it stays disconnected for over 48 hours you can revoke the card from here.</string>
-    <string name="watch_status_app_missing_detail">The watch app is no longer installed, so the card cannot be reached there. Return it to this phone to use it again.</string>
-    <string name="watch_status_revoked_title">Card was revoked from your watch</string>
-    <string name="watch_status_revoked_detail">Your watch stops showing the code the next time it connects. Bring the card back to this phone to use it here.</string>
-    <string name="revoke_title">Revoke card from watch</string>
-    <string name="revoke_action">Revoke from watch</string>
-    <string name="revoke_detail">The watch has been disconnected for over 48 hours. Revoking will block the QR code on the watch the next time it connects, and return the card to your phone.\n\nThis prevents duplicate cards on multiple devices.</string>
+    <string name="garmin_section">Garmin</string>
+    <string name="garmin_connect_missing">Garmin Connect not installed</string>
+    <string name="garmin_no_devices">No Garmin paired in Garmin Connect</string>
+    <string name="garmin_app_installed">Installed</string>
+    <string name="garmin_app_missing">Not installed</string>
+    <string name="garmin_install_from_store">Install from the Connect IQ store</string>
+    <string name="garmin_refresh">Check again</string>
     <string name="settings_device_registration">Device registration</string>
     <string name="settings_set_up_here">Set up card on this phone</string>
     <string name="settings_registration">Registration</string>
@@ -310,15 +246,121 @@
     <string name="demo_photo_in_review">In review</string>
     <string name="demo_photo_rejected">Rejected</string>
     <string name="demo_photo_reverification">Re-verification</string>
-    <string name="about_multisport">About MultiSport</string>
-    <string name="about_faq">Frequently asked questions</string>
-    <string name="about_terms">Terms of use</string>
+    <!-- About: the app's own pages, and the one place a provider is named with the disclaimer beside it -->
+    <string name="about_title">About</string>
+    <string name="about_support">Support and FAQ</string>
     <string name="about_privacy">Privacy policy</string>
-    <string name="settings_sign_out_footer">Signing out also revokes the card on your watch.</string>
+    <!-- The provider's own terms, linked from the consent toggle during card setup. -->
+    <string name="setup_terms">Terms of use</string>
+    <string name="about_disclaimer">%1$s is an independent app and is not affiliated with, endorsed by or connected to MultiSport or its operators. MultiSport is a trademark of its owner. Cards from any gym or provider can be added as a QR code or barcode.</string>
+    <string name="settings_add_membership">Add a membership card</string>
+
+    <!-- Wallet: every card on this phone -->
+    <string name="welcome_tagline">Your gym cards in one place, and your check-in code on your wrist.</string>
+    <string name="wallet_add_card">Add a card</string>
+    <string name="wallet_empty_title">No cards yet</string>
+    <string name="wallet_empty_detail">Add a QR code or barcode from any gym, or sign in to a membership provider to add its card.</string>
+    <string name="wallet_membership_card">Membership card</string>
+    <string name="add_card_title">Add a card</string>
+    <string name="add_card_scan">Read it from a photo</string>
+    <string name="add_card_scan_detail">Photograph the QR code or barcode on the card, or pick a screenshot of it.</string>
+    <string name="add_card_manual">Enter the code by hand</string>
+    <string name="add_card_manual_detail">Type the number or text printed under the barcode.</string>
+    <string name="add_card_membership_detail">Sign in with your %1$s account. The card then works on your watch too.</string>
+    <string name="add_card_membership_disclaimer">%1$s is not affiliated with %2$s. %2$s is a trademark of its owner.</string>
+    <string name="add_card_other">Other card</string>
+    <string name="add_card_other_detail">Any card with a QR code or barcode on it.</string>
+    <string name="add_card_already_added">Already in your wallet.</string>
+    <string name="card_type_qr">QR code</string>
+    <string name="card_type_code128">Barcode (Code 128)</string>
+    <string name="card_type_ean13">Barcode (EAN-13)</string>
+    <string name="card_type_pdf417">PDF417</string>
+    <string name="card_type_aztec">Aztec code</string>
+    <string name="card_type_datamatrix">Data Matrix</string>
+    <string name="card_type_text">Text</string>
+    <string name="card_editor_title_new">New card</string>
+    <string name="card_editor_title_edit">Edit card</string>
+    <string name="card_editor_save">Save</string>
+    <string name="card_editor_name">Name</string>
+    <string name="card_editor_name_hint">The gym, or the card</string>
+    <string name="card_editor_type">Code type</string>
+    <string name="card_editor_code">Code</string>
+    <string name="card_editor_code_hint">Exactly as printed under the barcode</string>
+    <string name="card_editor_note">Note (optional)</string>
+    <string name="card_editor_colour">Colour</string>
+    <string name="card_editor_scan_found">Code read from the photo.</string>
+    <string name="card_editor_scan_none">No QR code or barcode found in that photo. Try a sharper, closer shot.</string>
+    <string name="card_err_name_empty">Give the card a name.</string>
+    <string name="card_err_code_empty">Enter the code.</string>
+    <string name="card_err_ean_digits">EAN-13 is digits only.</string>
+    <string name="card_err_ean_length">EAN-13 has 12 or 13 digits.</string>
+    <string name="card_err_ean_check">That is not a valid EAN-13 — the last digit does not match.</string>
+    <string name="card_err_code128_ascii">Code 128 cannot carry accented letters.</string>
+    <string name="local_card_edit">Edit</string>
+    <string name="local_card_delete">Remove card</string>
+    <string name="local_card_delete_confirm">Remove %1$s? The code is stored only on this phone.</string>
+    <string name="local_card_fixed_code">fixed code, it does not change</string>
+    <string name="local_card_not_on_watch">Cards added by hand stay on the phone for now. The watch shows the membership card.</string>
     <!-- Failed-visit dialog and the developer photo-status override -->
     <string name="settings_photo_override">Photo status override</string>
     <string name="photo_override_server">Server\'s answer</string>
-    <string name="settings_photo_override_footer">The photo status override applies to every screen and the watch until it is set back to the server\'s answer.</string>
     <string name="demo_refuse_next_visit">Refuse the next visit</string>
     <string name="failed_visit_title_fallback">Check-in refused</string>
+    <string name="settings_default_card">Default card</string>
+    <string name="settings_default_card_footer">Opens first in the app and on the watch. The watch lists the other cards behind it. With none, both start on the list of cards.</string>
+    <string name="local_card_name">Name</string>
+    <string name="local_card_code">Code</string>
+    <string name="local_card_note">Note</string>
+    <string name="local_card_page_footer">A fixed code, stored only on this phone and sent to your watch.</string>
+    <string name="card_settings">Card settings</string>
+    <string name="settings_not_added">Not added</string>
+    <string name="backend_live">Live</string>
+    <string name="backend_demo">Demo</string>
+    <string name="settings_add_type_card">Add %1$s card</string>
+    <string name="settings_developer_types_footer">Each card type keeps its own developer settings: open it above.</string>
+    <string name="settings_backend_footer">Live talks to the card\'s own server, Demo to the fake account built into the app. Each keeps its own sign-in.</string>
+    <string name="settings_backend_footer_tools">Live talks to the card\'s own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server\'s answer.</string>
+    <string name="settings_export_debug">Export debug info</string>
+    <string name="maxfitness_entry_card">Your entry card</string>
+    <string name="maxfitness_scan_at_entrance">Scan at the entrance</string>
+    <string name="maxfitness_gym_pass">Gym pass</string>
+    <string name="maxfitness_no_gym_pass">None</string>
+    <string name="maxfitness_credit">Credit</string>
+    <string name="maxfitness_buy_gym_pass">Buy gym pass</string>
+    <string name="maxfitness_photo_none">No photo yet</string>
+    <string name="maxfitness_photo_pending_detail">Max Fitness staff check a new photo before it counts at the entrance.</string>
+    <string name="maxfitness_photo_verified_detail">This is the photo the staff see when you come in.</string>
+    <string name="maxfitness_photo_none_detail">Add one in the Max Fitness app or at the reception.</string>
+    <string name="default_card_none">None</string>
+    <string name="default_card_make">Make default card</string>
+    <string name="default_card_remove_title">Remove default card?</string>
+    <string name="default_card_make_title">Make this your default card?</string>
+    <string name="default_card_remove">Remove default</string>
+    <string name="default_card_make_short">Make default</string>
+    <string name="default_card_remove_detail">No card will open by itself: the app starts on your cards, and the watch on its list.</string>
+    <string name="default_card_make_detail">It will open first in the app and on your watch.</string>
+    <string name="wallet_remove_title">Remove card</string>
+    <string name="wallet_remove_detail">Remove %1$s from this phone and your watch? You can add it again later.</string>
+    <string name="wallet_remove_confirm">Remove card</string>
+    <string name="tab_map">Map</string>
+    <string name="map_loading">Loading places…</string>
+    <string name="map_empty">No places to show yet</string>
+    <string name="map_directions">Directions</string>
+    <string name="map_call">Call</string>
+    <string name="map_website">Website</string>
+    <string name="map_places_here">%1$d places here</string>
+    <string name="card_tab_card">Card</string>
+    <string name="intro_allowed">Allowed</string>
+    <string name="intro_notifications">Notifications</string>
+    <string name="intro_title">Make your cards smarter</string>
+    <string name="intro_text">Two things work better when the app is allowed a little more. Both are optional, and you can change them in Settings at any time.</string>
+    <string name="intro_location">Location</string>
+    <string name="intro_location_detail">Shows where you are on the map of places your cards get you into, and lets the app note which place you were at when you opened a card there - the start of your own visit log. Your location stays on this phone.</string>
+    <string name="intro_notifications_detail">For alerts about your cards, such as a check-in that was refused or a photo that needs your attention.</string>
+    <string name="intro_continue">Continue</string>
+    <string name="intro_allow">Allow</string>
+    <string name="intro_refused">Not allowed - change it in Settings</string>
+    <string name="settings_show_intro">Show the start-up screen again</string>
+    <string name="settings_show_welcome">Show the welcome screen (keeps your cards)</string>
+    <string name="welcome_back_to_cards">Back to my cards</string>
 </resources>

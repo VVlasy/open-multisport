@@ -22,8 +22,8 @@ import kotlinx.coroutines.tasks.await
  * is the guaranteed one: it says who this watch is, what custody it believes,
  * that it is alive, and whether it wants a snapshot; the Data Layer hands it
  * over whenever the two next meet, with no app open on either side. The phone
- * reads the hand-off acknowledgements out of it, so it is written on every
- * custody change and on every launch.
+ * records it as a check-in, so it is written on every instruction applied and
+ * on every launch.
  */
 class WatchLink(context: Context) {
 
@@ -37,8 +37,8 @@ class WatchLink(context: Context) {
     /**
      * @param custody the [app.openmultisport.core.model.CardLocation] name, or
      * `WatchSync.SIGNED_OUT`, this watch currently believes.
-     * @param custodyAt the stamp of the newest custody instruction applied -
-     * the phone matches a pending hand-off against it.
+     * @param custodyAt the stamp of the newest custody instruction applied,
+     * for diagnostics.
      * @param wantsSnapshot true for a mirror asking to be refreshed.
      */
     suspend fun publishState(custody: String, custodyAt: Long, wantsSnapshot: Boolean) {
@@ -56,15 +56,14 @@ class WatchLink(context: Context) {
     }
 
     /**
-     * What the phone last put in the retained card item, and any revoke
-     * addressed to this watch. The listener hears changes as they happen;
+     * What the phone last put in the retained card item. The listener hears changes as they happen;
      * this is for the launch that happened after the change - a watch app
      * installed after the phone synced, say. Replays are harmless: the stamp
      * guard drops stale custody, the forward-only guard drops stale snapshots.
      */
     suspend fun readRetainedItems(): List<DataMap> {
         val items = mutableListOf<DataMap>()
-        for (path in listOf(WearKeys.CARD_PATH, WearKeys.REVOKE_PATH_PREFIX + store.deviceId())) {
+        for (path in listOf(WearKeys.PREFERENCES_PATH, WearKeys.CARD_PATH)) {
             val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).authority("*").path(path).build()
             val buffer = runCatching { dataClient.getDataItems(uri, DataClient.FILTER_LITERAL).await() }.getOrNull() ?: continue
             try {
@@ -100,10 +99,8 @@ class WatchLink(context: Context) {
     }
 
     /**
-     * Whether the phone is connected right now. On Wear OS this really does
-     * mean the paired phone is in range, unlike the iPhone side of
-     * WatchConnectivity - which is why the watch can hide its code in mirror
-     * mode and the phone does not try to.
+     * Whether the phone is connected right now, so a refresh can ask it
+     * live. Never a condition for showing the code.
      */
     suspend fun isPhoneConnected(): Boolean = phoneNodes().isNotEmpty()
 

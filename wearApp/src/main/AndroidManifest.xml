@@ -3,9 +3,6 @@
 
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Only a transferred watch talks to the API, on the credentials the
-         phone handed it. A mirror never does. -->
-    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"
@@ -32,18 +29,13 @@
             </intent-filter>
         </activity>
 
-        <!-- The phone reaching the watch: the card item, custody instructions,
-             addressed revokes - and the phone app coming into range. -->
+        <!-- The phone reaching the watch: the card item and custody instructions. -->
         <service
             android:name=".WearListenerService"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/open-multisport" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED" />
-                <data android:scheme="wear" android:host="*" android:pathPrefix="/open_multisport_phone" />
             </intent-filter>
         </service>
 

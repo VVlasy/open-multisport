@@ -116,7 +116,7 @@ fun CardSetupScreen(viewModel: CardViewModel, onDismiss: () -> Unit) {
     val faceResult = rememberFaceCheck(photo)
     val picker = rememberPhotoPicker(onPicked = { photo = it; message = null }, onError = { message = it })
 
-    val isDemo = facts.providerChoice == ProviderChoice.DEMO
+    val isDemo = facts.isDemo
     /** Demo underneath, but presented as production - App Review's path. */
     val showsDemoHints = isDemo && !facts.isReviewMode
     val region = CoreEnvironment.currentRegion(context)
@@ -363,7 +363,7 @@ fun CardSetupScreen(viewModel: CardViewModel, onDismiss: () -> Unit) {
                             ) {
                                 Icon(Icons.Default.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(12.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.about_terms), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.setup_terms), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                         ToggleRow(stringResource(R.string.setup_marketing), marketingAccepted, muted = true) { marketingAccepted = it }

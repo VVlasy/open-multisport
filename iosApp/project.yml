@@ -11,12 +11,19 @@ options:
   createIntermediateGroups: true
   generateEmptyDirectories: true
 
+# The product name, from brand.properties at the repository root - see that
+# file. scripts/gen-xcode.sh regenerates Brand.xcconfig from it; the targets
+# below read BRAND_NAME and BRAND_DISPLAY_NAME from the build settings.
+configFiles:
+  Debug: Brand.xcconfig
+  Release: Brand.xcconfig
+
 settings:
   base:
     # Swift 5 language mode: strict concurrency in Swift 6 rejects a lot of
     # ordinary WatchConnectivity delegate code.
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2"
+    MARKETING_VERSION: "1.3"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
     # Set OM_DEVELOPMENT_TEAM in your environment, or fill it in here.
@@ -24,6 +31,13 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     "EXCLUDED_ARCHS[sdk=watchsimulator*]": x86_64
     "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+
+packages:
+  # Garmin's Connect IQ Mobile SDK: the phone's side of talking to the Garmin
+  # watch app through Garmin Connect Mobile. Binary XCFramework.
+  ConnectIQ:
+    url: https://github.com/garmin/connectiq-companion-app-sdk-ios
+    from: "1.8.0"
 
 targets:
   # --------------------------------------------------------------- iPhone app
@@ -47,6 +61,11 @@ targets:
         FRAMEWORK_SEARCH_PATHS:
           - $(inherited)
           - $(SRCROOT)/Frameworks
+        # The Connect IQ SDK is Objective-C with categories; without -ObjC
+        # the linker drops them and the SDK fails at runtime.
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - -ObjC
       configs:
         Release:
           CODE_SIGN_STYLE: Manual
@@ -55,9 +74,9 @@ targets:
     info:
       path: OpenMultisport/Info.plist
       properties:
-        # Two words on purpose: Spotlight matches app names by word prefix,
-        # so a run-together "OpenMultisport" is only reachable by typing "open".
-        CFBundleDisplayName: Open Multisport
+        CFBundleDisplayName: $(BRAND_DISPLAY_NAME)
+        # What the screens call the app. See `Brand` in iosApp/Shared.
+        OMBrandName: $(BRAND_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Without this the app is killed the moment the camera is presented.
@@ -66,6 +85,18 @@ targets:
         NSCameraUsageDescription: >-
           To take the photo shown on your card. It is kept on this device and
           on your watch, and is never uploaded.
+        # Garmin's Connect IQ SDK reaches the watch over Bluetooth LE itself;
+        # Garmin Connect Mobile only names the watch. Without this key iOS
+        # terminates the app the moment the SDK touches CoreBluetooth.
+        NSBluetoothAlwaysUsageDescription: >-
+          To reach your Garmin watch and show your card on it. Nothing else
+          uses Bluetooth.
+        # The map of places the cards get you into shows where you are on
+        # it. Only while the app is open; the position goes nowhere.
+        NSLocationWhenInUseUsageDescription: >-
+          To show where you are on the map of places your cards get you into,
+          and to note which place you were at when you opened a card there.
+          Your location stays on this device.
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo
@@ -77,8 +108,23 @@ targets:
         # in step with AppDelegate.refreshTaskIdentifier.
         UIBackgroundModes:
           - fetch
+          # The Connect IQ SDK talks to a Garmin over Bluetooth LE itself.
+          # With this mode, and the SDK's state-restoration identifier, the
+          # link survives the app going to the background: the refresh task's
+          # sync reaches the watch, and a watch that speaks up can relaunch
+          # the app.
+          - bluetooth-central
         BGTaskSchedulerPermittedIdentifiers:
           - app.openmultisport.ios.refresh
+        # Garmin: the Connect IQ SDK opens Garmin Connect Mobile through this
+        # scheme, and Garmin Connect calls back on ours with the chosen
+        # watches. See GarminConnectivity.swift and docs/GARMIN.md.
+        LSApplicationQueriesSchemes:
+          - gcm-ciq
+        CFBundleURLTypes:
+          - CFBundleURLName: app.openmultisport.ios.connectiq
+            CFBundleURLSchemes:
+              - openmultisport-ciq
     dependencies:
       # Static framework: linked, not embedded, so there is nothing to re-sign.
       - framework: Frameworks/Shared.xcframework
@@ -88,6 +134,8 @@ targets:
         copy:
           destination: wrapper
           subpath: Watch
+      # The Connect IQ Mobile SDK, an XCFramework. Needs -ObjC (above).
+      - package: ConnectIQ
 
   # ----------------------------------------------------------- Apple Watch app
   OpenMultisportWatch:
@@ -121,9 +169,8 @@ targets:
     info:
       path: OpenMultisportWatch/Info.plist
       properties:
-        # Two words on purpose: Spotlight matches app names by word prefix,
-        # so a run-together "OpenMultisport" is only reachable by typing "open".
-        CFBundleDisplayName: Open Multisport
+        CFBundleDisplayName: $(BRAND_DISPLAY_NAME)
+        OMBrandName: $(BRAND_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Single-target watch app (watchOS 7+).
@@ -147,6 +194,9 @@ targets:
     sources:
       - path: OpenMultisportWatchWidget
       - path: WatchShared
+      # The app's name, for the complication's labels. The one file from
+      # Shared this target can take: it links no framework.
+      - path: Shared/Brand.swift
       - path: Localizations
         buildPhase: resources
     entitlements:
@@ -175,7 +225,8 @@ targets:
     info:
       path: OpenMultisportWatchWidget/Info.plist
       properties:
-        CFBundleDisplayName: OpenMultisport
+        CFBundleDisplayName: $(BRAND_NAME)
+        OMBrandName: $(BRAND_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

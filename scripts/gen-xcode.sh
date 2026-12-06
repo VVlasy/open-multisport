@@ -40,6 +40,16 @@ echo "==> slices in the framework"
   iosApp/Frameworks/Shared.xcframework/Info.plist 2>/dev/null \
   | grep -E 'LibraryIdentifier' || true
 
+echo "==> writing iosApp/Brand.xcconfig from brand.properties"
+brand_value() { sed -n "s/^$1=//p" brand.properties | head -n1; }
+cat > iosApp/Brand.xcconfig <<XCCONFIG
+// Generated from brand.properties by scripts/gen-xcode.sh - edit that file,
+// not this one. Committed so a project generated without the script still
+// carries a name.
+BRAND_NAME = $(brand_value brand.name)
+BRAND_DISPLAY_NAME = $(brand_value brand.displayName)
+XCCONFIG
+
 echo "==> generating the Xcode project"
 (cd iosApp && xcodegen generate)
 

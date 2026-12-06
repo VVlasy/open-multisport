@@ -219,3 +219,33 @@ internal data class AssignVirtualAccessRequestDto(
 internal data class StatusResponseDto(
     val status: JsonElement? = null,
 )
+
+/** `POST Facility/cluster` - the map feed: every partner place, as a pin. */
+@Serializable
+internal data class FacilityClusterDto(
+    val locations: List<FacilityLocationDto> = emptyList(),
+)
+
+@Serializable
+internal data class FacilityLocationDto(
+    val facilityId: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val publicationStatus: String? = null,
+)
+
+/** `GET Facility/{id}` (v2) - one place in full. Only what a map's sheet shows is read. */
+@Serializable
+internal data class FacilityDetailsDto(
+    val facilityId: String? = null,
+    val name: String? = null,
+    val note: String? = null,
+    val address: String? = null,
+    val zip: String? = null,
+    val city: String? = null,
+    val phone: String? = null,
+    val www: String? = null,
+    val logoPath: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+)

@@ -3,7 +3,6 @@ package app.openmultisport.wear
 import android.content.Context
 import app.openmultisport.core.model.CardLocation
 import app.openmultisport.core.model.CardStatus
-import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.SnapshotCodec
 import app.openmultisport.core.sync.WatchSync
 import app.openmultisport.link.AppLanguage
@@ -19,13 +18,13 @@ import java.util.concurrent.TimeUnit
 /**
  * Applies a payload from the phone. The watch side of the custody contract.
  *
- * Custody is never worked out from what a message happens to contain - a
- * plain snapshot meaning the phone holds the card, a transfer key meaning the
- * watch does. That cannot survive reordering, and reordering is normal here:
- * the card item is a single retained slot the system hands over whenever the
- * watch next connects, so an item written *before* a hand-off can be seen
- * *after* a later one was. The phone states custody outright and stamps it,
- * and anything stale is dropped on the floor.
+ * The watch is a mirror: the card stays on the phone, and the phone says
+ * outright whether the watch may show it (PHONE), must not (REVOKED: the card
+ * went to another device or is not set up) or has no account behind it
+ * (SIGNED_OUT). Every instruction is stamped, because the card item is a
+ * single retained slot the system hands over whenever the watch next
+ * connects, so an older item can arrive after a newer one; stale ones are
+ * dropped on the floor.
  */
 class WatchReceiver(context: Context) {
 
@@ -33,31 +32,22 @@ class WatchReceiver(context: Context) {
     private val store = WearStore(app)
     private val link = WatchLink(app)
 
-    val deviceId: String get() = store.deviceId()
-
     /** One payload, live or retained, through the same door. */
     fun handle(map: DataMap) {
-        adoptLanguage(map)
-
-        // A hand-off addressed to another watch is not this watch's business,
-        // snapshot included: applying its card would be exactly the duplicate
-        // the pinning exists to prevent.
-        val target = map.getString(WearKeys.TARGET_DEVICE)
-        if (target != null && !target.equals(deviceId, ignoreCase = true) &&
-            map.getString(WatchSync.TRANSFER_KEY) == CardLocation.WATCH.name
-        ) {
-            return
-        }
+        adoptPreferences(map)
+        // A preferences-only item carries neither custody nor a card, and
+        // has nothing more to say.
+        if (!map.containsKey(WatchSync.CUSTODY_KEY) && !map.containsKey(WatchSync.SNAPSHOT_KEY)) return
 
         val custodyAccepted = applyCustody(map)
 
         // The snapshot half is guarded the way the custody half is. A snapshot
-        // is trusted when its payload's custody was fresh (a transfer's own
-        // card), or when this watch is a plain mirror, for which phone
-        // snapshots are the entire point. A retained pre-transfer sync replayed
-        // to an independent watch must not re-pin its device baseline.
+        // is trusted when its payload's custody was fresh, or when this watch
+        // is showing the card, for which phone snapshots are the entire point.
+        // A retained sync replayed onto a revoked or signed-out watch must not
+        // bring a card back.
         val flags = store.readFlags()
-        val isMirror = !flags.transferred && !flags.revoked && !flags.signedOut
+        val isMirror = !flags.revoked && !flags.signedOut
         if (!custodyAccepted && !isMirror) {
             WearState.changed()
             return
@@ -79,10 +69,10 @@ class WatchReceiver(context: Context) {
         if (version > WatchSync.PROTOCOL_VERSION) return
         val snapshot = SnapshotCodec.decode(text) ?: return
 
-        // Mirror snapshots race: a retained replay and a fresh answer can land
-        // in either order, and the older one arriving second used to overwrite
-        // the newer. Custody-accepted payloads always apply; plain mirrors
-        // apply only forward in generated time.
+        // Snapshots race: a retained replay and a fresh answer can land in
+        // either order, and the older one arriving second used to overwrite
+        // the newer. Custody-accepted payloads always apply; plain syncs apply
+        // only forward in generated time.
         if (!custodyAccepted && snapshot.generatedAtMillis < store.lastAppliedGeneratedAt()) return
         store.writeLastAppliedGeneratedAt(snapshot.generatedAtMillis)
 
@@ -93,11 +83,6 @@ class WatchReceiver(context: Context) {
             if (avatar == null) store.deleteAvatar()
             if (art == null) store.deleteCardArt()
         }
-
-        // The phone is the authority on which device the card is registered
-        // to, so anything it sends re-baselines an independent watch's check.
-        (snapshot.credential as? CheckInCredential.Multisport)
-            ?.installationId?.let(store::writeCardDeviceId)
 
         store.writeSnapshot(text)
         WearState.changed()
@@ -120,20 +105,12 @@ class WatchReceiver(context: Context) {
         val current = store.readFlags()
 
         val next: WearStore.Flags = when (custody) {
-            CardLocation.WATCH.name -> {
-                map.getString(WatchSync.CREDENTIALS_KEY)?.takeIf { it.isNotEmpty() }?.let(store::writeCredentials)
-                map.getString(WatchSync.REGION_KEY)?.takeIf { it.isNotEmpty() }?.let(store::writeRegion)
-                WearStore.Flags(transferred = true)
-            }
             WatchSync.SIGNED_OUT -> {
                 // Everything goes. A revoke keeps the card so the watch can say
                 // what happened to it; a sign-out has no account behind it, so
                 // the face, the number and the code would all be claims about
                 // somebody who is no longer signed in on the phone.
-                store.deleteCredentials()
                 store.deleteSnapshot()
-                store.deleteRegion()
-                store.deleteCardDeviceId()
                 store.deleteAvatar()
                 store.deleteCardArt()
                 CardFaceStore.clear(app)
@@ -141,15 +118,11 @@ class WatchReceiver(context: Context) {
             }
             CardLocation.REVOKED.name -> {
                 // A repeat revoke must not re-open a notice that has been read:
-                // the phone re-sends one whenever a watch it does not recognise
-                // speaks up, and the news has not changed.
+                // the phone re-sends one with every refresh while the card is
+                // elsewhere, and the news has not changed. The card itself
+                // stays, so the screen can explain itself.
                 val acknowledged = current.revoked && current.acknowledged
                 val reason = map.getString(WatchSync.REASON_KEY)
-                // Credentials go - a revoked watch must not reach the API on its
-                // own. The card itself stays, so the screen can explain itself.
-                store.deleteCredentials()
-                store.deleteRegion()
-                store.deleteCardDeviceId()
                 WearStore.Flags(
                     revoked = true,
                     acknowledged = acknowledged,
@@ -158,12 +131,13 @@ class WatchReceiver(context: Context) {
                 )
             }
             else -> {
-                // PHONE - the card is a mirror again, and stays on disk.
-                if (!current.transferred && !current.revoked && !current.signedOut) {
+                // PHONE: show the card. Also what a 1.2 phone's WATCH means
+                // here - this watch takes no card for itself, and drops the
+                // sign-in such a hand-off carried.
+                if (!current.revoked && !current.signedOut) {
                     acknowledge(custody, stamp, current)
                     return true
                 }
-                store.deleteCredentials()
                 WearStore.Flags()
             }
         }
@@ -177,22 +151,32 @@ class WatchReceiver(context: Context) {
         return true
     }
 
-    /**
-     * Tells the phone this instruction landed. For a transfer this is the
-     * moment the phone lets go of the card; for a reclaim, the moment its
-     * sheet can say the watch stopped showing the code.
-     */
+    /** Tells the phone this instruction landed, and asks for a card when it may show one. */
     private fun acknowledge(custody: String, stamp: Long, flags: WearStore.Flags) {
         runBlocking {
             link.publishState(
                 custody = custody,
                 custodyAt = stamp,
-                wantsSnapshot = !flags.transferred && !flags.signedOut && !flags.revoked,
+                wantsSnapshot = !flags.signedOut && !flags.revoked,
             )
         }
     }
 
-    /** The phone's language choice, adopted as this watch's own. Last in wins; nothing is stamped. */
+    /**
+     * The phone's wallet: its own cards, the default card, the account's
+     * type. Always the whole wallet, and the Data Layer keeps only the latest
+     * item, so it replaces what is on disk outright.
+     */
+    fun adoptWallet(map: DataMap) {
+        store.writeWallet(map)
+        WearState.changed()
+    }
+
+    /** The phone's language, adopted as this watch's own. Last in wins; nothing is stamped. */
+    fun adoptPreferences(map: DataMap) {
+        adoptLanguage(map)
+    }
+
     private fun adoptLanguage(map: DataMap) {
         val code = map.getString(WearKeys.LANGUAGE)?.takeIf { it.isNotEmpty() } ?: return
         if (AppLanguage.named(code) == null) return

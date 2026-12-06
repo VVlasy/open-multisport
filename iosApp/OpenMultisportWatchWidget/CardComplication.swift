@@ -75,7 +75,7 @@ struct CardComplicationView: View {
         case .accessoryInline:
             // Inline is a single line of text; an image would be shrunk to
             // nothing, so this is the one family that stays typographic.
-            Text("Multisport")
+            Text(verbatim: Brand.name)
 
         case .accessoryRectangular:
             if let card = entry.summary {
@@ -105,7 +105,7 @@ struct CardComplicationView: View {
                 HStack(spacing: 8) {
                     mark(side: 24)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Multisport").font(.headline)
+                        Text(verbatim: Brand.name).font(.headline)
                         Text("Open your card", bundle: .main).font(.caption2)
                     }
                 }
@@ -123,7 +123,7 @@ struct CardComplicationView: View {
                     mark(side: 22)
                 }
             }
-            .widgetLabel("Multisport")
+            .widgetLabel(Brand.name)
 
         default: // .accessoryCircular, and anything added later
             ZStack {
@@ -273,7 +273,7 @@ struct CardComplication: Widget {
                 // been showing the redaction skeleton *instead of* content.
                 .unredacted()
         }
-        .configurationDisplayName("Multisport")
+        .configurationDisplayName(Brand.name)
         .description("Opens your card, one tap from the watch face.")
         .supportedFamilies([
             .accessoryCircular,

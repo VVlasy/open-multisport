@@ -31,6 +31,8 @@ final class StoreScreenshots: XCTestCase {
             "-loginDeviceMode", env["OM_DEVICE_MODE"] ?? "generate",
             "-developerMode", "0",
             "-reviewMode", "0",
+            // The start-up screen about permissions is not part of the captures.
+            "-permissionsIntroDone", "1",
         ]
         return app
     }
@@ -96,29 +98,6 @@ final class StoreScreenshots: XCTestCase {
             settle(3)
             dismissSystemAlerts()
 
-            // A previous run may have left the card on a watch: the panel then
-            // offers one button, which brings it back - behind a confirmation
-            // sheet whose primary button carries the same word. Once the sheet
-            // is up the panel's button is covered, so the hittable match is
-            // the sheet's.
-            let reclaim = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'iPhone'"))
-            if reclaim.firstMatch.exists {
-                reclaim.firstMatch.tap()
-                settle(2)
-                let candidates = reclaim.allElementsBoundByIndex
-                NSLog("StoreScreenshots: reclaim candidates \(candidates.map { "\($0.label)\($0.isHittable ? "*" : "")" })")
-                if let confirm = candidates.last(where: { $0.isHittable }) {
-                    confirm.tap()
-                }
-                settle(4)
-                // The watch's acknowledgement arrives as one more sheet, with
-                // a localized "Done". The card's whereabouts are persisted, so
-                // a relaunch starts clean instead of guessing that label.
-                app.terminate()
-                app.launch()
-                settle(3)
-                dismissSystemAlerts()
-            }
             settle(1)
             save("\(language)/card.png")
 
@@ -135,21 +114,14 @@ final class StoreScreenshots: XCTestCase {
         }
     }
 
-    /// Hands the demo card to the paired watch, so the watch can be captured
-    /// afterwards with `xcrun simctl io <watch> screenshot`.
-    func testHandCardToWatch() {
+    /// Launches the demo on the phone so it syncs the card to the paired watch,
+    /// which can then be captured with `xcrun simctl io <watch> screenshot`.
+    /// Every watch mirrors the phone, so there is nothing to tap.
+    func testSyncCardToWatch() {
         let app = demoApp(language: "en")
         app.launch()
         settle(3)
         dismissSystemAlerts()
-        let transfer = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Watch'")).firstMatch
-        XCTAssertTrue(transfer.waitForExistence(timeout: 5), "no transfer control on the card screen")
-        transfer.tap()
-        settle(3)
-        // A confirmation sheet, if the app shows one, has the same verb.
-        let confirm = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Transfer'")).firstMatch
-        if confirm.exists { confirm.tap() }
         settle(10)
-        save("en/card-on-watch.png")
     }
 }

@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Shows where the person is on the map of places their cards get them
+         into. Asked for on the start-up screen that explains it and when a map is
+         first opened; the position stays on the device. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- For alerts about a card. Asked for on the start-up screen that
+         explains it, never by itself. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The camera is offered for the face photo, never required: a device
          without one still picks from the library. No CAMERA permission is
@@ -12,6 +20,9 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
+        <!-- Garmin Connect Mobile: the Connect IQ companion SDK binds to it,
+             and on Android 11+ an app cannot see a package it does not query. -->
+        <package android:name="com.garmin.android.apps.connectmobile" />
     </queries>
 
     <application

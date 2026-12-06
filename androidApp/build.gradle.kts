@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.kotlinAndroid)
@@ -15,6 +17,12 @@ val buildNumber = (System.getenv("OM_BUILD_NUMBER") ?: "1").toInt()
 // the debug key so it still installs locally; Play refuses that, by design.
 val uploadKeystore = System.getenv("OM_UPLOAD_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
 
+// The product name comes from brand.properties at the repository root - the
+// one place it lives - and lands in the resources as app_name (under the
+// icon) and app_title (in sentences). See that file for what is and is not
+// renamed by it.
+val brand = Properties().apply { rootProject.file("brand.properties").inputStream().use { load(it) } }
+
 android {
     namespace = "app.openmultisport.android"
     compileSdk = libs.versions.androidCompileSdk.get().toInt()
@@ -24,7 +32,10 @@ android {
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         versionCode = buildNumber
-        versionName = "1.2"
+        versionName = "1.3"
+
+        resValue("string", "app_name", brand.getProperty("brand.displayName"))
+        resValue("string", "app_title", brand.getProperty("brand.name"))
     }
 
     signingConfigs {
@@ -46,7 +57,11 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        // app_name and app_title are resValues from brand.properties (above).
+        resValues = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -79,8 +94,12 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.maplibre.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
+    // The Garmin side of the watch link: an AAR, so the @aar classifier.
+    implementation("${libs.garmin.connectiq.get()}@aar")
 }

@@ -5,10 +5,10 @@ import UniformTypeIdentifiers
 /// Puts the card into Spotlight, so the app is findable by what people type
 /// rather than only by how it is spelled on the home screen.
 ///
-/// Spotlight matches an app's own name by word prefix. Splitting the display
-/// name into "Open Multisport" is what makes "multi" and "multisport" find it
-/// at all; this covers the words that have no business being in a name -
-/// "card", "gym", "check in" - and gives the result a useful subtitle.
+/// Spotlight matches an app's own name by word prefix. This covers the words
+/// that have no business being in a name - "card", "gym", "check in", the
+/// names of the providers whose cards can live here - and gives the result a
+/// useful subtitle.
 enum SpotlightIndex {
 
     private static let identifier = "app.openmultisport.card"
@@ -16,12 +16,13 @@ enum SpotlightIndex {
 
     static func index() {
         let attributes = CSSearchableItemAttributeSet(contentType: .content)
-        attributes.title = L("Multisport card")
+        attributes.title = L("Gym card")
         attributes.contentDescription = L("Show your check-in code")
         attributes.keywords = [
-            "multisport", "multi", "sport", "openmultisport",
-            "card", "check in", "checkin", "qr", "code",
-            "gym", "fitness", "pool", "swim",
+            Brand.name.lowercased(), "fitness card", "gym card",
+            "card", "check in", "checkin", "qr", "code", "barcode",
+            "gym", "fitness", "pool", "swim", "membership",
+            "multisport", "multi", "sport",
         ]
 
         let item = CSSearchableItem(

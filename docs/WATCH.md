@@ -36,9 +36,9 @@ both sides read them from there so they cannot drift apart.
 |---|---|---|
 | transport | `WCSession.updateApplicationContext` | Data Layer item at `WearKeys.CARD_PATH` |
 | semantics | one latest value, delivered when the watch next wakes | same |
-| guaranteed instructions | `transferUserInfo` | the same item, stamped; plus `/open-multisport/revoke/<watch>` for a revoke addressed to one watch |
+| guaranteed instructions | `transferUserInfo` | the same item, stamped |
 | on-demand pull | `sendMessage(["request": "snapshot"])` | message to `/open-multisport/snapshot/request`, and `wantsSnapshot` on the watch's own state item |
-| watch → phone | `transferUserInfo` check-ins | one item per watch at `/open-multisport/watch/<id>`: check-in, hand-off acknowledgement and queued request in one |
+| watch → phone | `transferUserInfo` check-ins | one item per watch at `/open-multisport/watch/<id>`: check-in and queued request in one |
 | photo and card art | raw `Data` in the context | Data Layer `Asset`s |
 | watch cache | JSON file in Application Support | files in `filesDir` (`WearStore`) |
 
@@ -49,17 +49,12 @@ queue, so a burst of refreshes on the phone cannot back up on the watch.
 The Android payload includes a `syncedAt` field. Without it the Data Layer
 silently drops a byte-identical item, and the watch would never learn that the
 card had been re-checked. The keys the Data Layer needs beyond `WatchSync` -
-asset names, the state-item path, the target watch of a transfer - live in
+asset names, the state-item path - live in
 `androidCommon/.../WearKeys.kt`, compiled into both Android modules the way
 `iosApp/Shared` is compiled into both Apple targets.
 
-On Android the hand-off acknowledgement is the watch's state item: it carries
-the newest custody stamp the watch applied, and the phone commits
-`transferToWatch` only when a state item with custody `WATCH` at or past the
-pending stamp arrives - the same "custody moves when the watch confirms" rule
-the Apple pair gets from `didFinish userInfoTransfer`. Both sides also read
-the retained items at launch (`getDataItems`), so an acknowledgement or a card
-that landed while a process was dead is still found.
+Both Android sides read the retained items at launch (`getDataItems`), so a
+card or a check-in that landed while a process was dead is still found.
 
 ## Neither app has to be open
 
@@ -121,24 +116,29 @@ live message right now?" are different questions:
 |---|---|
 | is a watch paired, with the app on it | `isPaired`, `isWatchAppInstalled` |
 | is the watch app frontmost this second | `isReachable` |
-| **is the watch holding my card and around** | `isWatchPresent` - paired, installed, and reachable *or* checked in within 30 minutes |
+| **is the watch around** | `isWatchPresent` - paired, installed, and reachable *or* checked in within 30 minutes |
 
-## Why the phone does not mirror the code
+## Every watch mirrors the phone
 
-When the card is on the watch, the phone shows no code at all. That is a
-deliberate retreat from something that did not work.
+The card is registered on the phone and stays there. Every watch with the app
+gets the same snapshot and shows the same code, with or without the phone
+nearby, and the phone shows it too. Nothing moves between devices.
 
-The phone tried to mirror the code "while the watch is nearby", which needs the
-phone to know the watch is nearby - and it cannot:
+Version 1.2 did it differently: the card lived on one device at a time, and
+the member moved it with *Transfer to watch*, *Return to phone* and a 48-hour
+*Revoke*. That was dropped in 1.3, because the rule it enforced was never the
+server's (see below) and the machinery to enforce it kept failing in ways the
+member could see - hand-offs stuck halfway, a code hidden because the phone
+could not prove the watch was nearby.
+
+Neither side gates the code on the other being in range, because neither can
+know that reliably:
 
 - `WCSession.isReachable` on iOS is true only while the watch app is
   **frontmost**. It goes false seconds after the wrist drops, so it means "the
   watch app is open right now", not "the watch exists".
-- The watch's check-in was meant to stand in for it, but a check-in only
-  happens when someone opens the watch app. There is no periodic one.
-
-The obvious repair - have the watch check in from a background task - does not
-survive contact with the platform:
+- A watch check-in only happens when someone opens the watch app. A background
+  check-in does not survive contact with the platform:
 
 | | |
 |---|---|
@@ -147,22 +147,37 @@ survive contact with the platform:
 | guarantee | none - the system decides, and the frequency is intentionally undocumented |
 | watchOS 26 | developers report `scheduleBackgroundRefresh` never firing `handle(_:)` at all; open, unresolved, DTS asked for a sysdiagnose |
 
-So the best case was "roughly hourly, if the user happens to keep the app in the
-Dock, on an OS where it may not fire at all". A freshness window built on that
-is a coin toss, and the symptom is the worst kind: a code that appears and
-disappears for no reason the user can see.
+So a "phone nearby" or "seen recently" rule built on either would make the code
+appear and disappear for no reason the member can see. The check-in is still
+sent and recorded - it feeds the "last checked in" line in Settings - it just
+gates nothing.
 
-Custody is a fact the phone *does* know, so custody decides. Card on the phone,
-the phone shows the code; card on the watch, the watch does. The check-in is
-still sent and still recorded - it feeds the 48-hour revoke window and the "last
-checked in" line - it just no longer gates anything.
+What still blocks the code on a watch is what the phone says outright, stamped
+so a stale instruction cannot undo a newer one:
 
-Note the asymmetry is real and not laziness: the **watch** can tell whether the
-phone is nearby, because on watchOS `isReachable` means the paired iPhone is in
-range rather than frontmost. That is why the watch still hides its code in
-mirror mode and the phone does not try to. Wear OS has the same fact from the
-other end: a connected node with the phone app's capability means the phone is
-in Bluetooth or Wi-Fi range, and the Wear app uses exactly that.
+| phone says | watch does |
+|---|---|
+| `PHONE` (every sync) | mirrors the card and shows the code |
+| `REVOKED`, `CARD_ELSEWHERE` | blurs the code: the card was activated on another device |
+| `REVOKED`, `NOT_SET_UP` | blurs the code: the card is not set up on this phone yet |
+| `SIGNED_OUT` | drops the card, the photo and the art |
+
+plus a rejected or unverified photo, which the watch withholds on its own (see
+`WatchCardModel.isPhotoUnvalidated`). All of it meets in one place on each
+watch, `WatchCardModel.canShowCode` (Wear OS and watchOS alike). A freshness
+rule - "only while the phone confirmed the card within the last N days" - would
+go there and nowhere else; the stamp of the last `PHONE` instruction is already
+on disk to measure it from.
+
+### Upgrading from 1.2
+
+A 1.2 phone could have left its stored state at `WATCH` (card handed to a watch)
+or `REVOKED`. On first read, 1.3 turns either into `PHONE` with a fresh stamp,
+so the next sync outranks anything a 1.2 watch was last told and the watch
+mirrors again. A 1.3 watch treats a `WATCH` instruction from a 1.2 phone as
+`PHONE`, ignores the old "transferred" flag, and deletes what it kept to run on
+its own - the account credentials, the region, its own API session and the
+device it last saw the card on.
 
 ## One registration, one pair
 
@@ -176,9 +191,9 @@ Two consequences fall out of that, and they pull in opposite directions:
 
 - **Nothing stops both devices showing a code at once.** There is no shared
   secret and no per-device key; the signature is the id XORed with the
-  timestamp. Custody - transfer, reclaim, revoke - is a rule this app imposes on
-  itself so one membership is not used at two turnstiles. It is policy, not a
-  constraint the server enforces.
+  timestamp. 1.2 imposed a one-device rule on itself (transfer, reclaim,
+  revoke); it was policy, not a constraint the server enforces, and 1.3 drops
+  it - the phone and every watch show the same code.
 - **When the card is activated elsewhere, both devices are the old device.**
   The server starts reporting a different installation id, and an app that
   simply followed it would keep minting codes on a phone the member has already
@@ -190,14 +205,10 @@ Two consequences fall out of that, and they pull in opposite directions:
   having. Signing out forgets the binding entirely, so the next sign-in adopts
   cleanly.
 
-The check-in is what makes the third row possible. Once the card is transferred
-the watch stops asking for snapshots, so left alone it would never speak to the
-phone again: the phone would call it disconnected the moment the display slept,
-and `canRevokeAfterDisconnect()` would offer to revoke a watch in daily use
-after 48 hours. So the watch sends a `checkin` on every activation, queued
-rather than live, and the phone records it against the custody state - in a
-background launch too, which is why `recordWatchContact()` is called on the
-shared client rather than through a callback the UI installs.
+The watch sends a `checkin` on every activation, queued rather than live, and
+the phone records it for the "last checked in" line - in a background launch
+too, which is why `recordWatchContact()` is called on the shared client rather
+than through a callback the UI installs.
 
 The phone also schedules a `BGAppRefreshTask` so the watch's copy does not go
 stale while the phone app sits unopened for days. It is best-effort by

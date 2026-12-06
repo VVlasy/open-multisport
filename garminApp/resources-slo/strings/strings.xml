@@ -1,0 +1,31 @@
+<strings>
+    <string id="AppName" scope="glance">Fitnesska</string>
+    <string id="NoCard" scope="glance">Žiadna karta</string>
+    <string id="NoCardDetail">Prihláste sa do aplikácie Fitnesska v telefóne a karta sa sem dostane sama.</string>
+    <string id="CardElsewhere">Karta je na inom zariadení</string>
+    <string id="CardElsewhereDetail">Karta bola aktivovaná na inom zariadení, takže kód z týchto hodiniek by bol odmietnutý. Nastavte ju znova z telefónu.</string>
+    <string id="NotSetUp">Karta ešte nie je nastavená</string>
+    <string id="NotSetUpDetail">Karta ešte nie je nastavená na žiadnom zariadení. Dokončite nastavenie v telefóne.</string>
+    <string id="CardRemoved" scope="glance">Karta odobratá</string>
+    <string id="CardRemovedDetail">Táto karta už na týchto hodinkách nie je aktívna. Otvorte aplikáciu Fitnesska v telefóne a vráti sa.</string>
+    <string id="CodeTooLong">Kód sa nedá vykresliť</string>
+    <string id="PreparingCode">Pripravuje sa kód…</string>
+    <string id="Inactive">Karta neaktívna</string>
+    <string id="CodeHere">Aktívna · kód na týchto hodinkách</string>
+    <string id="CodeWithheld">Kód pozastavený · pozrite stránku s kódom</string>
+    <string id="StatusActive">Aktívna</string>
+    <string id="StatusSuspended">Pozastavená</string>
+    <string id="StatusExpired">Vypršaná</string>
+    <string id="StatusUnknown">Stav neznámy</string>
+    <string id="LeftThisPeriod" scope="glance">$1$ zostáva v tomto období</string>
+    <string id="VisitsUsed">$1$ návštev</string>
+    <string id="PhotoRejected">Fotka zamietnutá</string>
+    <string id="PhotoRejectedDetail">Fotka na vašej karte bola zamietnutá. Zmeňte ju v telefóne a kód sa sem vráti, hneď ako bude nová prijatá.</string>
+    <string id="PhotoPending">Fotka čaká na overenie</string>
+    <string id="PhotoPendingDetail">Vaša fotka ešte nebola skontrolovaná. Dovtedy používajte kartu v telefóne.</string>
+    <string id="PhotoRejectedLine">Fotka zamietnutá · opravte v telefóne</string>
+    <string id="PhotoPendingLine">Fotka čaká na overenie</string>
+    <string id="WaitingForCard">Čakám na kartu</string>
+    <string id="WaitingForCardDetail">Otvorte aplikáciu Fitnesska v telefóne so spustenou aplikáciou Garmin Connect a karta sa sem pošle.</string>
+    <string id="CardReady" scope="glance">Karta pripravená</string>
+</strings>

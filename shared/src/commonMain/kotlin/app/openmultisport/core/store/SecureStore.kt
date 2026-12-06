@@ -81,4 +81,11 @@ object StoreKeys {
      * stamp that owns its key can never touch custody.
      */
     const val WATCH_CONTACT = "watch_contact.v1"
+
+    /**
+     * The person's own cards - the ones typed or scanned in, with no account
+     * behind them. See `LocalCardStore`. Not account data, so sign-out leaves
+     * it alone; only the factory reset clears it.
+     */
+    const val LOCAL_CARDS = "local_cards.v1"
 }

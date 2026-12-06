@@ -105,7 +105,10 @@ without `OM_SIGNING_DIR` cannot be uploaded by accident.
 - [ ] Privacy policy URL: https://vvlasy.github.io/open-multisport/privacy
 - [ ] Data safety form: account credentials and a photo are collected, sent
       only to the provider's own API, encrypted in transit, deletable by
-      signing out. No third-party SDKs collect anything.
+      signing out. No third-party SDKs collect anything. Location (1.3 on) is
+      read on the device only, for the map's own-position dot: not collected
+      or shared in the form's sense. The permissions declaration needs
+      location (map) and notifications named.
 - [ ] Content rating questionnaire (IARC) - utility, no user content.
 - [ ] Target API: 36 already, above the 2026 floor for both form factors.
 

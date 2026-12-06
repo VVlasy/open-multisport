@@ -1,1 +1,1 @@
-Vaš kod za ulaz u teretanu na satu s Wear OS-om, radi samostalno.
+Vaše kartice za teretanu u jednom novčaniku, s kodom za prijavu na Wear OS satu.

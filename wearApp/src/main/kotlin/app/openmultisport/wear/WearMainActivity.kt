@@ -9,7 +9,7 @@ import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.wear.compose.material3.MaterialTheme
 import app.openmultisport.link.Localization
-import app.openmultisport.wear.ui.WatchCardScreen
+import app.openmultisport.wear.ui.WatchWalletScreen
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
@@ -35,7 +35,7 @@ class WearMainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             MaterialTheme {
-                WatchCardScreen(model)
+                WatchWalletScreen(model)
             }
         }
         // A language arriving from the phone rebuilds the screen to speak it.
