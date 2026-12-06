@@ -226,6 +226,11 @@ struct SettingsScreen: View {
                 localCardPage(card)
             } else {
                 membershipPage(entry)
+                    // Another account's page: it becomes the live account,
+                    // whose client the page's controls act on.
+                    .onAppear {
+                        if case .account(let provider) = entry.type.origin { model.activate(provider) }
+                    }
             }
         } else if let type = CardTypes.type(id: id), case .account(let provider) = type.origin {
             cardTypePage(type, provider: provider)
@@ -894,11 +899,7 @@ struct SettingsScreen: View {
                 } label: {
                     Label("Add \(type.name) card", systemImage: "plus.circle")
                 }
-                .disabled(onAddMembership == nil || (model.isSignedIn && CoreEnvironment.provider != provider))
-            } footer: {
-                if model.isSignedIn, CoreEnvironment.provider != provider {
-                    Text("Remove your \(CardTypes.account.name) card first. One account card at a time for now.")
-                }
+                .disabled(onAddMembership == nil)
             }
 
             cardTypeDeveloperSections(provider)

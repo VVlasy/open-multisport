@@ -152,24 +152,17 @@ extension CardModel {
     /// wallet stacks them.
     var walletEntries: [WalletEntry] {
         var entries: [WalletEntry] = []
-        if isSignedIn {
-            let type = CardTypes.account
-            let card = snapshot?.card
-            let holder = card?.holderName ?? ""
-            entries.append(
-                WalletEntry(
-                    id: type.id,
-                    type: type,
-                    title: holder.isEmpty ? L("Membership card") : holder,
-                    subtitle: [type.name, card?.planName ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
-                    plan: card?.planName ?? "",
-                    status: accountStatus,
-                    art: card?.imageUrl.flatMap(URL.init(string:)),
-                    artAsset: card?.imageUrl == nil ? type.artAsset : nil,
-                    colorHex: nil,
-                    local: nil
-                )
-            )
+        // Every account signed in, in the registry's order - the live one
+        // with its live card, the others with the card they last showed.
+        for provider in ProviderChoice.allCases {
+            if provider == CoreEnvironment.provider {
+                if isSignedIn {
+                    entries.append(accountEntry(CardTypes.type(for: provider), snapshot: snapshot, status: accountStatus))
+                }
+            } else if otherAccounts.contains(provider) {
+                let other = otherSnapshots[provider]
+                entries.append(accountEntry(CardTypes.type(for: provider), snapshot: other, status: Self.statusLabel(other)))
+            }
         }
         for card in localCards {
             entries.append(
@@ -187,6 +180,32 @@ extension CardModel {
             )
         }
         return entries
+    }
+
+    private func accountEntry(_ type: CardType, snapshot: CardSnapshot?, status: String?) -> WalletEntry {
+        let card = snapshot?.card
+        let holder = card?.holderName ?? ""
+        return WalletEntry(
+            id: type.id,
+            type: type,
+            title: holder.isEmpty ? L("Membership card") : holder,
+            subtitle: [type.name, card?.planName ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+            plan: card?.planName ?? "",
+            status: status,
+            art: card?.imageUrl.flatMap(URL.init(string:)),
+            artAsset: card?.imageUrl == nil ? type.artAsset : nil,
+            colorHex: nil,
+            local: nil
+        )
+    }
+
+    private static func statusLabel(_ snapshot: CardSnapshot?) -> String? {
+        switch snapshot?.card.status.name {
+        case "ACTIVE": return L("Active")
+        case "SUSPENDED": return L("Suspended")
+        case "EXPIRED": return L("Expired")
+        default: return nil
+        }
     }
 
     private var accountStatus: String? {

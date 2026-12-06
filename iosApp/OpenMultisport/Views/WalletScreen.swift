@@ -393,9 +393,6 @@ struct AddCardChooser: View {
     /// Whether that type's card is already in the wallet. One account per
     /// service, so an account type that is there is shown but not offered.
     var isInWallet: (CardType) -> Bool
-    /// The account card already in the wallet, if any: until it goes, no
-    /// other service's card can be added.
-    var blockingAccount: CardType? = nil
     var onChoose: (AddCardChoice) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -408,15 +405,10 @@ struct AddCardChooser: View {
                     ForEach(types) { type in
                         if case .account(let provider) = type.origin {
                             let added = isInWallet(type)
-                            // One account at a time for now: another service's
-                            // card waits until this one is removed.
-                            let blocked = !added && blockingAccount != nil
                             Button { onChoose(.membership(provider)) } label: {
-                                typeRow(type, detail: added
-                                    ? L("Already in your wallet.")
-                                    : blocked ? L("Remove your \(blockingAccount?.name ?? "") card first. One account card at a time for now.") : type.addDetail)
+                                typeRow(type, detail: added ? L("Already in your wallet.") : type.addDetail)
                             }
-                            .disabled(added || blocked)
+                            .disabled(added)
                         } else {
                             NavigationLink {
                                 otherCard

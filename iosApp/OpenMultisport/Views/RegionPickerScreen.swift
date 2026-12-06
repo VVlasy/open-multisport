@@ -18,8 +18,10 @@ struct RegionPickerScreen: View {
                 Section {
                     ForEach(CoreEnvironment.regions, id: \.code) { region in
                         Button {
+                            // The owner moves on from here - to the sign-in,
+                            // in the same cover. Dismissing as well closed the
+                            // cover just as it turned into the sign-in.
                             onSelect(region.code)
-                            dismiss()
                         } label: {
                             HStack(spacing: 12) {
                                 Text(flag(for: region.code)).font(.title2)

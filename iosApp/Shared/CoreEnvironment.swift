@@ -87,6 +87,35 @@ enum CoreEnvironment {
         }
     }
 
+    /// True once the store keeps each account under its own namespace - see
+    /// `ProviderStorage`. Until the one-time move has happened (or while it
+    /// keeps failing) there is a single account in the old, shared layout,
+    /// and opening another type would move that account under it - so no
+    /// second account is offered until this holds.
+    static var keepsAccountsApart: Bool {
+        KeychainSecureStore().read(key: ProviderStorage.shared.LAYOUT_KEY) == ProviderStorage.shared.LAYOUT_PER_PROVIDER
+    }
+
+    /// Whether a type has an account signed in on its current backend, read
+    /// from its own namespace without building a client for it.
+    static func isSignedIn(_ type: ProviderChoice) -> Bool {
+        let key = ProviderStorage.shared.scopedKey(
+            providerId: storageId(for: type, backend: backend(for: type)),
+            key: StoreKeys.shared.SESSION
+        )
+        return KeychainSecureStore().read(key: key) != nil
+    }
+
+    /// The card a type's account last showed, cached in its own namespace:
+    /// what the wallet draws for an account that is not the one in use.
+    static func storedSnapshot(for type: ProviderChoice) -> CardSnapshot? {
+        let key = ProviderStorage.shared.scopedKey(
+            providerId: storageId(for: type, backend: backend(for: type)),
+            key: StoreKeys.shared.SNAPSHOT
+        )
+        return KeychainSecureStore().read(key: key).flatMap { SnapshotCodec.shared.decode(text: $0) }
+    }
+
     /// Every namespace any type's account can be kept under.
     static var allStorageIds: [String] {
         ProviderChoice.allCases.flatMap { type in CardBackend.allCases.map { storageId(for: type, backend: $0) } }

@@ -118,8 +118,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $showAddChooser) {
             AddCardChooser(
-                isInWallet: { type in model.walletEntries.contains { $0.type.id == type.id } },
-                blockingAccount: model.isSignedIn ? CardTypes.account : nil
+                isInWallet: { type in model.walletEntries.contains { $0.type.id == type.id } }
             ) { choice in
                 showAddChooser = false
                 // A beat after the dismissal: two sheets presented from the
@@ -248,6 +247,10 @@ struct RootView: View {
     /// the card goes, then flies; opened by the app - the default card, a new
     /// account - there is no tile, and the page is simply there.
     private func arrive(_ id: String) {
+        // Another account's card: it becomes the live account as it opens.
+        if let type = CardTypes.type(id: id), case .account(let provider) = type.origin {
+            model.activate(provider)
+        }
         shownCard = id
         flightTarget = .none
         if flightSource.isEmpty {
@@ -300,14 +303,11 @@ struct RootView: View {
         }
     }
 
-    /// Adding an account card of that service: it becomes the account in
-    /// use - one at a time for now - and its sign-in starts, with the region
-    /// first where the service has one.
+    /// Adding an account card of that service: it becomes the live account -
+    /// any other stays signed in beside it - and its sign-in starts, with the
+    /// region first where the service has one.
     private func startMembership(_ provider: ProviderChoice) {
-        if provider != CoreEnvironment.provider {
-            CoreEnvironment.provider = provider
-            model.replaceClient(CoreEnvironment.rebuildClient())
-        }
+        model.activate(provider)
         // Only MultiSport needs a region picked first; other backends (Max
         // Fitness, Demo) have no region and sign in directly.
         membershipStep = provider.needsRegion ? .region : .signIn

@@ -34,6 +34,13 @@ final class CardModel: ObservableObject {
     /// Loaded once from the Keychain and kept here; every change is written
     /// through. The watch does not get these yet - see the wallet screen.
     @Published private(set) var localCards: [LocalCard] = []
+
+    /// The account cards signed in besides the one in use, each with the card
+    /// it last showed. Several accounts live side by side, each in its own
+    /// namespace; one at a time is live here - its client, its watch mirror,
+    /// its alerts - and opening another card makes that one live.
+    @Published private(set) var otherAccounts: [ProviderChoice] = []
+    @Published private(set) var otherSnapshots: [ProviderChoice: CardSnapshot] = [:]
     private let localCardStore = CoreEnvironment.localCards()
 
     private(set) var client: OpenMultisportClient
@@ -45,11 +52,37 @@ final class CardModel: ObservableObject {
             apply(cached)
         }
         localCards = localCardStore.list()
+        refreshOtherAccounts()
     }
 
     /// True once there is anything to show: a provider account, or a card of
     /// the person's own. Until then the welcome screen stands in for the wallet.
-    var hasCards: Bool { isSignedIn || !localCards.isEmpty }
+    var hasCards: Bool { isSignedIn || !otherAccounts.isEmpty || !localCards.isEmpty }
+
+    /// Re-reads which other accounts are signed in, and their cards.
+    func refreshOtherAccounts() {
+        let active = CoreEnvironment.provider
+        let others = CoreEnvironment.keepsAccountsApart
+            ? ProviderChoice.allCases.filter { $0 != active && CoreEnvironment.isSignedIn($0) }
+            : []
+        otherAccounts = others
+        otherSnapshots = Dictionary(uniqueKeysWithValues: others.compactMap { type in
+            CoreEnvironment.storedSnapshot(for: type).map { (type, $0) }
+        })
+    }
+
+    /// Makes another account card the live one: its client, its code, its
+    /// watch mirror. The one that was live stays signed in, in its own
+    /// namespace, and is a tile in the wallet like any other.
+    func activate(_ provider: ProviderChoice) {
+        guard provider != CoreEnvironment.provider else { return }
+        // A signed-in account still in the old shared layout would be moved
+        // under the other type by its client: keep it where it is.
+        guard CoreEnvironment.keepsAccountsApart || !isSignedIn else { return }
+        CoreEnvironment.provider = provider
+        replaceClient(CoreEnvironment.rebuildClient())
+        Task { await load() }
+    }
 
     func saveLocalCard(_ card: LocalCard) {
         localCardStore.save(card: card)
@@ -431,8 +464,13 @@ final class CardModel: ObservableObject {
         try? await client.signOut()
         // Match the official app: a signed-out install keeps no device identity
         // and no face. Drop the local device id (so the next login mints a fresh
-        // one) and the cached avatar, phone- and watch-side.
-        CoreEnvironment.clearDeviceId()
+        // one) and the cached avatar, phone- and watch-side. The device id is
+        // MultiSport's - the installation it registers the card to - so it goes
+        // only with a MultiSport account; another service signing out must not
+        // knock MultiSport's card off this phone.
+        if CoreEnvironment.provider == .multisport {
+            CoreEnvironment.clearDeviceId()
+        }
         AvatarStore.delete(for: providerId)
         WatchAvatar.Cache.delete(for: providerId)
 
@@ -445,6 +483,10 @@ final class CardModel: ObservableObject {
         // launch happened to build a client that agreed with itself.
         replaceClient(CoreEnvironment.rebuildClient())
         status = .needsSignIn
+        // Another account still signed in takes over as the live one.
+        if let next = otherAccounts.first {
+            activate(next)
+        }
     }
 
     /// Replaces the underlying client (e.g. after switching provider in Settings).
@@ -462,6 +504,7 @@ final class CardModel: ObservableObject {
         } else {
             status = client.isSignedIn ? .idle : .needsSignIn
         }
+        refreshOtherAccounts()
     }
 
     var codeRefreshInterval: TimeInterval { isLiveCode ? Self.liveCodeInterval : 1 }
