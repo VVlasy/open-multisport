@@ -57,7 +57,7 @@ struct CardSetupScreen: View {
 
     /// The demo backend runs the same steps, so the flow is unchanged — only
     /// the warnings, which would be false, and the code, which is fixed.
-    private var isDemo: Bool { CoreEnvironment.provider == .demo }
+    private var isDemo: Bool { CoreEnvironment.isDemo }
 
     /// Demo underneath, but presented as production - App Review's path. The
     /// code hints and demo callouts are hidden while this is on.

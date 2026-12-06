@@ -338,4 +338,12 @@
     <string name="local_card_note">Not</string>
     <string name="local_card_page_footer">Sabit kod; yalnızca bu telefonda saklanır ve saatinize gönderilir.</string>
     <string name="card_settings">Kart ayarları</string>
+    <string name="settings_not_added">Eklenmedi</string>
+    <string name="backend_live">Canlı</string>
+    <string name="backend_demo">Demo</string>
+    <string name="settings_add_type_card">%1$s kartı ekle</string>
+    <string name="add_card_one_account">Önce %1$s kartınızı kaldırın. Şimdilik yalnızca bir hesap kartı olabilir.</string>
+    <string name="settings_developer_types_footer">Her kart türünün kendi geliştirici ayarları vardır: yukarıdan açın.</string>
+    <string name="settings_backend_footer">Canlı, kartın kendi sunucusuyla; Demo, uygulamaya yerleşik sahte hesapla konuşur. Her birinin kendi oturumu vardır.</string>
+    <string name="settings_backend_footer_tools">Canlı, kartın kendi sunucusuyla; Demo, uygulamaya yerleşik sahte hesapla konuşur. Her birinin kendi oturumu vardır, böylece geri döndüğünüzde diğeri olduğu gibi durur. Fotoğraf durumu geçersiz kılma, sunucunun yanıtına geri alınana kadar tüm ekranlarda ve saatte geçerlidir.</string>
 </resources>

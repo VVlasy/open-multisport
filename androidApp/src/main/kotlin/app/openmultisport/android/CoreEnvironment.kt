@@ -20,9 +20,12 @@ import app.openmultisport.android.cards.CardTypes
 import java.io.File
 import java.util.UUID
 
-/** Which backend the app talks to. The real one by default; the demo is a developer tool. */
+/**
+ * The account services a card can come from - one card type each. Whether a
+ * type talks to its real server or to the built-in demo is a separate,
+ * per-type developer setting: see [CardBackend].
+ */
 enum class ProviderChoice(val displayName: String) {
-    DEMO("Demo"),
     MULTISPORT("MultiSport"),
     MAXFITNESS("Max Fitness"),
     ;
@@ -34,6 +37,12 @@ enum class ProviderChoice(val displayName: String) {
      */
     val needsRegion: Boolean get() = this == MULTISPORT
 }
+
+/**
+ * Which server a card type talks to: its own, or the demo built into the app,
+ * which plays every state the real one can put the app in.
+ */
+enum class CardBackend { LIVE, DEMO }
 
 /**
  * Which device id a login uses.
@@ -95,12 +104,54 @@ object CoreEnvironment {
         prefs(context).edit().putBoolean(KEY_REVIEW_MODE, enabled).apply()
     }
 
+    /** The account card in use: one account at a time for now. */
     fun providerChoice(context: Context): ProviderChoice {
         val stored = prefs(context).getString(KEY_PROVIDER, null)
-        // The real backend by default: demo was the right default while the
-        // API was unmapped, and is a developer tool now that it is.
-        return ProviderChoice.entries.firstOrNull { it.name == stored } ?: ProviderChoice.MULTISPORT
+        ProviderChoice.entries.firstOrNull { it.name == stored }?.let { return it }
+        // "DEMO" was a provider of its own before the backend became a
+        // per-type setting: it was MultiSport-shaped, so it becomes MultiSport
+        // on the demo backend, keeping its signed-in account.
+        if (stored == "DEMO") {
+            setProviderChoice(context, ProviderChoice.MULTISPORT)
+            setBackend(context, ProviderChoice.MULTISPORT, CardBackend.DEMO)
+        }
+        return ProviderChoice.MULTISPORT
     }
+
+    /**
+     * Live or demo, per card type, so MultiSport can stay on the demo while
+     * Max Fitness talks to its real server, say. Live unless changed in the
+     * developer settings.
+     */
+    fun backend(context: Context, type: ProviderChoice): CardBackend {
+        val stored = prefs(context).getString("backend.${type.name}", null)
+        return CardBackend.entries.firstOrNull { it.name == stored } ?: CardBackend.LIVE
+    }
+
+    fun setBackend(context: Context, type: ProviderChoice, backend: CardBackend) {
+        prefs(context).edit().putString("backend.${type.name}", backend.name).apply()
+    }
+
+    /** The account card in use is on the demo backend. */
+    fun isDemo(context: Context): Boolean = backend(context, providerChoice(context)) == CardBackend.DEMO
+
+    /**
+     * Where a type's account is kept, per backend, so a demo sign-in sits
+     * beside the real one and switching back finds the real one still there.
+     * MultiSport's demo keeps "demo", the namespace the demo had as a
+     * provider of its own.
+     */
+    fun storageId(type: ProviderChoice, backend: CardBackend): String {
+        val id = CardTypes.account(type).id
+        return when (backend) {
+            CardBackend.LIVE -> id
+            CardBackend.DEMO -> if (type == ProviderChoice.MULTISPORT) "demo" else "$id-demo"
+        }
+    }
+
+    /** Every namespace any type's account can be kept under. */
+    val allStorageIds: List<String>
+        get() = ProviderChoice.entries.flatMap { type -> CardBackend.entries.map { storageId(type, it) } }
 
     fun setProviderChoice(context: Context, choice: ProviderChoice) {
         prefs(context).edit().putString(KEY_PROVIDER, choice.name).apply()
@@ -221,8 +272,11 @@ object CoreEnvironment {
     private fun makeClient(context: Context): OpenMultisportClient {
         val app = context.applicationContext
         val deviceId = deviceId(app)
-        val provider: SportsProvider = when (providerChoice(app)) {
-            ProviderChoice.DEMO -> DemoProvider(SystemClock, deviceId)
+        val choice = providerChoice(app)
+        val backend = backend(app, choice)
+        // The demo plays a MultiSport-shaped account - SMS setup, photo, live
+        // code - whichever type it stands in for.
+        val provider: SportsProvider = if (backend == CardBackend.DEMO) DemoProvider(SystemClock, deviceId) else when (choice) {
             ProviderChoice.MULTISPORT -> {
                 val endpoints = endpoints(app)
                 MultisportProvider(
@@ -245,7 +299,7 @@ object CoreEnvironment {
         // sign-in can sit beside this one. Opening it moves the single-account
         // layout of 1.2 and 1.3 under the selected provider, once - see
         // ProviderStorage - before the client reads anything.
-        val store = ProviderStorage.open(keystore, CardTypes.account(providerChoice(app)).id)
+        val store = ProviderStorage.open(keystore, storageId(choice, backend))
         return OpenMultisportClient(
             provider = provider,
             secureStore = store,
@@ -266,7 +320,7 @@ object CoreEnvironment {
         val app = context.applicationContext
         val store = AndroidKeystoreSecureStore(app)
         // Both storage layouts, every provider - see ProviderStorage.
-        for (key in ProviderStorage.allKeys(CardTypes.ALL.filter { it.isAccount }.map { it.id })) {
+        for (key in ProviderStorage.allKeys(allStorageIds)) {
             store.delete(key)
         }
         synchronized(this) { cachedClient = null }

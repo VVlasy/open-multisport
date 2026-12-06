@@ -349,7 +349,8 @@ final class CardModel: ObservableObject {
         // account and no SMS - and the demo, unlike developer mode, is dressed
         // to look like production while they are in it.
         if CoreEnvironment.isReviewLogin(email: identifier, password: secret) {
-            CoreEnvironment.provider = .demo
+            CoreEnvironment.provider = .multisport
+            CoreEnvironment.setBackend(.demo, for: .multisport)
             CoreEnvironment.isReviewMode = true
             replaceClient(CoreEnvironment.rebuildClient())
             DemoBackend.shared.reset()
@@ -357,7 +358,7 @@ final class CardModel: ObservableObject {
             // A normal sign-in after a review session takes the app back to the
             // real backend, so a shared simulator is not stuck in demo.
             CoreEnvironment.isReviewMode = false
-            CoreEnvironment.provider = .multisport
+            CoreEnvironment.setBackend(.live, for: .multisport)
             replaceClient(CoreEnvironment.rebuildClient())
         }
 
@@ -416,7 +417,7 @@ final class CardModel: ObservableObject {
         willSignOut?()
         if CoreEnvironment.isReviewMode {
             CoreEnvironment.isReviewMode = false
-            CoreEnvironment.provider = .multisport
+            CoreEnvironment.setBackend(.live, for: .multisport)
         }
         // A load still in flight belongs to the session being torn down;
         // bumping the generation makes its result land in the bin instead of

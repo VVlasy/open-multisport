@@ -21,7 +21,7 @@ enum FreshInstall {
 
     /// Every provider's keys, in both storage layouts - see `ProviderStorage`.
     private static var allProviderIds: [String] {
-        ProviderChoice.allCases.map { CardTypes.type(for: $0).id }
+        CoreEnvironment.allStorageIds
     }
 
     /// Must run before anything reads the store - i.e. before the shared client

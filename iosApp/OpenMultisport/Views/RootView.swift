@@ -70,7 +70,7 @@ struct RootView: View {
                             .badge(unseenCount)
                             .tag(1)
                     }
-                    SettingsScreen(onAddMembership: { startMembership() })
+                    SettingsScreen(onAddMembership: { startMembership($0) })
                         .tabItem { Label("Settings", systemImage: "gearshape") }
                         .tag(2)
                 }
@@ -118,7 +118,8 @@ struct RootView: View {
         }
         .sheet(isPresented: $showAddChooser) {
             AddCardChooser(
-                isInWallet: { type in model.walletEntries.contains { $0.type.id == type.id } }
+                isInWallet: { type in model.walletEntries.contains { $0.type.id == type.id } },
+                blockingAccount: model.isSignedIn ? CardTypes.account : nil
             ) { choice in
                 showAddChooser = false
                 // A beat after the dismissal: two sheets presented from the
@@ -127,7 +128,7 @@ struct RootView: View {
                     switch choice {
                     case .scan: editor = EditorRequest(initial: nil, scanFirst: true)
                     case .manual: editor = EditorRequest(initial: nil, scanFirst: false)
-                    case .membership: startMembership()
+                    case .membership(let provider): startMembership(provider)
                     }
                 }
             }
@@ -140,9 +141,9 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $showSettings) {
-            SettingsScreen(onClose: { showSettings = false }, onAddMembership: {
+            SettingsScreen(onClose: { showSettings = false }, onAddMembership: { provider in
                 showSettings = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { startMembership() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { startMembership(provider) }
             })
         }
         // The region, then the account. Picking a region selects the
@@ -299,10 +300,17 @@ struct RootView: View {
         }
     }
 
-    private func startMembership() {
+    /// Adding an account card of that service: it becomes the account in
+    /// use - one at a time for now - and its sign-in starts, with the region
+    /// first where the service has one.
+    private func startMembership(_ provider: ProviderChoice) {
+        if provider != CoreEnvironment.provider {
+            CoreEnvironment.provider = provider
+            model.replaceClient(CoreEnvironment.rebuildClient())
+        }
         // Only MultiSport needs a region picked first; other backends (Max
         // Fitness, Demo) have no region and sign in directly.
-        membershipStep = CoreEnvironment.provider.needsRegion ? .region : .signIn
+        membershipStep = provider.needsRegion ? .region : .signIn
     }
 
     /// Refuses tab changes while the card belongs to another phone.

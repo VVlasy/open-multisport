@@ -338,4 +338,12 @@
     <string name="local_card_note">Бележка</string>
     <string name="local_card_page_footer">Фиксиран код, съхраняван само на този телефон и изпращан към часовника.</string>
     <string name="card_settings">Настройки на картата</string>
+    <string name="settings_not_added">Не е добавена</string>
+    <string name="backend_live">Реален</string>
+    <string name="backend_demo">Демо</string>
+    <string name="settings_add_type_card">Добави карта %1$s</string>
+    <string name="add_card_one_account">Първо премахнете картата %1$s. Засега може да има само една карта с профил.</string>
+    <string name="settings_developer_types_footer">Всеки вид карта има свои настройки за разработчици: отворете го по-горе.</string>
+    <string name="settings_backend_footer">Реален говори със сървъра на картата, Демо с фалшивия профил, вграден в приложението. Всеки има собствен вход.</string>
+    <string name="settings_backend_footer_tools">Реален говори със сървъра на картата, Демо с фалшивия профил, вграден в приложението. Всеки има собствен вход, така че при връщане другият е какъвто е бил. Замяната на статуса на снимката важи за всички екрани и часовника, докато не я върнете на отговора на сървъра.</string>
 </resources>

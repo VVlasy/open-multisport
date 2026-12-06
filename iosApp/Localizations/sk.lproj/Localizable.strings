@@ -362,3 +362,13 @@
 "Card settings" = "Nastavenia karty";
 "No such card" = "Karta neexistuje";
 "A fixed code, stored only on this phone and sent to your watch." = "Pevný kód, uložený len v tomto telefóne a posielaný do hodiniek.";
+
+/* Per-card-type developer settings */
+"Not added" = "Nepridané";
+"Live" = "Živý";
+"Demo" = "Demo";
+"Add %@ card" = "Pridať kartu %@";
+"Remove your %@ card first. One account card at a time for now." = "Najprv odstráňte kartu %@. Zatiaľ môžete mať len jednu kartu s účtom.";
+"Each card type keeps its own developer settings: open it above." = "Každý typ karty má vlastné vývojárske nastavenia: otvorte ho vyššie.";
+"Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in." = "Živý komunikuje so skutočným serverom karty, Demo s falošným účtom zabudovaným v aplikácii. Každý má vlastné prihlásenie.";
+"Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Živý komunikuje so skutočným serverom karty, Demo s falošným účtom zabudovaným v aplikácii. Každý má vlastné prihlásenie, takže po prepnutí späť nájdete ten druhý tak, ako bol. Prepísanie stavu fotky platí pre všetky obrazovky aj hodinky, kým ho nevrátite na odpoveď servera.";

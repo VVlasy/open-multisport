@@ -1,5 +1,7 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.ProviderChoice
+import app.openmultisport.android.cards.CardOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -217,6 +219,10 @@ fun AddCardChooser(
     isInWallet: (CardType) -> Boolean,
     onChoose: (AddCardChoice) -> Unit,
     onDismiss: () -> Unit,
+    /** An account card of that service: sign in to it. */
+    onChooseAccount: (ProviderChoice) -> Unit = { onChoose(AddCardChoice.MEMBERSHIP) },
+    /** The account card already in the wallet, if any: until it goes, no other service's can be added. */
+    blockingAccount: CardType? = null,
 ) {
     // The kinds of card the registry knows, by name - see CardTypes - each
     // with its own way in. The static type ("Other card") leads one step
@@ -241,15 +247,22 @@ fun AddCardChooser(
                 } else {
                     types.forEach { type ->
                         val name = type.name()
-                        if (type.isAccount) {
+                        val origin = type.origin
+                        if (origin is CardOrigin.Account) {
                             val added = isInWallet(type)
+                            // One account at a time for now: another service's
+                            // card waits until this one is removed.
+                            val blocked = !added && blockingAccount != null
                             ChoiceCard(
                                 type,
                                 name,
-                                if (added) stringResource(R.string.add_card_already_added)
-                                else stringResource(R.string.add_card_membership_detail, name),
-                                enabled = !added,
-                            ) { onChoose(AddCardChoice.MEMBERSHIP) }
+                                when {
+                                    added -> stringResource(R.string.add_card_already_added)
+                                    blocked -> stringResource(R.string.add_card_one_account, blockingAccount!!.name())
+                                    else -> stringResource(R.string.add_card_membership_detail, name)
+                                },
+                                enabled = !added && !blocked,
+                            ) { onChooseAccount(origin.provider) }
                         } else {
                             ChoiceCard(type, name, stringResource(R.string.add_card_other_detail)) { showOther = true }
                         }

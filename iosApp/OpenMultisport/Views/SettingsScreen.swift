@@ -9,8 +9,9 @@ struct SettingsScreen: View {
     /// Set when shown as a sheet (from the welcome and sign-in screens), where
     /// a Done button is the way out; nil on the tab.
     var onClose: (() -> Void)?
-    /// Starts adding a membership card, for the row offered while signed out.
-    var onAddMembership: (() -> Void)?
+    /// Starts adding an account card of that service, for the rows offered
+    /// while no account is signed in.
+    var onAddMembership: ((ProviderChoice) -> Void)?
     /// A card whose own page to open straight away: the card screen's
     /// "Card settings" button lands here. A wallet entry id.
     var initialCard: String?
@@ -18,7 +19,8 @@ struct SettingsScreen: View {
     @State private var path: [String] = []
     @State private var editingCard: LocalCard?
     @State private var removingCard: LocalCard?
-    @State private var provider = CoreEnvironment.provider
+    /// Bumped when a card type's backend changes, to redraw what reads it.
+    @State private var backendRevision = 0
     @State private var region = CoreEnvironment.region ?? "cz"
     @State private var confirmingSignOut = false
     @State private var showPhotoChange = false
@@ -26,7 +28,8 @@ struct SettingsScreen: View {
     @State private var smsViaEmail: String?
     @State private var showRegistrationDetails = false
 
-    /// Ten taps on the installation id, the usual way in. Sticky once found,
+    /// Ten taps on the registration verdict, or seven on the app version, are
+    /// the ways in. Sticky once found,
     /// because making someone tap ten times twice is a joke that stops being
     /// funny immediately.
     @AppStorage("developerMode") private var developerMode = false
@@ -117,10 +120,14 @@ struct SettingsScreen: View {
             .task { await loadDeviceInfo() }
             // A card that goes - signed out, removed - takes its page with it.
             .onChange(of: model.walletEntries.map(\.id)) { _, ids in
-                path.removeAll { !ids.contains($0) }
+                path.removeAll { id in
+                    !ids.contains(id) && !(developerMode && CardTypes.accounts.contains { $0.id == id })
+                }
             }
             .onAppear {
-                if let initialCard, path.isEmpty, model.walletEntries.contains(where: { $0.id == initialCard }) {
+                if let initialCard, path.isEmpty,
+                   model.walletEntries.contains(where: { $0.id == initialCard })
+                    || (developerMode && CardTypes.accounts.contains { $0.id == initialCard }) {
                     path = [initialCard]
                 }
             }
@@ -153,10 +160,31 @@ struct SettingsScreen: View {
                 }
             }
 
+            // The account types with no card here yet, so their settings -
+            // the backend above all - can be set before the card is added.
+            // A developer's door only.
+            if developerMode {
+                ForEach(missingAccountTypes) { type in
+                    NavigationLink(value: type.id) {
+                        HStack(spacing: 12) {
+                            type.badge(size: 30).opacity(0.5)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: type.name)
+                                Text("Not added")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            DeveloperBadge()
+                        }
+                    }
+                }
+            }
+
             // Signed out, the membership slot in the wallet is empty, and
             // this is the second place to fill it from.
             if !model.isSignedIn, let onAddMembership {
-                Button(action: onAddMembership) {
+                Button { onAddMembership(CoreEnvironment.provider) } label: {
                     Label("Add a membership card", systemImage: "person.crop.circle.badge.plus")
                 }
             }
@@ -199,6 +227,8 @@ struct SettingsScreen: View {
             } else {
                 membershipPage(entry)
             }
+        } else if let type = CardTypes.type(id: id), case .account(let provider) = type.origin {
+            cardTypePage(type, provider: provider)
         } else {
             ContentUnavailableView("No such card", systemImage: "creditcard")
         }
@@ -244,7 +274,7 @@ struct SettingsScreen: View {
     /// and its card - region, photo, registration, removing it.
     private func membershipPage(_ entry: WalletEntry) -> some View {
         Form {
-            if provider == .multisport {
+            if CoreEnvironment.provider == .multisport {
                 Section {
                         Picker("Region", selection: $region) {
                             ForEach(CoreEnvironment.regions, id: \.code) { r in
@@ -346,6 +376,10 @@ struct SettingsScreen: View {
                     }
 
             registrationSection
+
+            if developerMode, case .account(let type) = entry.type.origin {
+                cardTypeDeveloperSections(type)
+            }
 
             Section {
                 Button("Remove card", role: .destructive) {
@@ -479,6 +513,10 @@ struct SettingsScreen: View {
             LabeledContent(L("Version")) {
                 Text(verbatim: Self.appVersion)
             }
+            // Seven taps on the version open the developer settings, the way
+            // a phone's build number does.
+            .contentShape(Rectangle())
+            .onTapGesture(perform: countVersionTap)
             if let url = URL(string: Self.supportURL) {
                 Link(destination: url) { Label("Support and FAQ", systemImage: "questionmark.circle") }
             }
@@ -668,16 +706,22 @@ struct SettingsScreen: View {
     @ViewBuilder
     private var developerSection: some View {
         Section {
-            Picker("Backend", selection: $provider) {
-                ForEach(ProviderChoice.allCases, id: \.self) { choice in
-                    Text(choice.displayName).tag(choice)
+            // Each account card type's own developer settings - its backend
+            // above all - on its page, added or not.
+            ForEach(CardTypes.accounts) { type in
+                NavigationLink(value: type.id) {
+                    HStack(spacing: 12) {
+                        type.badge(size: 30)
+                        Text(verbatim: type.name)
+                        Spacer()
+                        if case .account(let provider) = type.origin {
+                            Text(CoreEnvironment.backend(for: provider).displayName)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
-            .onChange(of: provider) { _, newValue in
-                CoreEnvironment.provider = newValue
-                model.replaceClient(CoreEnvironment.rebuildClient())
-                Task { await model.load() }
-            }
+            .id(backendRevision)
 
             // The "classic" look redraws the card screen the way the
             // provider's own app does. Opt-in only, and only from here: the
@@ -691,35 +735,6 @@ struct SettingsScreen: View {
             // The wrist wears what the phone wears.
             .onChange(of: appTheme) { _, _ in connectivity.sendPreferences() }
 
-            Picker("Login device id", selection: $loginDeviceMode) {
-                Text("Generate new").tag("generate")
-                Text("Copy from server").tag("copy")
-            }
-            .onChange(of: loginDeviceMode) { _, _ in
-                // The binding records an id whose meaning depends on the mode:
-                // in generate mode it is *this* install, in copy mode it is the
-                // registered one. Carried across a switch it can never match
-                // again, and the card would stay blocked for good.
-                model.client.clearDeviceBinding()
-                model.replaceClient(CoreEnvironment.rebuildClient())
-                Task { await model.load(forceRefresh: true) }
-            }
-
-            Picker("Photo status override", selection: photoStatusOverrideSelection) {
-                Text("Server's answer").tag("")
-                Text("Approved").tag("VERIFIED")
-                Text("In review").tag("UNVERIFIED")
-                Text("Re-verification").tag("REVERIFICATION")
-                Text("Rejected").tag("REJECTED")
-            }
-
-            Button {
-                showCardSetup = true
-            } label: {
-                Label("Run card setup again", systemImage: "arrow.triangle.2.circlepath")
-            }
-            .tint(.orange)
-
             Button("Hide developer settings") { developerMode = false }
 
             Button("Reset app to first install", role: .destructive) {
@@ -728,7 +743,7 @@ struct SettingsScreen: View {
         } header: {
             Text("Developer")
         } footer: {
-            Text("The photo status override applies to every screen and the watch until it is set back to the server's answer.")
+            Text("Each card type keeps its own developer settings: open it above.")
         }
         .confirmationDialog(
             "Reset app to first install",
@@ -757,7 +772,6 @@ struct SettingsScreen: View {
             Text("Erases the account, card, caches and every setting on this iPhone, tells the watch to clear itself, and closes the app. The next launch behaves like a fresh install. The server is not touched.")
         }
 
-        demoBackendSection
     }
 
     /// Plays the server, so every state the real one can put the app in is
@@ -765,7 +779,7 @@ struct SettingsScreen: View {
     /// on none, photo in review, photo turned down.
     @ViewBuilder
     private var demoBackendSection: some View {
-        if provider == .demo {
+        if CoreEnvironment.isDemo {
             Section {
                 LabeledContent("Card") {
                     Text(DemoBackend.shared.describe(localInstallationId: CoreEnvironment.deviceId))
@@ -859,6 +873,133 @@ struct SettingsScreen: View {
         case .rejected: return L("Rejected")
         case .reverification: return L("Re-verification")
         default: return L("Unknown")
+        }
+    }
+
+    // MARK: - Card type developer settings
+
+    /// The account types with no card in the wallet.
+    private var missingAccountTypes: [CardType] {
+        CardTypes.accounts.filter { type in !model.walletEntries.contains { $0.type.id == type.id } }
+    }
+
+    /// A card type's page when it has no card here yet: its developer
+    /// settings, and the way to add it.
+    private func cardTypePage(_ type: CardType, provider: ProviderChoice) -> some View {
+        Form {
+            Section {
+                Button {
+                    path.removeAll()
+                    onAddMembership?(provider)
+                } label: {
+                    Label("Add \(type.name) card", systemImage: "plus.circle")
+                }
+                .disabled(onAddMembership == nil || (model.isSignedIn && CoreEnvironment.provider != provider))
+            } footer: {
+                if model.isSignedIn, CoreEnvironment.provider != provider {
+                    Text("Remove your \(CardTypes.account.name) card first. One account card at a time for now.")
+                }
+            }
+
+            cardTypeDeveloperSections(provider)
+        }
+        .navigationTitle(type.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// One card type's developer settings: which server it talks to, and -
+    /// for the account in use - the tools that act on its session.
+    @ViewBuilder
+    private func cardTypeDeveloperSections(_ provider: ProviderChoice) -> some View {
+        let isActive = CoreEnvironment.provider == provider
+        // Device binding, photo and SMS setup are MultiSport's - and the
+        // demo's, which plays a MultiSport-shaped account.
+        let hasAccountTools = isActive && (provider == .multisport || CoreEnvironment.backend(for: provider) == .demo)
+        Section {
+            Picker("Backend", selection: backendBinding(for: provider)) {
+                ForEach(CardBackend.allCases, id: \.self) { backend in
+                    Text(backend.displayName).tag(backend)
+                }
+            }
+
+            if hasAccountTools {
+                Picker("Login device id", selection: $loginDeviceMode) {
+                    Text("Generate new").tag("generate")
+                    Text("Copy from server").tag("copy")
+                }
+                .onChange(of: loginDeviceMode) { _, _ in
+                    // The binding records an id whose meaning depends on the mode:
+                    // in generate mode it is *this* install, in copy mode it is the
+                    // registered one. Carried across a switch it can never match
+                    // again, and the card would stay blocked for good.
+                    model.client.clearDeviceBinding()
+                    model.replaceClient(CoreEnvironment.rebuildClient())
+                    Task { await model.load(forceRefresh: true) }
+                }
+
+                Picker("Photo status override", selection: photoStatusOverrideSelection) {
+                    Text("Server's answer").tag("")
+                    Text("Approved").tag("VERIFIED")
+                    Text("In review").tag("UNVERIFIED")
+                    Text("Re-verification").tag("REVERIFICATION")
+                    Text("Rejected").tag("REJECTED")
+                }
+
+                Button {
+                    showCardSetup = true
+                } label: {
+                    Label("Run card setup again", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .tint(.orange)
+            }
+        } header: {
+            HStack {
+                Text("Developer")
+                Spacer()
+                DeveloperBadge()
+            }
+        } footer: {
+            if hasAccountTools {
+                Text("Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server's answer.")
+            } else {
+                Text("Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in.")
+            }
+        }
+        .id(backendRevision)
+
+        if isActive {
+            demoBackendSection
+        }
+    }
+
+    /// A type's backend; changing the one in use rebuilds the client onto
+    /// the other server and loads whatever account is kept there.
+    private func backendBinding(for provider: ProviderChoice) -> Binding<CardBackend> {
+        Binding(
+            get: { _ = backendRevision; return CoreEnvironment.backend(for: provider) },
+            set: { backend in
+                guard backend != CoreEnvironment.backend(for: provider) else { return }
+                CoreEnvironment.setBackend(backend, for: provider)
+                backendRevision += 1
+                if CoreEnvironment.provider == provider {
+                    model.replaceClient(CoreEnvironment.rebuildClient())
+                    Task { await model.load(forceRefresh: true) }
+                }
+            }
+        )
+    }
+
+    @State private var versionTaps = 0
+
+    private func countVersionTap() {
+        guard !developerMode else { return }
+        versionTaps += 1
+        if versionTaps >= 7 {
+            versionTaps = 0
+            developerMode = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        } else if versionTaps >= 4 {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 

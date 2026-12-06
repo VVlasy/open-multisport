@@ -338,4 +338,12 @@
     <string name="local_card_note">Poznámka</string>
     <string name="local_card_page_footer">Pevný kód, uložený jen v tomto telefonu a posílaný do hodinek.</string>
     <string name="card_settings">Nastavení karty</string>
+    <string name="settings_not_added">Nepřidáno</string>
+    <string name="backend_live">Živý</string>
+    <string name="backend_demo">Demo</string>
+    <string name="settings_add_type_card">Přidat kartu %1$s</string>
+    <string name="add_card_one_account">Nejdřív odeberte kartu %1$s. Zatím jde mít jen jednu kartu s účtem.</string>
+    <string name="settings_developer_types_footer">Každý typ karty má svá vlastní vývojářská nastavení: otevřete ho výše.</string>
+    <string name="settings_backend_footer">Živý mluví se skutečným serverem karty, Demo s falešným účtem zabudovaným v aplikaci. Každý má své vlastní přihlášení.</string>
+    <string name="settings_backend_footer_tools">Živý mluví se skutečným serverem karty, Demo s falešným účtem zabudovaným v aplikaci. Každý má své vlastní přihlášení, takže po přepnutí zpět najdete ten druhý, jak byl. Přepsání stavu fotky platí pro všechny obrazovky i hodinky, dokud ho nevrátíte na odpověď serveru.</string>
 </resources>

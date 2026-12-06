@@ -80,15 +80,6 @@ enum CardTypes {
         origin: .account(.multisport)
     ) }
 
-    /// The developer backend, standing in for an account service.
-    static var demo: CardType { CardType(
-        id: "demo",
-        name: "Demo",
-        iconAsset: nil,
-        symbol: "testtube.2",
-        origin: .account(.demo)
-    ) }
-
     static var maxfitness: CardType { CardType(
         id: "maxfitness",
         name: "Max Fitness",
@@ -107,22 +98,23 @@ enum CardTypes {
         origin: .staticCode
     ) }
 
+    /// Every account service, in the order Add a card offers them.
+    static var accounts: [CardType] { ProviderChoice.allCases.map(type(for:)) }
+
     /// What Add a card offers, in order: the services by name, then Other.
-    /// One account at a time for now, so only the selected backend's type.
-    static var addable: [CardType] { [account, other] }
+    static var addable: [CardType] { accounts + [other] }
 
     /// The account type behind the provider in use.
     static var account: CardType { type(for: CoreEnvironment.provider) }
 
     /// A type by its id, as stored for the default card or sent to the watch.
     static func type(id: String) -> CardType? {
-        [multisport, demo, maxfitness, other].first { $0.id == id }
+        [multisport, maxfitness, other].first { $0.id == id }
     }
 
     static func type(for provider: ProviderChoice) -> CardType {
         switch provider {
         case .multisport: return multisport
-        case .demo: return demo
         case .maxfitness: return maxfitness
         }
     }

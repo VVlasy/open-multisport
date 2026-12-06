@@ -338,4 +338,12 @@
     <string name="local_card_note">Napomena</string>
     <string name="local_card_page_footer">Fiksni kod, spremljen samo na ovom telefonu i poslan na sat.</string>
     <string name="card_settings">Postavke kartice</string>
+    <string name="settings_not_added">Nije dodano</string>
+    <string name="backend_live">Stvarni</string>
+    <string name="backend_demo">Demo</string>
+    <string name="settings_add_type_card">Dodaj karticu %1$s</string>
+    <string name="add_card_one_account">Najprije uklonite karticu %1$s. Zasad može biti samo jedna kartica s računom.</string>
+    <string name="settings_developer_types_footer">Svaka vrsta kartice ima vlastite razvojne postavke: otvorite je gore.</string>
+    <string name="settings_backend_footer">Stvarni razgovara s pravim poslužiteljem kartice, Demo s lažnim računom ugrađenim u aplikaciju. Svaki ima vlastitu prijavu.</string>
+    <string name="settings_backend_footer_tools">Stvarni razgovara s pravim poslužiteljem kartice, Demo s lažnim računom ugrađenim u aplikaciju. Svaki ima vlastitu prijavu, pa se nakon povratka drugi pronalazi kakav je bio. Nadjačavanje statusa fotografije vrijedi za sve zaslone i sat dok se ne vrati na odgovor poslužitelja.</string>
 </resources>

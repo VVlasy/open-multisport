@@ -1,5 +1,8 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.foundation.layout.Box
+import app.openmultisport.android.cards.CardOrigin
+import app.openmultisport.android.CardBackend
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.window.DialogProperties
@@ -99,7 +102,8 @@ import kotlin.system.exitProcess
 fun SettingsScreen(
     viewModel: CardViewModel,
     onClose: (() -> Unit)? = null,
-    onAddMembership: (() -> Unit)? = null,
+    /** Starts adding an account card of that service. */
+    onAddMembership: ((ProviderChoice) -> Unit)? = null,
     /**
      * One card's own page instead of the whole of Settings: a wallet entry
      * id - the account type's id, or a card of the person's own. The card
@@ -119,6 +123,8 @@ fun SettingsScreen(
 
     var developerMode by remember { mutableStateOf(CoreEnvironment.developerMode(context)) }
     var developerTaps by remember { mutableIntStateOf(0) }
+    var versionTaps by remember { mutableIntStateOf(0) }
+    var backendPickerFor by remember { mutableStateOf<ProviderChoice?>(null) }
     var fullBrightness by remember { mutableStateOf(CoreEnvironment.cardFullBrightness(context)) }
     var deviceMatching by remember { mutableStateOf<String?>(null) }
     var smsViaEmail by remember { mutableStateOf<String?>(null) }
@@ -130,7 +136,6 @@ fun SettingsScreen(
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showThemePicker by remember { mutableStateOf(false) }
     var showRegionPicker by remember { mutableStateOf(false) }
-    var showProviderPicker by remember { mutableStateOf(false) }
     var showDefaultCardPicker by remember { mutableStateOf(false) }
     var defaultCard by remember { mutableStateOf(DefaultCard.stored(context)) }
     val localCards by viewModel.localCards.collectAsStateWithLifecycle()
@@ -143,6 +148,12 @@ fun SettingsScreen(
     val topLevel = card == null
     val accountPage = card != null && card == accountType.id && isSignedIn
     val localPage = card?.let { id -> localCards.firstOrNull { it.id == id } }
+    // A card type's own page, for a developer, whether its card is here or not.
+    val typePage: ProviderChoice? = card?.let { id ->
+        (CardTypes.ACCOUNTS.firstOrNull { it.id == id }?.origin as? CardOrigin.Account)?.provider
+    }?.takeIf { developerMode }
+    // The account types with no card in the wallet.
+    val missingTypes = CardTypes.ACCOUNTS.filter { !(isSignedIn && it == accountType) }
     var openPage by remember { mutableStateOf<String?>(null) }
     var showLocalEditor by remember { mutableStateOf(false) }
     var showLocalRemove by remember { mutableStateOf(false) }
@@ -178,7 +189,14 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(localPage?.name ?: if (accountPage) accountType.name() else stringResource(R.string.tab_settings)) },
+                title = {
+                    Text(
+                        localPage?.name
+                            ?: if (accountPage) accountType.name()
+                            else typePage?.let { CardTypes.account(it).name() }
+                            ?: stringResource(R.string.tab_settings),
+                    )
+                },
                 navigationIcon = {
                     if (onClose != null) TextButton(onClick = onClose) { Text(stringResource(R.string.common_done)) }
                 },
@@ -203,9 +221,18 @@ fun SettingsScreen(
                         if (index > 0) RowDivider()
                         PickerRow(label = name, value = "") { openPage = id }
                     }
+                    // The account types with no card here yet, so their settings -
+                    // the backend above all - can be set before the card is
+                    // added. A developer's door only.
+                    if (developerMode) {
+                        missingTypes.forEachIndexed { index, type ->
+                            if (index > 0 || cardChoices.isNotEmpty()) RowDivider()
+                            PickerRow(label = type.name(), value = stringResource(R.string.settings_not_added)) { openPage = type.id }
+                        }
+                    }
                     if (!isSignedIn && onAddMembership != null) {
-                        if (cardChoices.isNotEmpty()) RowDivider()
-                        ActionRow(Icons.Default.CreditCard, stringResource(R.string.settings_add_membership)) { onAddMembership() }
+                        if (cardChoices.isNotEmpty() || developerMode) RowDivider()
+                        ActionRow(Icons.Default.CreditCard, stringResource(R.string.settings_add_membership)) { onAddMembership(facts.providerChoice) }
                     }
                     if (cardChoices.size > 1) {
                         RowDivider()
@@ -376,21 +403,20 @@ fun SettingsScreen(
             if (topLevel && developerMode) {
                 SettingsSection(
                     title = stringResource(R.string.settings_developer),
-                    footer = stringResource(R.string.settings_photo_override_footer),
+                    footer = stringResource(R.string.settings_developer_types_footer),
                 ) {
-                    PickerRow(stringResource(R.string.settings_backend), facts.providerChoice.displayName) { showProviderPicker = true }
-                    RowDivider()
+                    // Each account card type's own developer settings - its
+                    // backend above all - on its page, added or not.
+                    CardTypes.ACCOUNTS.forEach { type ->
+                        val provider = (type.origin as CardOrigin.Account).provider
+                        PickerRow(type.name(), backendLabel(facts.backends[provider] ?: CardBackend.LIVE)) { openPage = type.id }
+                        RowDivider()
+                    }
                     // The classic look mirrors the provider's own app. A
                     // developer option, deliberately: the app must not pass
                     // for the provider's, so the look is never offered to
                     // anyone who has not come looking for it.
                     PickerRow(label = stringResource(R.string.settings_appearance), value = themeLabel(theme)) { showThemePicker = true }
-                    RowDivider()
-                    PickerRow(stringResource(R.string.settings_login_device_id), deviceModeLabel(facts.loginDeviceMode)) { showDeviceModePicker = true }
-                    RowDivider()
-                    PickerRow(stringResource(R.string.settings_photo_override), photoOverrideLabel(photoOverride)) { showPhotoOverridePicker = true }
-                    RowDivider()
-                    ActionRow(Icons.Default.RestartAlt, stringResource(R.string.settings_run_setup_again), tint = Tone.orange) { showCardSetup = true }
                     RowDivider()
                     ActionRow(null, stringResource(R.string.settings_hide_developer)) {
                         developerMode = false
@@ -400,9 +426,48 @@ fun SettingsScreen(
                     ActionRow(Icons.Default.DeleteForever, stringResource(R.string.settings_factory_reset), tint = Tone.red) { showFactoryResetConfirm = true }
                 }
 
+            }
+
+            // ── A card type's developer settings ─────────────────────
+            // Which server it talks to, and - for the account in use - the
+            // tools that act on its session. On the type's own page, whether
+            // its card is here or not.
+            if (typePage != null) {
+                val typeIsActive = typePage == facts.providerChoice
+                // Device binding, photo and SMS setup are MultiSport's - and
+                // the demo's, which plays a MultiSport-shaped account.
+                val hasAccountTools = typeIsActive && (typePage == ProviderChoice.MULTISPORT || facts.isDemo)
+                if (!accountPage) {
+                    val blocked = isSignedIn && !typeIsActive
+                    SettingsSection(footer = if (blocked) stringResource(R.string.add_card_one_account, accountType.name()) else null) {
+                        ActionRow(
+                            Icons.Default.CreditCard,
+                            stringResource(R.string.settings_add_type_card, CardTypes.account(typePage).name()),
+                            enabled = !blocked && onAddMembership != null,
+                        ) {
+                            onClose?.invoke()
+                            onAddMembership?.invoke(typePage)
+                        }
+                    }
+                }
+                SettingsSection(
+                    title = stringResource(R.string.settings_developer),
+                    footer = stringResource(if (hasAccountTools) R.string.settings_backend_footer_tools else R.string.settings_backend_footer),
+                ) {
+                    PickerRow(stringResource(R.string.settings_backend), backendLabel(facts.backends[typePage] ?: CardBackend.LIVE)) { backendPickerFor = typePage }
+                    if (hasAccountTools) {
+                        RowDivider()
+                        PickerRow(stringResource(R.string.settings_login_device_id), deviceModeLabel(facts.loginDeviceMode)) { showDeviceModePicker = true }
+                        RowDivider()
+                        PickerRow(stringResource(R.string.settings_photo_override), photoOverrideLabel(photoOverride)) { showPhotoOverridePicker = true }
+                        RowDivider()
+                        ActionRow(Icons.Default.RestartAlt, stringResource(R.string.settings_run_setup_again), tint = Tone.orange) { showCardSetup = true }
+                    }
+                }
+
                 // Plays the server, so every state the real one can put the
                 // app in is reachable without touching a real account.
-                if (facts.providerChoice == ProviderChoice.DEMO) {
+                if (typeIsActive && facts.isDemo) {
                     val cardLine = remember(demoRevision, facts.installationId) { DemoBackend.describe(facts.installationId) }
                     val photoStatus = remember(demoRevision) { DemoBackend.photoStatus }
                     val refusing = remember(demoRevision) { DemoBackend.refusePhotoChange }
@@ -447,7 +512,21 @@ fun SettingsScreen(
                 title = stringResource(R.string.about_title),
                 footer = stringResource(R.string.about_disclaimer, appName),
             ) {
-                LabeledValue(appName) { Text(appVersion(context), color = Tone.secondary) }
+                // Seven taps on the version open the developer settings, the
+                // way a phone's build number does.
+                Box(
+                    Modifier.clickable {
+                        if (developerMode) return@clickable
+                        versionTaps += 1
+                        if (versionTaps >= 7) {
+                            versionTaps = 0
+                            developerMode = true
+                            CoreEnvironment.setDeveloperMode(context, true)
+                        }
+                    },
+                ) {
+                    LabeledValue(appName) { Text(appVersion(context), color = Tone.secondary) }
+                }
                 RowDivider()
                 ActionRow(Icons.Default.HelpOutline, stringResource(R.string.about_support), trailing = Icons.Default.OpenInNew) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, SUPPORT_URL.toUri()))
@@ -561,15 +640,15 @@ fun SettingsScreen(
             link.sendWallet()
         }
     }
-    if (showProviderPicker) {
+    backendPickerFor?.let { type ->
         ChoiceDialog(
             title = stringResource(R.string.settings_backend),
-            options = ProviderChoice.entries.map { it.name to it.displayName },
-            selected = facts.providerChoice.name,
-            onDismiss = { showProviderPicker = false },
+            options = CardBackend.entries.map { it.name to backendLabel(it) },
+            selected = (facts.backends[type] ?: CardBackend.LIVE).name,
+            onDismiss = { backendPickerFor = null },
         ) { name ->
-            showProviderPicker = false
-            ProviderChoice.entries.firstOrNull { it.name == name }?.let { viewModel.setProvider(it) }
+            backendPickerFor = null
+            CardBackend.entries.firstOrNull { it.name == name }?.let { viewModel.setBackend(type, it) }
         }
     }
     if (showDeviceModePicker) {
@@ -660,6 +739,12 @@ private fun diagnosticLabel(raw: String): String = when (raw) {
 private fun themeLabel(theme: AppTheme): String = when (theme) {
     AppTheme.OPEN -> stringResource(R.string.theme_open)
     AppTheme.MULTISPORT -> stringResource(R.string.theme_multisport)
+}
+
+@Composable
+private fun backendLabel(backend: CardBackend): String = when (backend) {
+    CardBackend.LIVE -> stringResource(R.string.backend_live)
+    CardBackend.DEMO -> stringResource(R.string.backend_demo)
 }
 
 @Composable

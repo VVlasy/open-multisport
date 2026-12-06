@@ -6,7 +6,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Science
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -77,8 +76,6 @@ object CardTypes {
         iconRes = R.drawable.card_type_multisport,
     )
 
-    /** The developer backend, standing in for an account service. */
-    val DEMO = CardType("demo", "Demo", null, Icons.Default.Science, CardOrigin.Account(ProviderChoice.DEMO))
 
     val MAXFITNESS = CardType(
         "maxfitness", "Max Fitness", null, Icons.Default.FitnessCenter, CardOrigin.Account(ProviderChoice.MAXFITNESS),
@@ -87,22 +84,21 @@ object CardTypes {
     /** Any card with a fixed QR code or barcode on it. */
     val OTHER = CardType("other", null, R.string.add_card_other, Icons.Default.QrCode2, CardOrigin.StaticCode)
 
-    val ALL: List<CardType> = listOf(MULTISPORT, DEMO, MAXFITNESS, OTHER)
+    val ALL: List<CardType> = listOf(MULTISPORT, MAXFITNESS, OTHER)
+
+    /** Every account service, in the order Add a card offers them. */
+    val ACCOUNTS: List<CardType> get() = ProviderChoice.entries.map(::account)
 
     fun byId(id: String): CardType? = ALL.firstOrNull { it.id == id }
 
     /** The account type behind a provider. */
     fun account(provider: ProviderChoice): CardType = when (provider) {
         ProviderChoice.MULTISPORT -> MULTISPORT
-        ProviderChoice.DEMO -> DEMO
         ProviderChoice.MAXFITNESS -> MAXFITNESS
     }
 
-    /**
-     * What Add a card offers, in order: the services by name, then Other.
-     * One account at a time for now, so only the selected backend's type.
-     */
-    fun addable(provider: ProviderChoice): List<CardType> = listOf(account(provider), OTHER)
+    /** What Add a card offers, in order: the services by name, then Other. */
+    val ADDABLE: List<CardType> get() = ACCOUNTS + OTHER
 }
 
 /** A type's mark: its own icon, rounded like an app icon, or the stand-in on an accent tile. */

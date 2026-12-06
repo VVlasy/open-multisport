@@ -72,7 +72,12 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         val installationId: String = "",
         val isReviewMode: Boolean = false,
         val providerChoice: ProviderChoice = ProviderChoice.MULTISPORT,
-    )
+        /** Each account type's backend, live or demo. */
+        val backends: Map<ProviderChoice, CardBackend> = emptyMap(),
+    ) {
+        /** The account card in use is on the demo backend. */
+        val isDemo: Boolean get() = backends[providerChoice] == CardBackend.DEMO
+    }
 
     companion object {
         /**
@@ -260,7 +265,8 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         // own Demo backend before authenticating, dressed to look like
         // production while the reviewer is in it.
         if (CoreEnvironment.isReviewLogin(identifier, secret)) {
-            CoreEnvironment.setProviderChoice(app, ProviderChoice.DEMO)
+            CoreEnvironment.setProviderChoice(app, ProviderChoice.MULTISPORT)
+            CoreEnvironment.setBackend(app, ProviderChoice.MULTISPORT, CardBackend.DEMO)
             CoreEnvironment.setReviewMode(app, true)
             replaceClient(CoreEnvironment.rebuildClient(app))
             DemoBackend.reset()
@@ -268,7 +274,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             // A normal sign-in after a review session takes the app back to the
             // real backend.
             CoreEnvironment.setReviewMode(app, false)
-            CoreEnvironment.setProviderChoice(app, ProviderChoice.MULTISPORT)
+            CoreEnvironment.setBackend(app, ProviderChoice.MULTISPORT, CardBackend.LIVE)
             replaceClient(CoreEnvironment.rebuildClient(app))
         }
 
@@ -299,7 +305,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         link.sendSignOut()
         if (CoreEnvironment.isReviewMode(app)) {
             CoreEnvironment.setReviewMode(app, false)
-            CoreEnvironment.setProviderChoice(app, ProviderChoice.MULTISPORT)
+            CoreEnvironment.setBackend(app, ProviderChoice.MULTISPORT, CardBackend.LIVE)
         }
         // A load still in flight belongs to the session being torn down.
         loadGeneration += 1
@@ -490,11 +496,28 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setProvider(choice: ProviderChoice) {
+        if (choice == CoreEnvironment.providerChoice(app)) return
         CoreEnvironment.setProviderChoice(app, choice)
         replaceClient(CoreEnvironment.rebuildClient(app))
         load()
         // The account card's type is part of what the watch is told.
         link.sendWallet()
+    }
+
+    /**
+     * A card type's backend. Changing the one in use rebuilds the client onto
+     * the other server and loads whatever account is kept there.
+     */
+    fun setBackend(type: ProviderChoice, backend: CardBackend) {
+        if (CoreEnvironment.backend(app, type) == backend) return
+        CoreEnvironment.setBackend(app, type, backend)
+        if (type == CoreEnvironment.providerChoice(app)) {
+            replaceClient(CoreEnvironment.rebuildClient(app))
+            load(forceRefresh = true)
+            link.sendWallet()
+        } else {
+            publishFacts()
+        }
     }
 
     /**
@@ -627,6 +650,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             installationId = CoreEnvironment.deviceId(app),
             isReviewMode = CoreEnvironment.isReviewMode(app),
             providerChoice = CoreEnvironment.providerChoice(app),
+            backends = ProviderChoice.entries.associateWith { CoreEnvironment.backend(app, it) },
         )
     }
 }

@@ -364,4 +364,12 @@
     <string name="local_card_note">Note</string>
     <string name="local_card_page_footer">A fixed code, stored only on this phone and sent to your watch.</string>
     <string name="card_settings">Card settings</string>
+    <string name="settings_not_added">Not added</string>
+    <string name="backend_live">Live</string>
+    <string name="backend_demo">Demo</string>
+    <string name="settings_add_type_card">Add %1$s card</string>
+    <string name="add_card_one_account">Remove your %1$s card first. One account card at a time for now.</string>
+    <string name="settings_developer_types_footer">Each card type keeps its own developer settings: open it above.</string>
+    <string name="settings_backend_footer">Live talks to the card\'s own server, Demo to the fake account built into the app. Each keeps its own sign-in.</string>
+    <string name="settings_backend_footer_tools">Live talks to the card\'s own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server\'s answer.</string>
 </resources>

@@ -265,12 +265,16 @@ private fun AppRoot(viewModel: CardViewModel) {
 
     BackHandler(enabled = openCard != null && membershipStep == null) { openCard = null }
 
-    fun startMembership() {
-        // MultiSport needs a region first (its API paths carry a country), and
-        // it is always asked even with one stored: it must match the account,
-        // and the picker shows the current one. Max Fitness and Demo have no
-        // region and go straight to sign-in.
-        membershipStep = if (facts.providerChoice.needsRegion) MembershipStep.REGION else MembershipStep.SIGN_IN
+    /**
+     * Adding an account card of that service: it becomes the account in use -
+     * one at a time for now - and its sign-in starts. MultiSport needs a region
+     * first (its API paths carry a country), and it is always asked even with
+     * one stored: it must match the account, and the picker shows the current
+     * one. Max Fitness has no region and goes straight to sign-in.
+     */
+    fun startMembership(provider: ProviderChoice = facts.providerChoice) {
+        viewModel.setProvider(provider)
+        membershipStep = if (provider.needsRegion) MembershipStep.REGION else MembershipStep.SIGN_IN
     }
 
     when {
@@ -393,7 +397,7 @@ private fun AppRoot(viewModel: CardViewModel) {
                     }
                 }
                 Tab.ALERTS -> Box(content) { if (isSignedIn) NotificationsScreen(viewModel) }
-                Tab.SETTINGS -> Box(content) { SettingsScreen(viewModel, onAddMembership = ::startMembership) }
+                Tab.SETTINGS -> Box(content) { SettingsScreen(viewModel, onAddMembership = { startMembership(it) }) }
             }
         }
     }
@@ -405,16 +409,21 @@ private fun AppRoot(viewModel: CardViewModel) {
         ) {
             SettingsScreen(viewModel, onClose = { showSignInSettings = false }, onAddMembership = {
                 showSignInSettings = false
-                startMembership()
+                startMembership(it)
             })
         }
     }
 
     if (showAddChooser) {
         AddCardChooser(
-            types = CardTypes.addable(facts.providerChoice),
-            // One account at a time: signed in, the account type is in the wallet.
-            isInWallet = { it.isAccount && isSignedIn },
+            types = CardTypes.ADDABLE,
+            // One account at a time: signed in, the account type in use is in the wallet.
+            isInWallet = { isSignedIn && it == CardTypes.account(facts.providerChoice) },
+            blockingAccount = CardTypes.account(facts.providerChoice).takeIf { isSignedIn },
+            onChooseAccount = { provider ->
+                showAddChooser = false
+                startMembership(provider)
+            },
             onChoose = { choice ->
                 showAddChooser = false
                 when (choice) {

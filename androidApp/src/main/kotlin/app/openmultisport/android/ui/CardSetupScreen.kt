@@ -116,7 +116,7 @@ fun CardSetupScreen(viewModel: CardViewModel, onDismiss: () -> Unit) {
     val faceResult = rememberFaceCheck(photo)
     val picker = rememberPhotoPicker(onPicked = { photo = it; message = null }, onError = { message = it })
 
-    val isDemo = facts.providerChoice == ProviderChoice.DEMO
+    val isDemo = facts.isDemo
     /** Demo underneath, but presented as production - App Review's path. */
     val showsDemoHints = isDemo && !facts.isReviewMode
     val region = CoreEnvironment.currentRegion(context)

@@ -362,3 +362,13 @@
 "Card settings" = "Настройки на картата";
 "No such card" = "Няма такава карта";
 "A fixed code, stored only on this phone and sent to your watch." = "Фиксиран код, съхраняван само на този телефон и изпращан към часовника.";
+
+/* Per-card-type developer settings */
+"Not added" = "Не е добавена";
+"Live" = "Реален";
+"Demo" = "Демо";
+"Add %@ card" = "Добави карта %@";
+"Remove your %@ card first. One account card at a time for now." = "Първо премахнете картата %@. Засега може да има само една карта с профил.";
+"Each card type keeps its own developer settings: open it above." = "Всеки вид карта има свои настройки за разработчици: отворете го по-горе.";
+"Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in." = "Реален говори със сървъра на картата, Демо с фалшивия профил, вграден в приложението. Всеки има собствен вход.";
+"Live talks to the card's own server, Demo to the fake account built into the app. Each keeps its own sign-in, so switching back finds the other as it was. The photo status override applies to every screen and the watch until it is set back to the server's answer." = "Реален говори със сървъра на картата, Демо с фалшивия профил, вграден в приложението. Всеки има собствен вход, така че при връщане другият е какъвто е бил. Замяната на статуса на снимката важи за всички екрани и часовника, докато не я върнете на отговора на сървъра.";

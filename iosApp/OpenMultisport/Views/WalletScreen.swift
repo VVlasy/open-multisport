@@ -2,8 +2,10 @@ import Shared
 import SwiftUI
 
 /// How a card can be added. The chooser offers these; the root acts on the choice.
-enum AddCardChoice: Identifiable {
-    case scan, manual, membership
+enum AddCardChoice: Identifiable, Hashable {
+    case scan, manual
+    /// An account card of that service: sign in to it.
+    case membership(ProviderChoice)
     var id: Self { self }
 }
 
@@ -382,6 +384,9 @@ struct AddCardChooser: View {
     /// Whether that type's card is already in the wallet. One account per
     /// service, so an account type that is there is shown but not offered.
     var isInWallet: (CardType) -> Bool
+    /// The account card already in the wallet, if any: until it goes, no
+    /// other service's card can be added.
+    var blockingAccount: CardType? = nil
     var onChoose: (AddCardChoice) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -392,12 +397,17 @@ struct AddCardChooser: View {
             List {
                 Section {
                     ForEach(types) { type in
-                        if type.isAccount {
+                        if case .account(let provider) = type.origin {
                             let added = isInWallet(type)
-                            Button { onChoose(.membership) } label: {
-                                typeRow(type, detail: added ? L("Already in your wallet.") : type.addDetail)
+                            // One account at a time for now: another service's
+                            // card waits until this one is removed.
+                            let blocked = !added && blockingAccount != nil
+                            Button { onChoose(.membership(provider)) } label: {
+                                typeRow(type, detail: added
+                                    ? L("Already in your wallet.")
+                                    : blocked ? L("Remove your \(blockingAccount?.name ?? "") card first. One account card at a time for now.") : type.addDetail)
                             }
-                            .disabled(added)
+                            .disabled(added || blocked)
                         } else {
                             NavigationLink {
                                 otherCard
