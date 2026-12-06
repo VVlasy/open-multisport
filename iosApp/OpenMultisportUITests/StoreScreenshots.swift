@@ -31,6 +31,8 @@ final class StoreScreenshots: XCTestCase {
             "-loginDeviceMode", env["OM_DEVICE_MODE"] ?? "generate",
             "-developerMode", "0",
             "-reviewMode", "0",
+            // The start-up screen about permissions is not part of the captures.
+            "-permissionsIntroDone", "1",
         ]
         return app
     }

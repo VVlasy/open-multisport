@@ -34,6 +34,8 @@ struct RootView: View {
     @State private var landed = true
     /// Opened, and waiting for the page to say where its card sits.
     @State private var awaitingTarget = false
+    /// The card is being pulled back to the wallet by a finger on the edge.
+    @State private var pullingBack = false
     @State private var cardsArea: CGRect = .zero
     /// Where each card sits in the wallet, so it can fly home. Held by
     /// reference: it is written whenever a tile moves - every frame while
@@ -60,6 +62,18 @@ struct RootView: View {
         let id = UUID()
         let initial: LocalCard?
         let scanFirst: Bool
+    }
+
+    @AppStorage("permissionsIntroDone") private var permissionsIntroDone = false
+
+    private var permissionsIntroShown: Binding<Bool> {
+        Binding(
+            get: {
+                !permissionsIntroDone && model.hasCards && membershipStep == nil
+                    && !showAddChooser && editor == nil && !CoreEnvironment.isReviewMode
+            },
+            set: { shown in if !shown { permissionsIntroDone = true } }
+        )
     }
 
     var body: some View {
@@ -120,6 +134,12 @@ struct RootView: View {
                 openCard = nil
                 if selectedTab == 1 { selectedTab = 0 }
             }
+        }
+        // Once, when there is a card to make smarter: what the app would
+        // like to be allowed, and why. Not over a sign-in or another sheet.
+        .sheet(isPresented: permissionsIntroShown) {
+            PermissionsIntro { permissionsIntroDone = true }
+                .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showAddChooser) {
             AddCardChooser(
@@ -224,9 +244,11 @@ struct RootView: View {
 
             // Back with a swipe in from the left edge, as everywhere on the
             // phone: the card's page is not a pushed screen, so the system's
-            // own back swipe does not exist here. A strip along the edge,
-            // below the bar so the way back button keeps its taps.
-            if shownCard != nil, landed {
+            // own back swipe does not exist here. The card follows the
+            // finger - its page fading, the wallet's other cards rising - and
+            // letting go finishes the way home or puts the page back. A strip
+            // along the edge, below the bar so the way back keeps its taps.
+            if shownCard != nil, landed || pullingBack {
                 Color.clear
                     .frame(width: 24)
                     .frame(maxHeight: .infinity)
@@ -234,13 +256,10 @@ struct RootView: View {
                     .padding(.top, 120)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .gesture(
-                        DragGesture(minimumDistance: 12)
+                        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                            .onChanged { drag in pullBack(by: drag.translation.width) }
                             .onEnded { drag in
-                                let across = drag.translation.width
-                                let flung = drag.predictedEndTranslation.width
-                                if (across > 60 || flung > 180), abs(drag.translation.height) < 120 {
-                                    closeCard()
-                                }
+                                endPullBack(by: drag.translation.width, predicted: drag.predictedEndTranslation.width)
                             }
                     )
                     .zIndex(1.5)
@@ -321,6 +340,41 @@ struct RootView: View {
             flight = 1
         } completion: {
             if shownCard == id, openCard == id { landed = true }
+        }
+    }
+
+    /// How far across the screen a pull has to go to bring the card all the way home.
+    private static let pullBackDistance: CGFloat = 300
+
+    /// The card pulled back by the finger: the flight run by hand, from the
+    /// page (1) towards the stack (0).
+    private func pullBack(by distance: CGFloat) {
+        guard let id = shownCard, openCard == id else { return }
+        if !pullingBack {
+            guard landed, !flightTarget.rect.isEmpty, !cardsArea.isEmpty else { return }
+            // It flies to where its tile is now, as a tap on the way back does.
+            if let home = tileFrames.frames[id], !home.isEmpty { flightSource = home }
+            guard !flightSource.isEmpty else { return }
+            pullingBack = true
+            landed = false
+        }
+        // Never quite home under the finger: that is for letting go.
+        flight = min(1, max(0.04, 1 - distance / Self.pullBackDistance))
+    }
+
+    private func endPullBack(by distance: CGFloat, predicted: CGFloat) {
+        guard pullingBack else { return }
+        pullingBack = false
+        if distance > Self.pullBackDistance * 0.4 || predicted > Self.pullBackDistance * 0.9 {
+            // The rest of the way, from where the finger left it.
+            closeCard()
+        } else {
+            let id = shownCard
+            withAnimation(Self.flightSpring, completionCriteria: .logicallyComplete) {
+                flight = 1
+            } completion: {
+                if shownCard == id, openCard == id { landed = true }
+            }
         }
     }
 

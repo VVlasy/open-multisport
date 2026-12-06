@@ -375,3 +375,11 @@
 "Directions" = "Navigovat";
 "Call" = "Zavolat";
 "Website" = "Web";
+"Make your cards smarter" = "Udělejte karty chytřejší";
+"Two things work better when the app is allowed a little more. Both are optional, and you can change them in Settings at any time." = "Dvě věci fungují lépe, když aplikaci dovolíte o něco víc. Obojí je volitelné a kdykoli to můžete změnit v Nastavení.";
+"Location" = "Poloha";
+"Shows where you are on the map of places your cards get you into, and lets the app note which place you were at when you opened a card there - the start of your own visit log. Your location stays on this phone." = "Ukáže, kde jste na mapě míst, kam vás vaše karty pustí, a umožní aplikaci zaznamenat, na kterém místě jste kartu otevřeli - začátek vašeho vlastního přehledu návštěv. Poloha zůstává v tomto telefonu.";
+"For alerts about your cards, such as a check-in that was refused or a photo that needs your attention." = "Pro upozornění ke kartám, například na odmítnutý vstup nebo fotografii, která vyžaduje vaši pozornost.";
+"Continue" = "Pokračovat";
+"Allow" = "Povolit";
+"Not allowed - change it in Settings" = "Nepovoleno - změníte v Nastavení";

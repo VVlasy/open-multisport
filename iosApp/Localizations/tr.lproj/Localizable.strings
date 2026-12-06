@@ -375,3 +375,11 @@
 "Directions" = "Yol tarifi";
 "Call" = "Ara";
 "Website" = "Web sitesi";
+"Make your cards smarter" = "Kartlarınızı akıllandırın";
+"Two things work better when the app is allowed a little more. Both are optional, and you can change them in Settings at any time." = "Uygulamaya biraz daha izin verildiğinde iki şey daha iyi çalışır. İkisi de isteğe bağlıdır ve istediğiniz zaman Ayarlar'dan değiştirebilirsiniz.";
+"Location" = "Konum";
+"Shows where you are on the map of places your cards get you into, and lets the app note which place you were at when you opened a card there - the start of your own visit log. Your location stays on this phone." = "Kartlarınızın geçtiği yerlerin haritasında nerede olduğunuzu gösterir ve bir kartı açtığınızda hangi yerde olduğunuzu not etmesini sağlar - kendi ziyaret günlüğünüzün başlangıcı. Konumunuz bu telefonda kalır.";
+"For alerts about your cards, such as a check-in that was refused or a photo that needs your attention." = "Kartlarınızla ilgili uyarılar için; örneğin reddedilen bir giriş veya ilgilenmeniz gereken bir fotoğraf.";
+"Continue" = "Devam";
+"Allow" = "İzin ver";
+"Not allowed - change it in Settings" = "İzin verilmedi - Ayarlar'dan değiştirin";

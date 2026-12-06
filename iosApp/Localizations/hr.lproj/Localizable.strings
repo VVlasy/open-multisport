@@ -375,3 +375,11 @@
 "Directions" = "Upute";
 "Call" = "Nazovi";
 "Website" = "Web";
+"Make your cards smarter" = "Učinite kartice pametnijima";
+"Two things work better when the app is allowed a little more. Both are optional, and you can change them in Settings at any time." = "Dvije stvari rade bolje kad aplikaciji dopustite malo više. Obje su neobavezne i možete ih promijeniti u Postavkama u bilo kojem trenutku.";
+"Location" = "Lokacija";
+"Shows where you are on the map of places your cards get you into, and lets the app note which place you were at when you opened a card there - the start of your own visit log. Your location stays on this phone." = "Pokazuje gdje ste na karti mjesta na koja vas vaše kartice puštaju i omogućuje aplikaciji da zabilježi na kojem ste mjestu otvorili karticu - početak vašeg vlastitog dnevnika posjeta. Lokacija ostaje na ovom telefonu.";
+"For alerts about your cards, such as a check-in that was refused or a photo that needs your attention." = "Za obavijesti o vašim karticama, primjerice o odbijenom ulasku ili fotografiji koja treba vašu pažnju.";
+"Continue" = "Nastavi";
+"Allow" = "Dopusti";
+"Not allowed - change it in Settings" = "Nije dopušteno - promijenite u Postavkama";

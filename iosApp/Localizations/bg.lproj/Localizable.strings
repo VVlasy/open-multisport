@@ -375,3 +375,11 @@
 "Directions" = "Упътване";
 "Call" = "Обаждане";
 "Website" = "Уебсайт";
+"Make your cards smarter" = "Направете картите си по-умни";
+"Two things work better when the app is allowed a little more. Both are optional, and you can change them in Settings at any time." = "Две неща работят по-добре, когато позволите на приложението малко повече. И двете са по избор и можете да ги промените в Настройки по всяко време.";
+"Location" = "Местоположение";
+"Shows where you are on the map of places your cards get you into, and lets the app note which place you were at when you opened a card there - the start of your own visit log. Your location stays on this phone." = "Показва къде сте на картата на местата, където картите ви важат, и позволява на приложението да отбележи на кое място сте отворили карта - началото на вашия собствен дневник на посещенията. Местоположението остава на този телефон.";
+"For alerts about your cards, such as a check-in that was refused or a photo that needs your attention." = "За известия относно картите ви, например отказан вход или снимка, която изисква вниманието ви.";
+"Continue" = "Напред";
+"Allow" = "Разреши";
+"Not allowed - change it in Settings" = "Не е разрешено - променете в Настройки";
