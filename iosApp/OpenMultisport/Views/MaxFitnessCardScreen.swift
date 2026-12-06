@@ -127,3 +127,45 @@ struct MaxFitnessCardBody: View {
         }
     }
 }
+
+/// The member, top right, where the service's own app has them: the photo
+/// when the profile gives one, the initials until then. `CardScreen` puts it
+/// in the bar, where it opens the card's settings.
+struct MaxFitnessAvatar: View {
+    let snapshot: CardSnapshot?
+
+    var body: some View {
+        Group {
+            if let urlString = snapshot?.card.photoUrl, let url = URL(string: urlString) {
+                CachedRemoteImage(url: url, contentMode: .fill) { standIn }
+            } else {
+                standIn
+            }
+        }
+        .frame(width: 36, height: 36)
+        .clipShape(Circle())
+    }
+
+    private var standIn: some View {
+        ZStack {
+            Color.white.opacity(0.14)
+            if let initials {
+                Text(verbatim: initials)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(MaxFitnessBrand.gold)
+            } else {
+                Image(systemName: "gearshape")
+                    .foregroundStyle(MaxFitnessBrand.gold)
+            }
+        }
+    }
+
+    /// The first letters of the first and last names.
+    private var initials: String? {
+        let name = snapshot?.card.holderName ?? snapshot?.member?.displayName ?? ""
+        let words = name.split(separator: " ")
+        guard let first = words.first?.first else { return nil }
+        let last = words.count > 1 ? words.last?.first : nil
+        return String([first, last].compactMap { $0 }).uppercased()
+    }
+}

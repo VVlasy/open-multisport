@@ -180,7 +180,7 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
 
 /** A branded page's own bar: the way back to the wallet, and the card's page of Settings. */
 @Composable
-internal fun CardPageBar(actions: CardActions, tint: Color) {
+internal fun CardPageBar(actions: CardActions, tint: Color, settings: (@Composable () -> Unit)? = null) {
     // The buttons' glyphs line up with the page's edges, not their touch targets.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         actions.onBack?.let { back ->
@@ -189,8 +189,14 @@ internal fun CardPageBar(actions: CardActions, tint: Color) {
             }
         }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = actions.onOpenSettings, modifier = Modifier.offset(x = 12.dp)) {
-            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings), tint = tint)
+        // What opens the card's settings: the gear, unless the page has
+        // something of its own to stand there.
+        if (settings != null) {
+            settings()
+        } else {
+            IconButton(onClick = actions.onOpenSettings, modifier = Modifier.offset(x = 12.dp)) {
+                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings), tint = tint)
+            }
         }
     }
 }

@@ -110,6 +110,7 @@ class MaxFitnessProvider(
             // are banned; a member who is not usable shows as suspended. A
             // profile that says neither is a member who just authenticated.
             status = if (dto.usable == false) CardStatus.SUSPENDED else CardStatus.ACTIVE,
+            photoUrl = dto.photoUrl(endpoints.baseUrl),
         )
     }
 

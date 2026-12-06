@@ -50,6 +50,24 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
             ?: profile?.let { text(it, "name", "full_name", "fullName", "display_name") }
 
     /**
+     * Where the member's photo is, when the profile gives a link to it: the
+     * approved `image` first, then the member's own `custom_image`. A full
+     * link is taken as it is and a path is read against [baseUrl]; anything
+     * else - no photo, or the picture itself inlined - gives null, and the
+     * card shows initials instead.
+     */
+    fun photoUrl(baseUrl: String): String? = profile?.let { obj ->
+        listOf("image", "custom_image").firstNotNullOfOrNull { key ->
+            val value = text(obj, key)?.trim() ?: return@firstNotNullOfOrNull null
+            when {
+                value.startsWith("https://") || value.startsWith("http://") -> value
+                value.startsWith("/") && !value.startsWith("//") && ' ' !in value -> baseUrl.trimEnd('/') + value
+                else -> null
+            }
+        }
+    }
+
+    /**
      * Whether the membership is usable, as far as the profile says: `banned`
      * set means no, `active` cleared means no, and a profile that carries
      * neither says nothing (null). The service writes both as 0 or 1.

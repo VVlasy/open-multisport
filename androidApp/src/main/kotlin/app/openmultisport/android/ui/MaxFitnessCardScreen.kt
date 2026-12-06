@@ -2,6 +2,12 @@ package app.openmultisport.android.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import app.openmultisport.android.CachedRemoteImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -84,7 +90,9 @@ internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.padding(horizontal = 20.dp)) { CardPageBar(actions, tint = MaxFitnessBrand.gold) }
+            Box(Modifier.padding(horizontal = 20.dp)) {
+                CardPageBar(actions, tint = MaxFitnessBrand.gold) { Avatar(content.snapshot, onClick = actions.onOpenSettings) }
+            }
 
             // The mark on black, as the page's header - and where the
             // wallet's card flies to: the frame is the card, and the mark
@@ -172,5 +180,40 @@ private fun Holder(snapshot: CardSnapshot) {
             }
         }
         StatusPill(statusLabel(snapshot.card.status), statusColor(snapshot.card.status))
+    }
+}
+
+/**
+ * The member, top right, where the service's own app has them: the photo
+ * when the profile gives one, the initials until then. It opens the card's
+ * settings.
+ */
+@Composable
+private fun Avatar(snapshot: CardSnapshot?, onClick: () -> Unit) {
+    val name = snapshot?.card?.holderName ?: snapshot?.member?.displayName.orEmpty()
+    val words = name.split(' ').filter { it.isNotBlank() }
+    val initials = listOfNotNull(words.firstOrNull()?.firstOrNull(), words.takeIf { it.size > 1 }?.lastOrNull()?.firstOrNull())
+        .joinToString("").uppercase()
+    val standIn: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            if (initials.isNotEmpty()) {
+                Text(initials, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaxFitnessBrand.gold)
+            } else {
+                Icon(Icons.Default.Settings, contentDescription = null, tint = MaxFitnessBrand.gold)
+            }
+        }
+    }
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = stringResource(R.string.card_settings), onClick = onClick),
+    ) {
+        val photo = snapshot?.card?.photoUrl
+        if (photo != null) {
+            CachedRemoteImage(photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, placeholder = standIn)
+        } else {
+            standIn()
+        }
     }
 }

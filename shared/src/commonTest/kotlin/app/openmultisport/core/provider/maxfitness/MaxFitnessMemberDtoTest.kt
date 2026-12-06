@@ -50,4 +50,16 @@ class MaxFitnessMemberDtoTest {
         assertEquals(true, dto("""{"member":{"id":1,"active":true}}""").usable)
         assertNull(dto("""{"member":{"id":1}}""").usable)
     }
+
+    @Test
+    fun thePhotoIsALinkOrAPathOnTheServerAndNothingElse() {
+        val base = "https://api.example.test/"
+        assertEquals("https://cdn.example.test/p.jpg", dto("""{"member":{"id":1,"image":"https://cdn.example.test/p.jpg"}}""").photoUrl(base))
+        assertEquals("https://api.example.test/files/p.jpg", dto("""{"member":{"id":1,"image":"/files/p.jpg"}}""").photoUrl(base))
+        // The approved picture wins; the member's own stands in when there is none.
+        assertEquals("https://a.test/1.jpg", dto("""{"member":{"id":1,"image":"https://a.test/1.jpg","custom_image":"https://a.test/2.jpg"}}""").photoUrl(base))
+        assertEquals("https://a.test/2.jpg", dto("""{"member":{"id":1,"image":"","custom_image":"https://a.test/2.jpg"}}""").photoUrl(base))
+        assertNull(dto("""{"member":{"id":1,"image":"iVBORw0KGgoAAAANSUhEUg"}}""").photoUrl(base))
+        assertNull(dto("""{"member":{"id":1}}""").photoUrl(base))
+    }
 }

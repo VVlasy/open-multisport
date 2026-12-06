@@ -175,8 +175,14 @@ struct CardScreen: View {
                 if isBranded {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showCardSettings = true } label: {
-                            Image(systemName: "gearshape")
-                                .foregroundStyle(brandGlyph)
+                            // Max Fitness has the member up here, as its
+                            // own app does; they open the same settings.
+                            if CoreEnvironment.provider == .maxfitness {
+                                MaxFitnessAvatar(snapshot: model.snapshot)
+                            } else {
+                                Image(systemName: "gearshape")
+                                    .foregroundStyle(brandGlyph)
+                            }
                         }
                         .accessibilityLabel(Text("Card settings"))
                     }
