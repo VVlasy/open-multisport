@@ -74,6 +74,7 @@ import app.openmultisport.android.AvatarStore
 import app.openmultisport.android.CachedRemoteImage
 import app.openmultisport.android.CardViewModel
 import app.openmultisport.android.CoreEnvironment
+import app.openmultisport.android.ProviderChoice
 import app.openmultisport.android.LoginDeviceMode
 import app.openmultisport.android.R
 import app.openmultisport.core.model.CardSnapshot
@@ -89,7 +90,11 @@ private val codeSlotHeight = 260.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CardScreen(viewModel: CardViewModel) {
+fun CardScreen(
+    viewModel: CardViewModel,
+    /** Back to the wallet, for a page that draws its own bar. Null when the host keeps the way back. */
+    onBack: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val code by viewModel.code.collectAsStateWithLifecycle()
@@ -180,17 +185,19 @@ fun CardScreen(viewModel: CardViewModel) {
         onChangePhoto = { showPhotoChange = true },
         onLocalPhoto = viewModel::applyLocalAvatar,
         onOpenSettings = { showCardSettings = true },
+        onBack = onBack,
     )
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = { isRefreshing = true; viewModel.load(forceRefresh = true) },
         modifier = Modifier.fillMaxSize(),
     ) {
-        // One state machine, two layouts: the sheets, the brightness and the
-        // polling above are the same whichever look is on.
-        when (LocalAppTheme.current) {
-            AppTheme.MULTISPORT -> MultisportCardBody(content, actions)
-            AppTheme.OPEN -> OpenCardBody(content, actions)
+        // One state machine, a layout per card type: the sheets, the
+        // brightness and the polling above are the same whichever page the
+        // card draws. See CardTypes' brandColour.
+        when (facts.providerChoice) {
+            ProviderChoice.MULTISPORT -> MultisportCardBody(content, actions)
+            else -> OpenCardBody(content, actions)
         }
     }
 
@@ -237,6 +244,8 @@ internal class CardActions(
     val onLocalPhoto: (android.graphics.Bitmap) -> Unit,
     /** This card's own page of Settings. */
     val onOpenSettings: () -> Unit,
+    /** Back to the wallet, when the layout draws the way back itself. */
+    val onBack: (() -> Unit)? = null,
 )
 
 /** This project's own look: masthead, the code first, then the card. */

@@ -16,15 +16,19 @@ struct CardScreen: View {
     @State private var rejectedAvatarItem: PhotosPickerItem?
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     @State private var brightnessToken: Int?
-    @Environment(\.appTheme) private var appTheme
+
+    /// Whether the card in hand draws its own, branded page - see
+    /// `MultisportCardBody` - instead of the app's plain one.
+    private var isBranded: Bool { CoreEnvironment.provider == .multisport }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                // One state machine, two layouts: the sheets, the brightness
-                // and the polling below are the same whichever look is on.
+                // One state machine, a layout per card type: the sheets, the
+                // brightness and the polling below are the same whichever
+                // page the card draws.
                 Group {
-                if appTheme == .multisport {
+                if isBranded {
                     MultisportCardBody(onSetUp: { showCardSetup = true })
                 } else {
                 VStack(spacing: 20) {
@@ -120,15 +124,21 @@ struct CardScreen: View {
                 }
                 .pullRevealedUpdated(model.lastUpdated)
             }
-            .background(appTheme == .multisport ? MultisportPalette.ground : Color.clear)
-            // The MultiSport look keeps the bar: its page name is centred up
-            // there, with the hand-off beside it, where the official app keeps
-            // its own extras. The project's own look draws a masthead instead.
-            .toolbar(appTheme == .multisport ? .visible : .hidden, for: .navigationBar)
-            .navigationTitle(appTheme == .multisport ? L("My card") : "")
+            .background {
+                // The service's colour, edge to edge: under the status bar
+                // and the tab bar too.
+                if isBranded { MultisportBrand.blue.ignoresSafeArea() }
+            }
+            // A branded page keeps the bar, in its own colour: the way back
+            // and the card's settings sit in it, and it is what turns the
+            // status bar light over the blue. The plain page draws a masthead
+            // of its own instead.
+            .toolbar(isBranded ? .visible : .hidden, for: .navigationBar)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(MultisportPalette.card, for: .navigationBar)
-            .toolbarBackground(appTheme == .multisport ? .visible : .automatic, for: .navigationBar)
+            .toolbarBackground(MultisportBrand.blue, for: .navigationBar)
+            .toolbarBackground(isBranded ? .visible : .automatic, for: .navigationBar)
+            .toolbarColorScheme(isBranded ? .dark : nil, for: .navigationBar)
             .toolbar {
                 if let onBack {
                     ToolbarItem(placement: .topBarLeading) {
@@ -137,8 +147,8 @@ struct CardScreen: View {
                         }
                     }
                 }
-                // The MultiSport look keeps the bar, so its settings live up there.
-                if appTheme == .multisport {
+                // A branded page keeps the bar, so its settings live up there.
+                if isBranded {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showCardSettings = true } label: {
                             Image(systemName: "gearshape")

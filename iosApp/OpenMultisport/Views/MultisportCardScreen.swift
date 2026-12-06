@@ -2,204 +2,389 @@ import PhotosUI
 import Shared
 import SwiftUI
 
-/// The card screen the way the official MultiSport app lays it out.
+// A card's page wears its service's colours: each account card type may draw
+// its own body for `CardScreen`, which keeps the state, the sheets, the
+// brightness and the bar. This is MultiSport's.
+
+/// MultiSport's colours for its card page: the blue ground the service's own
+/// code page stands on, and the lighter panels laid over it.
+enum MultisportBrand {
+    static let blue = Color(red: 0x39 / 255, green: 0x42 / 255, blue: 0xAA / 255)
+    /// A panel on the blue: the same blue, a step lighter.
+    static let panel = Color.white.opacity(0.16)
+    static let textSecondary = Color.white.opacity(0.72)
+}
+
+/// MultiSport's card page: the member's photo and name at the top, then one
+/// panel holding the card - its artwork and plan - over the code on a white
+/// square, and the card number on a strip of its own underneath. All of it
+/// on the service's blue.
 ///
-/// Reconstructed from the official app's store screenshots, pending its
-/// decompiled page definitions: the page name centred in a white bar, a
-/// "drag to refresh" hint, the card artwork large across the page, one dark
-/// pill that opens the QR on a page of its own, then the holder on a white
-/// card - name, plan, a teal "Active" chip, the photo with its "Verified"
-/// badge - and the card's facts as icon rows below. `CardScreen` owns the
-/// state, the sheets and the navigation bar; this is only the body.
+/// The photo and the name come first because that is the order they are used
+/// in at a desk: the face is matched to the person, then the code is read.
 struct MultisportCardBody: View {
     @EnvironmentObject private var model: CardModel
     @EnvironmentObject private var connectivity: PhoneConnectivity
     let onSetUp: () -> Void
 
-    @State private var showCodePage = false
     @State private var showPhotoChange = false
     @State private var rejectedAvatarItem: PhotosPickerItem?
 
+    /// How tall the code may be. Whatever stands in for it takes the same
+    /// room, so the page does not jump between states.
+    private static let codeHeight: CGFloat = 270
+
     var body: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 4) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 11))
-                Text("Drag to refresh")
-                    .font(.caption2)
-            }
-            .foregroundStyle(MultisportPalette.textTertiary)
-            .padding(.top, 6)
-
-            if let snapshot = model.snapshot {
-                // Where the wallet's card flies to when it opens.
-                MultisportCardArt(snapshot: snapshot)
-                    .cardAnchor(cornerRadius: 16)
-                action(for: snapshot)
+            if let snapshot = model.snapshot, model.code != nil || model.needsCardSetup {
                 if showsCardDetails {
-                    MultisportProfileCard(snapshot: snapshot, providerId: model.client.providerId, onChangePhoto: { showPhotoChange = true })
-                    MultisportFactsCard(snapshot: snapshot)
+                    holder(snapshot)
+                }
+                cardPanel(snapshot)
+                if showsCardDetails {
+                    numberStrip(snapshot)
+                    if let usage = snapshot.usage {
+                        usageStrip(usage)
+                    }
+                    if let dates = dates(snapshot) {
+                        Text(dates)
+                            .font(.caption)
+                            .foregroundStyle(MultisportBrand.textSecondary)
+                            .multilineTextAlignment(.center)
+                    }
                 }
             } else {
-                MultisportCard {
-                    ContentUnavailableView(
-                        "No card yet",
-                        systemImage: "creditcard",
-                        description: Text("Pull to refresh once you are signed in.")
-                    )
-                }
+                ContentUnavailableView(
+                    "No card yet",
+                    systemImage: "creditcard",
+                    description: Text("Pull to refresh once you are signed in.")
+                )
             }
 
             StatusFooter(status: model.status)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
         .padding(.bottom, 24)
+        // The page is light on blue whatever the phone's own appearance:
+        // everything on it that asks for "primary" or "secondary" gets the
+        // light-on-dark answer.
+        .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showPhotoChange) { PhotoChangeScreen() }
-        .fullScreenCover(isPresented: $showCodePage) { MultisportCodePage() }
-        // The page must not outlive the code it shows: the card moving
-        // elsewhere or a rejected photo while it is open takes the code away.
-        .onChange(of: canOpenCode) { _, can in
-            if !can { showCodePage = false }
-        }
     }
 
-    /// The one filled control on the page, and what it does follows the card's
-    /// state the way the code slot does in the other look.
-    @ViewBuilder
-    private func action(for snapshot: CardSnapshot) -> some View {
-        if model.isRegisteredElsewhere {
-            // An undismissable sheet sits over this state; the button under it
-            // only holds the page's shape.
-            MultisportPill(title: L("Set up on this iPhone"), enabled: false) {}
-        } else if model.needsCardSetup {
-            MultisportPill(title: L("Set up on this iPhone"), action: onSetUp)
-        } else if model.isPhotoRejected {
-            MultisportPill(title: L("Generate QR code"), systemImage: "qrcode", enabled: false) {}
-            rejectedNotice
-        } else if model.code != nil {
-            MultisportPill(title: L("Generate QR code"), systemImage: "qrcode") { showCodePage = true }
-        } else {
-            ProgressView()
-                .frame(maxWidth: .infinity, minHeight: 52)
-        }
-    }
-
-    private var canOpenCode: Bool {
-        model.code != nil && !model.isPhotoRejected && !model.isRegisteredElsewhere
-    }
-
+    /// The details belong on screen whenever a card exists - including when it
+    /// is registered to another phone. They are withheld only when the card is
+    /// registered nowhere yet, where there would be nothing to show.
     private var showsCardDetails: Bool {
         !model.needsCardSetup || model.isRegisteredElsewhere
     }
 
-    /// The rejected photo, explained under the dead button, with the way out.
+    // MARK: - Holder
+
+    private func holder(_ snapshot: CardSnapshot) -> some View {
+        let notice = photoNotice(snapshot)
+        return VStack(spacing: 10) {
+            MultisportPortrait(snapshot: snapshot, providerId: model.client.providerId)
+            if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
+                Text(name)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+            }
+            if let notice {
+                VStack(spacing: 2) {
+                    Text(notice.text)
+                        .font(.subheadline.weight(.semibold))
+                    Text(notice.detail)
+                        .font(.caption)
+                        .opacity(0.9)
+                }
+                .multilineTextAlignment(.center)
+                .foregroundStyle(notice.onColor)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(notice.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .onTapGesture { if notice.opensPhotoChange { showPhotoChange = true } }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Nothing for a verified photo: that is the normal case. The words are
+    /// the ones the other card page uses for the same states.
+    private func photoNotice(_ snapshot: CardSnapshot) -> (text: String, detail: String, color: Color, onColor: Color, opensPhotoChange: Bool)? {
+        switch snapshot.photoVerificationStatus?.name {
+        case "UNVERIFIED", "REVERIFICATION":
+            return (
+                L("Photo verification required"),
+                L("Show your ID on your first visit with the virtual card"),
+                MultisportPalette.amber,
+                .black,
+                false
+            )
+        case "REJECTED":
+            return (
+                L("Identity check was rejected"),
+                L("Update your photo, then bring your ID to your next visit"),
+                MultisportPalette.red,
+                .white,
+                CoreEnvironment.loginDeviceMode != "copy"
+            )
+        default:
+            return nil
+        }
+    }
+
+    // MARK: - Card and code
+
+    /// The card - artwork, plan, state - as the head of the panel, and the
+    /// code on its white square as the rest of it.
+    private func cardPanel(_ snapshot: CardSnapshot) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                MultisportCardThumbnail(snapshot: snapshot)
+                    // Where the wallet's card flies to when it opens.
+                    .cardAnchor(cornerRadius: 6)
+                if let plan = snapshot.card.planName {
+                    Text(plan)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+                if snapshot.card.isVirtualOnly?.boolValue == true {
+                    chip(L("Virtual"), fill: .white.opacity(0.2), text: .white)
+                }
+                statusChip(snapshot)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+
+            codeSlot
+                .frame(maxWidth: .infinity, minHeight: Self.codeHeight)
+                .padding(18)
+                .background(.white, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                // The square is white whatever the page around it is.
+                .environment(\.colorScheme, .light)
+        }
+        .background(MultisportBrand.panel, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var codeSlot: some View {
+        // Registered elsewhere is checked first: there is a code, it just is
+        // not this device's to use, so it is shown blurred rather than
+        // replaced. An undismissable sheet explains it.
+        if model.isRegisteredElsewhere, let code = model.code {
+            blurred(code)
+        } else if model.needsCardSetup {
+            setupInvitation
+        } else if model.isPhotoRejected, let code = model.code {
+            blurred(code).overlay { rejectedNotice }
+        } else if let code = model.code {
+            CheckInCodeView(code: code, maxHeight: Self.codeHeight)
+        }
+    }
+
+    private func blurred(_ code: RenderedCode) -> some View {
+        CheckInCodeView(code: code, maxHeight: Self.codeHeight)
+            .blur(radius: 14)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// The normal state for anyone on a new phone, not a fault: one calm
+    /// invitation, one way forward.
+    private var setupInvitation: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "creditcard")
+                .font(.system(size: 44))
+                .foregroundStyle(MultisportBrand.blue)
+            Text("Set up virtual card on this device")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            (model.isRegisteredElsewhere
+                 ? Text("Your card is active on another device. Setting it up here moves it to this iPhone.")
+                 : Text("Confirm your phone number to activate the card on this iPhone."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Set up on this iPhone", action: onSetUp)
+                .buttonStyle(.borderedProminent)
+                .tint(MultisportBrand.blue)
+        }
+    }
+
+    /// Over the blurred code: why a reader would turn it away, and the way out.
     private var rejectedNotice: some View {
-        MultisportCard {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Identity check rejected")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(MultisportPalette.red)
-                Text("A reader will turn this code away until your card has a new photo.")
-                    .font(.footnote)
-                    .foregroundStyle(MultisportPalette.textSecondary)
+        VStack(spacing: 9) {
+            Image(systemName: "person.crop.circle.badge.xmark")
+                .font(.system(size: 32))
+                .foregroundStyle(.red)
+            Text("Identity check rejected")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text("A reader will turn this code away until your card has a new photo.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Group {
                 if CoreEnvironment.loginDeviceMode == "copy" {
                     // Copy mode never calls SubmitPhotoChange - see LocalAvatar.
                     PhotosPicker(selection: $rejectedAvatarItem, matching: .images) {
-                        Text("Change photo").font(.subheadline.weight(.semibold))
+                        Text("Change photo")
                     }
                     .onChange(of: rejectedAvatarItem) { _, item in
                         Task { _ = await LocalAvatar.apply(item, model: model, connectivity: connectivity) }
                     }
                 } else {
-                    Button { showPhotoChange = true } label: {
-                        Text("Change photo").font(.subheadline.weight(.semibold))
-                    }
+                    Button("Change photo") { showPhotoChange = true }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.borderedProminent)
+            .tint(MultisportBrand.blue)
+            .padding(.top, 2)
+        }
+        .padding(16)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func statusChip(_ snapshot: CardSnapshot) -> some View {
+        let label = L(String.LocalizationValue(snapshot.card.status.name.capitalized))
+        switch snapshot.card.status.name {
+        case "ACTIVE": return chip(label, fill: .white.opacity(0.2), text: .white)
+        case "SUSPENDED": return chip(label, fill: MultisportPalette.amber, text: .black)
+        case "EXPIRED": return chip(label, fill: MultisportPalette.red, text: .white)
+        default: return chip(label, fill: .white.opacity(0.2), text: .white)
         }
     }
-}
 
-/// A white, rounded card on the pale ground - the one container the official app uses.
-struct MultisportCard<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        content()
-            .padding(16)
-            .frame(maxWidth: .infinity)
-            .background(MultisportPalette.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(MultisportPalette.hairline, lineWidth: 1))
+    private func chip(_ label: String, fill: Color, text: Color) -> some View {
+        Text(label)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(text)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(fill, in: Capsule())
     }
-}
 
-/// The dark pill. Filled in near-black with white text for the page's one
-/// action; outlined for a secondary one; greyed when it cannot be pressed.
-struct MultisportPill: View {
-    let title: String
-    var systemImage: String? = nil
-    var filled = true
-    var enabled = true
-    let action: () -> Void
+    // MARK: - Number, usage, dates
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                }
-                Text(title)
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(foreground)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(background, in: Capsule())
-            .overlay {
-                if !filled, enabled {
-                    Capsule().strokeBorder(MultisportPalette.ink, lineWidth: 1.5)
-                }
+    /// What the code is doing on the left - counting down, waiting to be set
+    /// up - and the card's number on the right, large enough to read out.
+    private func numberStrip(_ snapshot: CardSnapshot) -> some View {
+        HStack(spacing: 12) {
+            codeLine
+                .foregroundStyle(MultisportBrand.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let number = snapshot.card.displayNumber {
+                Text(number)
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .textSelection(.enabled)
             }
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .background(MultisportBrand.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private var background: Color {
-        if !enabled { return MultisportPalette.hairline }
-        return filled ? MultisportPalette.ink : .clear
+    @ViewBuilder
+    private var codeLine: some View {
+        if model.needsCardSetup {
+            (model.isRegisteredElsewhere
+                 ? Text("Active on another device")
+                 : Text("No code yet - the card is not active on any device"))
+                .font(.footnote)
+        } else if model.isPhotoRejected {
+            // Nothing: the blur says the code is not usable.
+            EmptyView()
+        } else if let code = model.code, !(model.isLiveCode && !code.isStale) {
+            CountdownLabel(code: code, refreshesEverySecond: model.isLiveCode, nextRefreshAt: model.nextCodeRefreshAt)
+        } else {
+            // A live code says nothing about itself - it just keeps turning -
+            // so the strip names what stands on its other end.
+            Text("Card number")
+                .font(.footnote)
+        }
     }
 
-    private var foreground: Color {
-        if !enabled { return MultisportPalette.textTertiary }
-        return filled ? .white : MultisportPalette.text
+    private func usageStrip(_ usage: UsageSummary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("This period").font(.subheadline.weight(.semibold))
+                Spacer()
+                if let allowed = usage.visitsAllowed?.intValue {
+                    Text("\(String(usage.visitsUsed)) of \(String(allowed))")
+                } else {
+                    Text("\(Int(usage.visitsUsed)) visits")
+                }
+            }
+            if let allowed = usage.visitsAllowed?.intValue, allowed > 0 {
+                ProgressView(value: Double(usage.visitsUsed), total: Double(allowed))
+                    .tint(.white)
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(MultisportBrand.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// "Member since" and "Valid until", on one line under everything.
+    private func dates(_ snapshot: CardSnapshot) -> String? {
+        var parts: [String] = []
+        if let millis = snapshot.card.activatedAtMillis?.int64Value {
+            parts.append(L("Member since \(Self.date(millis))"))
+        }
+        if let millis = snapshot.card.validUntilMillis?.int64Value {
+            parts.append(L("Valid until \(Self.date(millis))"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private static func date(_ millis: Int64) -> String {
+        Date(timeIntervalSince1970: Double(millis) / 1000)
+            .formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Localization.locale))
     }
 }
 
-/// The artwork, card-shaped and as wide as the page. A ring says the identity
-/// is still being checked - amber while a photo waits for reception, red once
-/// it has been turned down - the way the official app frames an unverified card.
-struct MultisportCardArt: View {
+/// The member's photo, a large rounded square, with what reception thinks of
+/// it: a ring while the identity is still being checked or was turned down,
+/// a small tick once it is verified.
+struct MultisportPortrait: View {
     let snapshot: CardSnapshot
+    var providerId: String = ""
+
+    private static let side: CGFloat = 128
+    private static let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
 
     var body: some View {
-        Group {
-            if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
-                CachedRemoteImage(url: url, contentMode: .fill) { placeholder }
-            } else if let artAsset = CardTypes.account.artAsset {
-                Image(artAsset).resizable().scaledToFill()
-            } else {
-                placeholder
+        avatar
+            .frame(width: Self.side, height: Self.side)
+            .clipShape(Self.shape)
+            .overlay {
+                if let ring { Self.shape.strokeBorder(ring, lineWidth: 4) }
             }
-        }
-        .frame(maxWidth: .infinity)
-        .aspectRatio(1.586, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay {
-            if let ring {
-                RoundedRectangle(cornerRadius: 16).strokeBorder(ring, lineWidth: 3)
+            .overlay(alignment: .bottomTrailing) {
+                if snapshot.photoVerificationStatus?.name == "VERIFIED" {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 28))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .green)
+                        .background(MultisportBrand.blue, in: Circle())
+                        .offset(x: 6, y: 6)
+                }
             }
-        }
     }
 
     private var ring: Color? {
@@ -210,80 +395,7 @@ struct MultisportCardArt: View {
         }
     }
 
-    private var placeholder: some View {
-        ZStack {
-            LinearGradient(colors: [MultisportPalette.blue, Color(red: 0.11, green: 0.25, blue: 0.56)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(systemName: "creditcard")
-                .font(.system(size: 40))
-                .foregroundStyle(.white.opacity(0.7))
-        }
-    }
-}
-
-/// The holder. Name and plan on the left with the state chip under them; the
-/// photo on the right wearing a badge that says what reception thinks of it.
-struct MultisportProfileCard: View {
-    let snapshot: CardSnapshot
-    var providerId: String = ""
-    let onChangePhoto: () -> Void
-
-    var body: some View {
-        MultisportCard {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
-                        Text(name)
-                            .font(.headline.bold())
-                            .foregroundStyle(MultisportPalette.text)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let plan = snapshot.card.planName {
-                        Text(plan)
-                            .font(.subheadline)
-                            .foregroundStyle(MultisportPalette.textSecondary)
-                    }
-                    HStack(spacing: 6) {
-                        MultisportChip(text: L(String.LocalizationValue(snapshot.card.status.name.capitalized)), color: statusColor)
-                        if snapshot.card.isVirtualOnly?.boolValue == true {
-                            MultisportChip(text: L("Virtual"), color: MultisportPalette.blue)
-                        }
-                    }
-                    .padding(.top, 4)
-                }
-                Spacer(minLength: 0)
-                VStack(spacing: 4) {
-                    photo
-                    if let badge {
-                        Text(badge.label)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(badge.color)
-                    }
-                }
-            }
-        }
-    }
-
-    private var photo: some View {
-        avatar
-            .frame(width: 72, height: 72)
-            .clipShape(Circle())
-            .overlay(Circle().strokeBorder(MultisportPalette.hairline, lineWidth: 1))
-            .overlay(alignment: .bottomTrailing) {
-                if let badge {
-                    Image(systemName: badge.symbol)
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
-                        .background(badge.color, in: Circle())
-                        .overlay(Circle().strokeBorder(MultisportPalette.card, lineWidth: 2))
-                }
-            }
-            .contentShape(Circle())
-            .onTapGesture { if photoOpensChange { onChangePhoto() } }
-    }
-
+    /// The server's photo first, then the locally chosen one, then a stand-in.
     @ViewBuilder
     private var avatar: some View {
         if let urlString = snapshot.card.photoUrl, let url = URL(string: urlString) {
@@ -300,186 +412,41 @@ struct MultisportProfileCard: View {
                 .resizable()
                 .aspectRatio(contentMode: .fill)
         } else {
-            Image(systemName: "person.crop.circle.fill")
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .foregroundStyle(MultisportPalette.textTertiary)
-        }
-    }
-
-    private var badge: (symbol: String, color: Color, label: String)? {
-        switch snapshot.photoVerificationStatus?.name {
-        case "VERIFIED": return ("checkmark", MultisportPalette.teal, L("Verified"))
-        case "UNVERIFIED", "REVERIFICATION": return ("hourglass", MultisportPalette.amber, L("Pending verification"))
-        case "REJECTED": return ("xmark", MultisportPalette.red, L("Identity check was rejected"))
-        default: return nil
-        }
-    }
-
-    /// In copy mode the tap would open the wizard, and the wizard is the thing
-    /// copy mode exists to avoid; the notice under the button carries the local
-    /// change instead.
-    private var photoOpensChange: Bool {
-        snapshot.photoVerificationStatus?.name == "REJECTED" && CoreEnvironment.loginDeviceMode != "copy"
-    }
-
-    private var statusColor: Color {
-        switch snapshot.card.status.name {
-        case "ACTIVE": return MultisportPalette.teal
-        case "SUSPENDED": return MultisportPalette.amber
-        case "EXPIRED": return MultisportPalette.red
-        default: return MultisportPalette.textSecondary
+            ZStack {
+                MultisportBrand.panel
+                Image(systemName: "person.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
         }
     }
 }
 
-/// The teal "Active" chip, and its siblings.
-struct MultisportChip: View {
-    let text: String
-    let color: Color
-
-    var body: some View {
-        Text(text)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.14), in: Capsule())
-    }
-}
-
-/// The card's facts, one icon row each, the way the official app lists them under the holder.
-struct MultisportFactsCard: View {
+/// The card's artwork, small, at the head of the panel.
+struct MultisportCardThumbnail: View {
     let snapshot: CardSnapshot
 
-    private struct Fact: Identifiable {
-        let symbol: String
-        let label: String
-        let value: String
-        let monospaced: Bool
-        var id: String { label }
-    }
-
     var body: some View {
-        if !facts.isEmpty {
-            MultisportCard {
-                VStack(spacing: 0) {
-                    ForEach(Array(facts.enumerated()), id: \.element.id) { index, fact in
-                        if index > 0 {
-                            Divider().overlay(MultisportPalette.hairline).padding(.vertical, 10)
-                        }
-                        HStack(spacing: 14) {
-                            Image(systemName: fact.symbol)
-                                .font(.system(size: 16))
-                                .foregroundStyle(MultisportPalette.blue)
-                                .frame(width: 36, height: 36)
-                                .background(MultisportPalette.blueSoft, in: RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(fact.label)
-                                    .font(.caption)
-                                    .foregroundStyle(MultisportPalette.textSecondary)
-                                Text(fact.value)
-                                    .font(fact.monospaced ? .system(.subheadline, design: .monospaced).weight(.medium) : .subheadline.weight(.medium))
-                                    .foregroundStyle(MultisportPalette.text)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var facts: [Fact] {
-        var rows: [Fact] = []
-        if let number = snapshot.card.displayNumber {
-            rows.append(Fact(symbol: "creditcard", label: L("Card number"), value: number, monospaced: true))
-        }
-        if let millis = snapshot.card.activatedAtMillis?.int64Value {
-            rows.append(Fact(symbol: "calendar.badge.checkmark", label: L("Active since"), value: Self.date(millis), monospaced: false))
-        }
-        if let millis = snapshot.card.validUntilMillis?.int64Value {
-            rows.append(Fact(symbol: "calendar", label: L("Valid until"), value: Self.date(millis), monospaced: false))
-        }
-        if let usage = snapshot.usage {
-            let value: String
-            if let allowed = usage.visitsAllowed?.intValue {
-                value = L("\(String(usage.visitsUsed)) of \(String(allowed))")
+        Group {
+            if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
+                CachedRemoteImage(url: url, contentMode: .fill) { placeholder }
+            } else if let artAsset = CardTypes.account.artAsset {
+                Image(artAsset).resizable().scaledToFill()
             } else {
-                value = L("\(Int(usage.visitsUsed)) visits")
+                placeholder
             }
-            rows.append(Fact(symbol: "figure.run", label: L("Visits this period"), value: value, monospaced: false))
         }
-        return rows
+        .frame(width: 66, height: 42)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 
-    private static func date(_ millis: Int64) -> String {
-        Date(timeIntervalSince1970: Double(millis) / 1000)
-            .formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Localization.locale))
-    }
-}
-
-/// The QR on a page of its own, as the official app shows it: a white page,
-/// the code large in the middle, the countdown under it and the holder's
-/// name and number so the desk can match the face to the card.
-struct MultisportCodePage: View {
-    @EnvironmentObject private var model: CardModel
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("cardFullBrightness") private var cardFullBrightness = true
-    @State private var brightnessToken: Int?
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    if let code = model.code {
-                        CheckInCodeView(code: code, maxHeight: 340)
-                            .padding(.top, 24)
-                        CountdownLabel(code: code, refreshesEverySecond: model.isLiveCode, nextRefreshAt: model.nextCodeRefreshAt)
-                    }
-                    if let snapshot = model.snapshot {
-                        if let name = snapshot.card.holderName ?? snapshot.member?.displayName {
-                            Text(name)
-                                .font(.headline.bold())
-                                .foregroundStyle(MultisportPalette.text)
-                                .multilineTextAlignment(.center)
-                                .padding(.top, 8)
-                        }
-                        if let number = snapshot.card.displayNumber {
-                            Text(number)
-                                .font(.system(.subheadline, design: .monospaced))
-                                .foregroundStyle(MultisportPalette.textSecondary)
-                        }
-                    }
-                    MultisportPill(title: L("Done")) { dismiss() }
-                        .padding(.top, 16)
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
-            }
-            .background(MultisportPalette.card)
-            .navigationTitle(L("QR code"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(MultisportPalette.card, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "chevron.backward")
-                            .foregroundStyle(MultisportPalette.text)
-                    }
-                }
-            }
-        }
-        .preferredColorScheme(.light)
-        // The same brightness rule as the card screen: it is a reader's page.
-        .onAppear {
-            guard cardFullBrightness else { return }
-            brightnessToken = ScreenBrightness.shared.raise()
-        }
-        .onDisappear {
-            if let brightnessToken { ScreenBrightness.shared.restore(raisedBy: brightnessToken) }
-            brightnessToken = nil
+    private var placeholder: some View {
+        ZStack {
+            LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.2)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: "creditcard.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(.white.opacity(0.85))
         }
     }
 }

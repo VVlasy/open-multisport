@@ -5,6 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
+import app.openmultisport.android.ui.MultisportBrand
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.runtime.key
@@ -367,14 +372,30 @@ private fun AppRoot(viewModel: CardViewModel) {
                             LocalCardLanded provides landed,
                             LocalReportCardAnchor provides { flightTarget = it },
                         ) {
+                            // A card type may wear its service's colour: its page
+                            // then stands on that, up under the status bar too, and
+                            // draws its own way back. See MultisportCardBody.
+                            val brand = if (localShown == null && facts.providerChoice == ProviderChoice.MULTISPORT) MultisportBrand.blue else null
+                            val ground = brand ?: MaterialTheme.colorScheme.background
+                            val statusBar = padding.calculateTopPadding()
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer { alpha = pageAlpha(flight.value) }
-                                    .background(MaterialTheme.colorScheme.background),
+                                    .graphicsLayer {
+                                        alpha = pageAlpha(flight.value)
+                                        // No offscreen layer for a branded page: one
+                                        // would clip the colour drawn above the page.
+                                        if (brand != null) compositingStrategy = CompositingStrategy.ModulateAlpha
+                                    }
+                                    .drawBehind {
+                                        val above = if (brand != null) statusBar.toPx() else 0f
+                                        drawRect(ground, topLeft = Offset(0f, -above), size = Size(size.width, size.height + above))
+                                    },
                             ) {
                                 if (localShown != null) {
                                     LocalCardScreen(viewModel, localShown, onBack = { openCard = null })
+                                } else if (brand != null) {
+                                    CardScreen(viewModel, onBack = { openCard = null })
                                 } else {
                                     Column {
                                         // The membership card keeps its own masthead; a
