@@ -19,9 +19,6 @@ struct RootView: View {
     /// the account type's id for the account card, else a local card's id -
     /// the ids `walletEntries` uses.
     @State private var openCard: String?
-    /// The open card as the wallet's stack sees it: the same, but let go a
-    /// beat later on the way back - see `cardsTab`.
-    @State private var stackOpenCard: String?
     /// The card that has just landed back in the wallet - see `cardsTab`.
     @State private var settling: String?
     /// The card whose page is on screen. It lags `openCard` on the way back,
@@ -38,8 +35,11 @@ struct RootView: View {
     /// Opened, and waiting for the page to say where its card sits.
     @State private var awaitingTarget = false
     @State private var cardsArea: CGRect = .zero
-    /// Where each card sits in the wallet, so it can fly home.
-    @State private var tileFrames: [String: CGRect] = [:]
+    /// Where each card sits in the wallet, so it can fly home. Held by
+    /// reference: it is written whenever a tile moves - every frame while
+    /// the stack slides - and is read only when a card closes, so writing it
+    /// must not redraw the whole app each time.
+    @State private var tileFrames = TileFrames()
     @State private var membershipStep: MembershipStep?
     @State private var showAddChooser = false
     @State private var editor: EditorRequest?
@@ -195,9 +195,10 @@ struct RootView: View {
             WalletScreen(
                 onOpen: { id, frame in open(id, from: frame) },
                 onAdd: { showAddChooser = true },
-                openCard: stackOpenCard,
+                openCard: shownCard,
                 hiddenCard: shownCard,
-                onTileFrame: { id, frame in tileFrames[id] = frame }
+                awayProgress: flight,
+                onTileFrame: { id, frame in tileFrames.frames[id] = frame }
             )
 
             Group {
@@ -230,9 +231,12 @@ struct RootView: View {
                     from: flightSource.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
                     to: flightTarget.rect.offsetBy(dx: -cardsArea.minX, dy: -cardsArea.minY),
                     toCornerRadius: flightTarget.cornerRadius,
-                    // A card the fan lays others over shows only its strip.
-                    stripAtHome: model.walletEntries.firstIndex { $0.id == id }
-                        .flatMap { CardStack.stripAtHome(index: $0, count: model.walletEntries.count) },
+                    // The card next down the fan, which lies over this one at
+                    // home: where its top is when the flight is at 0. None
+                    // for the last card.
+                    nextCardTopAtHome: model.walletEntries.last?.id == id
+                        ? nil : flightSource.minY - cardsArea.minY + CardStack.peek,
+                    awayDistance: CardStack.awayDistance,
                     progress: flight
                 )
                 .zIndex(2)
@@ -241,17 +245,9 @@ struct RootView: View {
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { cardsArea = $0 }
         .onChange(of: openCard) { _, id in
             if let id {
-                stackOpenCard = id
                 arrive(id)
             } else {
                 leave()
-                // The other cards come back a beat after the card starts
-                // home, so they arrive as it lands. Coming back at once, the
-                // ones that lie over it in the stack were back before it,
-                // and the card flew in over them and then dropped behind.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                    if openCard == nil { stackOpenCard = nil }
-                }
             }
         }
     }
@@ -311,7 +307,7 @@ struct RootView: View {
         ScreenBrightness.shared.restore()
         guard let id = shownCard else { return }
         awaitingTarget = false
-        if let home = tileFrames[id], !home.isEmpty { flightSource = home }
+        if let home = tileFrames.frames[id], !home.isEmpty { flightSource = home }
         if flightSource.isEmpty || flightTarget.rect.isEmpty || cardsArea.isEmpty {
             shownCard = nil
             flight = 0
@@ -589,4 +585,9 @@ struct SignInScreen: View {
         default: return message
         }
     }
+}
+
+/// The wallet tiles' frames, outside SwiftUI's change tracking - see `RootView.tileFrames`.
+final class TileFrames {
+    var frames: [String: CGRect] = [:]
 }

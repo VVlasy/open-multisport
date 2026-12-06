@@ -30,6 +30,8 @@ struct WalletScreen: View {
     /// The card on its way to or from its page, or on it: its tile is empty
     /// meanwhile, since the card itself is up there.
     var hiddenCard: String? = nil
+    /// How far that card's flight is - see `CardStack`.
+    var awayProgress: CGFloat = 0
 
     /// The wallet's own bar shows only with no card's page over it.
     private var barShown: Bool { openCard == nil && hiddenCard == nil }
@@ -53,7 +55,7 @@ struct WalletScreen: View {
                         }
                         .padding(.top, 40)
                     } else {
-                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, onOpen: onOpen, onTileFrame: onTileFrame)
+                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, awayProgress: awayProgress, onOpen: onOpen, onTileFrame: onTileFrame)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -147,31 +149,30 @@ extension CardModel {
     }
 }
 
-/// The cards, one under the other. When they all fit on the screen each is
-/// shown whole, a gap apart; when they do not, they fan: each sits `peek`
-/// lower than the one before and draws over it, so a stack of N shows N-1
-/// strips and one whole card.
+/// The fan. Each card sits `peek` lower than the one before and draws over
+/// it, so a stack of N shows N-1 strips and one whole card. The stack is a
+/// table of contents, not a place to read a code from.
 ///
 /// Opening a card clears the way the Wallet app does: the tapped card stays
 /// where it is to grow out of, and every other card slides down off the
-/// bottom of the screen, a beat apart, nearest first; closing brings them
-/// back up the same way as the card shrinks into its place.
+/// bottom of the screen; closing brings them back up as the card shrinks into
+/// its place. The slide is not an animation of its own: it is the card's
+/// flight, `awayProgress`, so the two move as one on every frame - two
+/// springs side by side drifted apart, and the card flew in over cards that
+/// were not back yet.
 struct CardStack: View {
     let tiles: [WalletTile]
     var openCard: String?
     var hiddenCard: String?
+    /// How far the open card's flight is: 0 home in the stack, 1 on its page.
+    var awayProgress: CGFloat = 0
     let onOpen: (String, CGRect) -> Void
     let onTileFrame: (String, CGRect) -> Void
-    /// How far down each card sits from the one before when they fan: the
-    /// strip of it that shows.
+    /// How far down each card sits from the one before: the strip of it that shows.
     static let peek: CGFloat = 76
-    /// The space between two cards shown whole.
-    static let gap: CGFloat = 14
-    /// The width the stack last measured, for the flight to work out the
-    /// same layout from.
-    @MainActor static var measuredWidth: CGFloat = 358
-    /// Far enough down that a card that started at the top is gone too.
-    private var screenHeight: CGFloat { UIScreen.main.bounds.height }
+    /// How far the other cards go down: far enough that a card that started
+    /// at the top is gone too.
+    static var awayDistance: CGFloat { UIScreen.main.bounds.height }
     /// The stack's width, measured: a card is as tall as its width makes it.
     @State private var width: CGFloat = 358
 
@@ -179,54 +180,23 @@ struct CardStack: View {
     /// art is drawn to it, so anything else either crops it or stretches it.
     static let cardAspect: CGFloat = 85.60 / 53.98
 
-    private var cardHeight: CGFloat { Self.cardHeight(width: width) }
-
-    static func cardHeight(width: CGFloat) -> CGFloat { (width / cardAspect).rounded() }
-
-    /// How far down each card sits from the one before: a whole card and a
-    /// gap when every card fits on the screen above the tab bar, else the
-    /// fan's strip.
-    @MainActor static func step(count: Int, width: CGFloat) -> CGFloat {
-        let height = cardHeight(width: width)
-        // The screen less the status bar, the wallet's bar and the tab bar.
-        let room = UIScreen.main.bounds.height - 300
-        let whole = CGFloat(count) * height + CGFloat(max(count - 1, 0)) * gap
-        return whole <= room ? height + gap : peek
-    }
-
-    /// The part of a card that shows in its place: nil when it shows whole.
-    @MainActor static func stripAtHome(index: Int, count: Int) -> CGFloat? {
-        guard index < count - 1 else { return nil }
-        let step = step(count: count, width: measuredWidth)
-        return step >= cardHeight(width: measuredWidth) ? nil : step
-    }
-
-    private var step: CGFloat { Self.step(count: tiles.count, width: width) }
+    private var cardHeight: CGFloat { (width / Self.cardAspect).rounded() }
 
     var body: some View {
         ZStack(alignment: .top) {
             let openIndex = tiles.firstIndex { $0.id == openCard }
             ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
                 let away = openIndex != nil && index != openIndex
-                // Nearest the opened card moves first, the rest a beat after.
-                let distance = openIndex.map { abs(index - $0) } ?? 0
                 WalletCard(tile: tile, height: cardHeight, onTap: { onOpen(tile.id, $0) }, onFrame: { onTileFrame(tile.id, $0) })
                     .opacity(tile.id == hiddenCard ? 0 : 1)
-                    .offset(y: step * CGFloat(index) + (away ? screenHeight : 0))
-                    .animation(Self.slide.delay(0.025 * Double(max(distance - 1, 0))), value: openCard)
+                    .offset(y: Self.peek * CGFloat(index) + (away ? Self.awayDistance * awayProgress : 0))
                     .zIndex(Double(index))
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: cardHeight + step * CGFloat(max(tiles.count - 1, 0)), alignment: .top)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
-            width = $0
-            Self.measuredWidth = $0
-        }
+        .frame(height: cardHeight + Self.peek * CGFloat(max(tiles.count - 1, 0)), alignment: .top)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     }
-
-    /// The same quick, unbouncing spring the card itself opens on.
-    private static let slide = Animation.spring(response: 0.42, dampingFraction: 1)
 }
 
 /// A tile in the stack: the card's face, tappable, with a shadow under it.
@@ -235,20 +205,26 @@ private struct WalletCard: View {
     let height: CGFloat
     let onTap: (CGRect) -> Void
     let onFrame: (CGRect) -> Void
-    @State private var frame: CGRect = .zero
+    /// By reference, like `RootView.tileFrames`: written on every frame of
+    /// a slide, read only on a tap.
+    @State private var frame = TileFrameBox()
 
     var body: some View {
-        Button { onTap(frame) } label: {
+        Button { onTap(frame.rect) } label: {
             WalletCardFace(tile: tile)
                 .frame(height: height)
                 .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
-            frame = $0
+            frame.rect = $0
             onFrame($0)
         }
     }
+}
+
+private final class TileFrameBox {
+    var rect: CGRect = .zero
 }
 
 /// A card drawn the size of a card - it fills whatever frame it is given,

@@ -21,6 +21,16 @@ struct CachedRemoteImage<Placeholder: View>: View {
 
     @State private var image: UIImage?
 
+    init(url: URL?, contentMode: ContentMode = .fit, @ViewBuilder placeholder: @escaping () -> Placeholder) {
+        self.url = url
+        self.contentMode = contentMode
+        self.placeholder = placeholder
+        // Already in memory: drawn at once, with no placeholder first. A
+        // card's page appears while its card flies to it, and an image that
+        // came a frame later was one more change in the middle of the flight.
+        _image = State(initialValue: url.flatMap(RemoteImageCache.inMemory))
+    }
+
     var body: some View {
         Group {
             if let image {
@@ -46,7 +56,7 @@ struct CachedRemoteImage<Placeholder: View>: View {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return }
         guard let downloaded = UIImage(data: data) else { return }
         RemoteImageCache.save(data, for: url)
-        image = downloaded
+        image = RemoteImageCache.load(for: url) ?? downloaded
     }
 }
 
@@ -71,10 +81,31 @@ enum RemoteImageCache {
     }
 
     #if canImport(UIKit)
+    /// Decoded images already read, so a view that comes and goes - a card's
+    /// art, on its tile and on its page - reads and decodes the file once.
+    private static let memory = NSCache<NSURL, UIImage>()
+
+    static func inMemory(_ remote: URL) -> UIImage? {
+        memory.object(forKey: remote as NSURL)
+    }
+
     static func load(for remote: URL) -> UIImage? {
+        if let image = inMemory(remote) { return image }
         guard let fileURL = fileURL(for: remote),
-              let data = try? Data(contentsOf: fileURL) else { return nil }
-        return UIImage(data: data)
+              let data = try? Data(contentsOf: fileURL),
+              let image = UIImage(data: data) else { return nil }
+        let decoded = decodedForDisplay(image)
+        memory.setObject(decoded, forKey: remote as NSURL)
+        return decoded
+    }
+
+    /// Decoded now rather than on the first frame that draws it.
+    static func decodedForDisplay(_ image: UIImage) -> UIImage {
+        #if os(iOS)
+        return image.preparingForDisplay() ?? image
+        #else
+        return image
+        #endif
     }
     #endif
 

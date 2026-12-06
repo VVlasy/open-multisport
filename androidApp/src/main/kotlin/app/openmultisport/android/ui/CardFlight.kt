@@ -69,12 +69,15 @@ fun FlyingCard(
     to: CardAnchorFrame,
     area: Rect,
     /**
-     * How much of the card shows in its slot when other cards lie over it in
-     * the stack: its top strip. Null for the card on top, which shows whole.
-     * Near its slot the flying card is cut down to this, so it tucks in under
-     * the cards over it instead of flying across them.
+     * Where the top of the next card down the stack is at progress 0, in
+     * window pixels. That card lies over this one in the stack, and slides
+     * [awayDistance] down as the flight goes out and back up as it returns,
+     * on the same progress. The flying card is cut off at its top, so it is
+     * always under it, never across it, and whole once it is out of the way.
+     * Null for the last card, which nothing lies over.
      */
-    stripAtHome: Dp? = null,
+    nextCardTopAtHome: Float? = null,
+    awayDistance: Float = 0f,
     progress: () -> Float,
 ) {
     val density = LocalDensity.current
@@ -87,9 +90,9 @@ fun FlyingCard(
     val top = from.top + (target.top - from.top) * p - area.top
     val width = from.width + (target.width - from.width) * p
     val height = from.height + (target.height - from.height) * p
-    val near = (p / 0.3f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-    val strip = stripAtHome?.let { with(density) { it.toPx() } }
-    val shown = if (strip != null) (strip + (height - strip) * near).coerceAtMost(height) else height
+    val shown = nextCardTopAtHome
+        ?.let { (it - area.top + awayDistance * p - top).coerceAtMost(height) }
+        ?: height
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier

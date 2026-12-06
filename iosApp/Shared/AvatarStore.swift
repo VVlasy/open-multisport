@@ -16,6 +16,18 @@ import UIKit
 /// read must not delete: the file goes when the account signs out, or when a
 /// new face is saved over it.
 enum AvatarStore {
+    /// The face last read, decoded, by provider - stamp and all. Pages read
+    /// it as they draw, and a card's page draws while its card flies in:
+    /// reading and decoding the file there each time cost the flight frames.
+    /// A save or a delete through here drops it.
+    private static let cache = NSCache<NSString, CachedFace>()
+
+    private final class CachedFace {
+        let image: UIImage?
+        let owner: String?
+        init(image: UIImage?, owner: String?) { self.image = image; self.owner = owner }
+    }
+
     private static func url(for providerId: String) -> URL? {
         FileManager.default
             .urls(for: .documentDirectory, in: .userDomainMask)
@@ -31,6 +43,7 @@ enum AvatarStore {
         guard let url = url(for: providerId),
               let data = image.jpegData(compressionQuality: 0.85) else { return }
         try? data.write(to: url, options: .atomic)
+        cache.removeObject(forKey: providerId as NSString)
         guard let ownerURL = ownerURL(for: providerId) else { return }
         if let account, let stamp = account.data(using: .utf8) {
             try? stamp.write(to: ownerURL, options: .atomic)
@@ -43,17 +56,25 @@ enum AvatarStore {
     /// account's. A nil account means "not known yet" and gets whatever is
     /// stored. Never deletes - see above.
     static func load(for providerId: String, account: String? = nil) -> UIImage? {
-        guard let url = url(for: providerId) else { return nil }
-        if let account, let ownerURL = ownerURL(for: providerId),
-           let stamped = try? String(contentsOf: ownerURL, encoding: .utf8),
-           stamped != account {
-            return nil
-        }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return UIImage(data: data)
+        let face = cachedFace(for: providerId)
+        if let account, let owner = face.owner, owner != account { return nil }
+        return face.image
+    }
+
+    private static func cachedFace(for providerId: String) -> CachedFace {
+        if let face = cache.object(forKey: providerId as NSString) { return face }
+        let owner = ownerURL(for: providerId).flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        let image = url(for: providerId)
+            .flatMap { try? Data(contentsOf: $0) }
+            .flatMap(UIImage.init(data:))
+        // Decoded now, once, rather than on the first frame that draws it.
+        let face = CachedFace(image: image.map(RemoteImageCache.decodedForDisplay), owner: owner)
+        cache.setObject(face, forKey: providerId as NSString)
+        return face
     }
 
     static func delete(for providerId: String) {
+        cache.removeObject(forKey: providerId as NSString)
         if let url = url(for: providerId) { try? FileManager.default.removeItem(at: url) }
         if let ownerURL = ownerURL(for: providerId) { try? FileManager.default.removeItem(at: ownerURL) }
     }

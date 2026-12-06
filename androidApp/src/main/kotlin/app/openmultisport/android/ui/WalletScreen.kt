@@ -397,10 +397,10 @@ private fun accountTile(provider: ProviderChoice, card: Card?, setupNeeded: Bool
 }
 
 /**
- * The cards, one under the other. When they all fit on the screen each is
- * shown whole, a gap apart; when they do not, they fan the way a wallet app
- * fans them, each overlapping the one above so only its top strip shows and
- * the last one whole. Tapping any card opens it.
+ * The cards, fanned the way a wallet app fans them: each one a full card,
+ * overlapping the one above so only its top strip shows, the last one whole.
+ * Tapping any card opens it - the stack is a table of contents, not a place
+ * to read a code from.
  */
 @Composable
 private fun CardStack(
@@ -410,7 +410,6 @@ private fun CardStack(
     onOpen: (String, Rect) -> Unit,
     onTileBounds: (String, Rect) -> Unit,
 ) {
-    val screen = LocalConfiguration.current
     // Opening a card clears the way the Wallet app does: the tapped card stays
     // where it is to grow out of, and every other card slides down off the
     // bottom of the screen, nearest first; closing brings them back up as the
@@ -421,8 +420,7 @@ private fun CardStack(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // A card is as tall as its width makes it - see CARD_ASPECT.
         val cardHeight = maxWidth / CARD_ASPECT
-        val step = stackStep(tiles.size, maxWidth, screen.screenHeightDp.dp)
-        Box(Modifier.fillMaxWidth().height(cardHeight + step * (tiles.size - 1))) {
+        Box(Modifier.fillMaxWidth().height(cardHeight + STACK_PEEK * (tiles.size - 1))) {
             tiles.forEachIndexed { index, tile ->
                 key(tile.key) {
                     val away = openIndex >= 0 && index != openIndex
@@ -434,7 +432,7 @@ private fun CardStack(
                         onClick = { onOpen(tile.key, it) },
                         onBounds = { onTileBounds(tile.key, it) },
                         modifier = Modifier
-                            .offset(y = step * index)
+                            .offset(y = STACK_PEEK * index)
                             .graphicsLayer {
                                 if (index == openIndex) alpha = 0f
                                 if (away) {
@@ -449,30 +447,8 @@ private fun CardStack(
     }
 }
 
-/** How far down a fanned card sits from the one before: the strip that shows. */
-private val STACK_PEEK = 76.dp
-/** The space between two cards shown whole. */
-private val STACK_GAP = 14.dp
-
-/**
- * How far down each card in the wallet sits from the one before: a whole card
- * and a gap when every card fits on the screen above the bottom bar, else the
- * fan's strip.
- */
-fun stackStep(count: Int, width: Dp, screenHeight: Dp): Dp {
-    val cardHeight = width / CARD_ASPECT
-    // The screen less the status bar, the wallet's bar and the bottom bar.
-    val room = screenHeight - 300.dp
-    val whole = cardHeight * count + STACK_GAP * (count - 1).coerceAtLeast(0)
-    return if (whole <= room) cardHeight + STACK_GAP else STACK_PEEK
-}
-
-/** The part of the card at [index] that shows in its place in the wallet: null when it shows whole. */
-fun stackStripAtHome(index: Int, count: Int, width: Dp, screenHeight: Dp): Dp? {
-    if (index >= count - 1) return null
-    val step = stackStep(count, width, screenHeight)
-    return if (step >= width / CARD_ASPECT) null else step
-}
+/** How far down each card sits from the one before: the strip of it that shows. */
+val STACK_PEEK = 76.dp
 
 /**
  * ID-1, the size of a bank card - 85.60 by 53.98 mm. The provider's card art

@@ -1,6 +1,6 @@
 package app.openmultisport.android
 
-import app.openmultisport.android.ui.stackStripAtHome
+import app.openmultisport.android.ui.STACK_PEEK
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxSize
@@ -419,13 +419,11 @@ private fun AppRoot(viewModel: CardViewModel) {
                             from = flightSource,
                             to = flightTarget,
                             area = cardsArea,
-                            // A card the fan lays others over shows only its strip.
-                            stripAtHome = stackStripAtHome(
-                                index = tiles.indexOf(flying),
-                                count = tiles.size,
-                                width = with(LocalDensity.current) { cardsArea.width.toDp() } - 32.dp,
-                                screenHeight = LocalConfiguration.current.screenHeightDp.dp,
-                            ),
+                            // The card next down the fan lies over this one at
+                            // home; the flying card is cut at its edge.
+                            nextCardTopAtHome = if (tiles.lastOrNull()?.key == flying.key) null
+                                else flightSource.top + with(LocalDensity.current) { STACK_PEEK.toPx() },
+                            awayDistance = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() },
                             progress = { flight.value },
                         )
                     }

@@ -59,11 +59,15 @@ struct FlyingCard: View, Animatable {
     let from: CGRect
     let to: CGRect
     var toCornerRadius: CGFloat = WalletCardFace.cornerRadius
-    /// How much of the card shows in its slot when other cards lie over it
-    /// in the stack: its top strip. Nil for the card on top of the stack,
-    /// which shows whole. Near its slot the flying card is cut down to this,
-    /// so it tucks in under the cards over it instead of flying across them.
-    var stripAtHome: CGFloat? = nil
+    /// Where the top of the next card down the stack is at `progress` 0, in
+    /// the same coordinates as `from`. That card lies over this one in the
+    /// stack; it slides `awayDistance` down as the flight goes out and back
+    /// up as it returns, on the same progress. The flying card is cut off at
+    /// its top, so it is always under it - never across it - and is whole
+    /// once that card is out of the way. Nil for the last card, which
+    /// nothing lies over.
+    var nextCardTopAtHome: CGFloat? = nil
+    var awayDistance: CGFloat = 0
     var progress: CGFloat
 
     var animatableData: CGFloat {
@@ -84,10 +88,9 @@ struct FlyingCard: View, Animatable {
             height: from.height + (target.height - from.height) * p
         )
         let corner = WalletCardFace.cornerRadius + (toCornerRadius - WalletCardFace.cornerRadius) * p
-        // Whole for most of the way; over the last stretch home, down to the
-        // strip its slot shows.
-        let near = min(p / 0.3, 1)
-        let shown = stripAtHome.map { $0 + (rect.height - $0) * near * near * (3 - 2 * near) } ?? rect.height
+        // Not clamped: the next card follows the spring itself, overshoot
+        // and all, so the edge it makes must too.
+        let shown = nextCardTopAtHome.map { $0 + awayDistance * progress - rect.minY } ?? rect.height
         WalletCardFace(tile: tile, textOpacity: Double(max(0, 1 - p * 1.6)), cornerRadius: corner)
             .frame(width: max(rect.width, 1), height: max(rect.height, 1))
             .frame(height: max(min(shown, rect.height), 1), alignment: .top)
