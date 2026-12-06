@@ -189,24 +189,25 @@ enum CoreEnvironment {
         return created
     }
 
-    static func makeClient() -> OpenMultisportClient {
-        let sportsProvider: SportsProvider
-        let backend = backend(for: provider)
-        if backend == .demo {
+    /// The service behind a card type, on the backend chosen for it - Live
+    /// or Demo. The live account's client is built on it; a map asks any
+    /// type's for its places, which need no account.
+    static func sportsProvider(for type: ProviderChoice) -> SportsProvider {
+        if backend(for: type) == .demo {
             // Each type's demo plays an account shaped like the real one:
             // MultiSport's with SMS setup, photo and device binding, Max
             // Fitness's with just a member id and its encrypted code.
-            switch provider {
+            switch type {
             case .multisport:
-                sportsProvider = DemoProvider(clock: SystemClock.shared, thisInstallationId: deviceId)
+                return DemoProvider(clock: SystemClock.shared, thisInstallationId: deviceId)
             case .maxfitness:
-                sportsProvider = DemoMaxFitnessProvider(clock: SystemClock.shared)
+                return DemoMaxFitnessProvider(clock: SystemClock.shared)
             }
-        } else {
-        switch provider {
+        }
+        switch type {
         case .multisport:
             let endpoints = MultisportEndpoints.companion.forCountry(code: region ?? "cz")
-            sportsProvider = MultisportProvider(
+            return MultisportProvider(
                 endpoints: endpoints,
                 api: ApiClient(
                     baseUrl: endpoints.baseUrl,
@@ -220,7 +221,7 @@ enum CoreEnvironment {
             )
         case .maxfitness:
             let endpoints = MaxFitnessEndpoints.companion.CZ
-            sportsProvider = MaxFitnessProvider(
+            return MaxFitnessProvider(
                 endpoints: endpoints,
                 api: ApiClient(
                     baseUrl: endpoints.baseUrl,
@@ -233,7 +234,11 @@ enum CoreEnvironment {
                 clock: SystemClock.shared
             )
         }
-        }
+    }
+
+    static func makeClient() -> OpenMultisportClient {
+        let backend = backend(for: provider)
+        let sportsProvider = sportsProvider(for: provider)
         // In "generate" mode the client is told this device's own id, so the
         // card is active only once setup has claimed it here. In "copy" mode it
         // stays nil and the client impersonates the registered device.

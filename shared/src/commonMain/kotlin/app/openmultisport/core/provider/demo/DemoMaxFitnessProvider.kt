@@ -1,5 +1,6 @@
 package app.openmultisport.core.provider.demo
 
+import app.openmultisport.core.model.Place
 import app.openmultisport.core.Clock
 import app.openmultisport.core.SystemClock
 import app.openmultisport.core.model.Card
@@ -67,6 +68,15 @@ class DemoMaxFitnessProvider(
     override suspend fun loadUsage(session: Session): UsageSummary? = null
 
     override suspend fun loadVisits(session: Session, page: Int, pageSize: Int): List<Visit> = emptyList()
+
+    /** Made-up gyms the way the real list gives them: addresses, no coordinates. */
+    override suspend fun loadPlaces(): List<Place> = listOf(
+        Place("mf-demo-1", id, "Max Fitness Demo Centrum", "Na Poříčí 1068", "Praha", "110 00"),
+        Place("mf-demo-2", id, "Max Fitness Demo Flora", "Vinohradská 2828/151", "Praha", "130 00"),
+        Place("mf-demo-3", id, "Max Fitness Demo Plzeň", "Gerská 34", "Plzeň", "323 00"),
+    )
+
+    override suspend fun loadPlace(id: String): Place? = loadPlaces().firstOrNull { it.id == id }
 
     companion object {
         /** The demo member's id: what the QR encodes. */

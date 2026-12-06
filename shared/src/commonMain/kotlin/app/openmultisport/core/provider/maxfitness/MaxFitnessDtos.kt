@@ -1,5 +1,7 @@
 package app.openmultisport.core.provider.maxfitness
 
+import kotlinx.serialization.json.JsonNull
+import app.openmultisport.core.model.Place
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -229,5 +231,36 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
             is JsonArray -> "[${element.size} items]"
             else -> "a bare value"
         }
+    }
+}
+
+/**
+ * The gym list, read leniently like the profile: an object keyed by gym id
+ * (as seen), or a plain list. Only what a map shows is taken.
+ */
+internal object MaxFitnessBranches {
+    fun places(root: JsonElement, providerId: String): List<Place> {
+        val items: List<JsonObject> = when (root) {
+            is JsonObject -> root.values.filterIsInstance<JsonObject>()
+            is JsonArray -> root.filterIsInstance<JsonObject>()
+            else -> emptyList()
+        }
+        return items.mapNotNull { obj ->
+            val id = text(obj, "id") ?: return@mapNotNull null
+            Place(
+                id = id,
+                providerId = providerId,
+                name = text(obj, "app_name", "name"),
+                street = text(obj, "street"),
+                city = text(obj, "city"),
+                zip = text(obj, "zip"),
+                phone = text(obj, "contact_phone"),
+                note = null,
+            )
+        }.sortedBy { it.name.orEmpty() }
+    }
+
+    private fun text(obj: JsonObject, vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+        (obj[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()?.ifBlank { null }
     }
 }

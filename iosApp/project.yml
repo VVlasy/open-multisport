@@ -91,6 +91,11 @@ targets:
         NSBluetoothAlwaysUsageDescription: >-
           To reach your Garmin watch and show your card on it. Nothing else
           uses Bluetooth.
+        # The map of places the cards get you into shows where you are on
+        # it. Only while the app is open; the position goes nowhere.
+        NSLocationWhenInUseUsageDescription: >-
+          To show where you are on the map of places your cards get you into.
+          Your location stays on this device.
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo

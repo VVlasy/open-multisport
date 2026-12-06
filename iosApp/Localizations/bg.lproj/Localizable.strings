@@ -366,3 +366,12 @@
 "No card will open by itself: the app starts on your cards, and the watch on its list." = "Никоя карта няма да се отваря сама: приложението започва от картите ви, а часовникът от списъка.";
 "It will open first in the app and on your watch." = "Ще се отваря първа в приложението и на часовника.";
 "Remove %@ from this phone and your watch? You can add it again later." = "Да се премахне ли %@ от този телефон и часовника? Можете да я добавите отново по-късно.";
+"Map" = "Карта на местата";
+"Places" = "Места";
+"Places your cards get you into" = "Места, където картите ви важат";
+"Loading places…" = "Зареждане на местата…";
+"No places to show yet" = "Все още няма места";
+"Place" = "Място";
+"Directions" = "Упътване";
+"Call" = "Обаждане";
+"Website" = "Уебсайт";

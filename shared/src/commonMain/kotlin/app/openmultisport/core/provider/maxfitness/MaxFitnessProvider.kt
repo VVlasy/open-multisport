@@ -1,5 +1,6 @@
 package app.openmultisport.core.provider.maxfitness
 
+import app.openmultisport.core.model.Place
 import app.openmultisport.core.Clock
 import app.openmultisport.core.SystemClock
 import app.openmultisport.core.model.Card
@@ -138,6 +139,19 @@ class MaxFitnessProvider(
      * `GET /v1/time` → plain-text Unix **seconds**. Best-effort: the QR falls
      * back to the device clock, which is the offline case it is built for.
      */
+    /**
+     * The chain's gyms. The list has each one's name and street address but
+     * no coordinates, so the places come without them and the app finds
+     * those on the device. One call has everything; [loadPlace] reads the
+     * same list.
+     */
+    override suspend fun loadPlaces(): List<Place> {
+        val root = api.getJson<JsonElement>(endpoints.branchesPath)
+        return MaxFitnessBranches.places(root, providerId = id)
+    }
+
+    override suspend fun loadPlace(id: String): Place? = loadPlaces().firstOrNull { it.id == id }
+
     override suspend fun serverTimeMillis(): Long? {
         if (!endpoints.isConfigured) return null
         return runCatchingCancellable {

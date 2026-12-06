@@ -1,5 +1,6 @@
 package app.openmultisport.core
 
+import app.openmultisport.core.model.Place
 import app.openmultisport.core.code.CheckInCodeEngine
 import app.openmultisport.core.model.ActionResult
 import app.openmultisport.core.model.CardLocation
@@ -419,6 +420,18 @@ class OpenMultisportClient(
         val session = validSession() ?: return null
         return runCatchingCancellable { provider.loadMemberPhoto(session) }.getOrNull()
     }
+
+    /**
+     * Every place this card gets you into - see [SportsProvider.loadPlaces].
+     * Needs no sign-in. Empty when the service lists none or cannot be
+     * reached; never throws.
+     */
+    suspend fun places(): List<Place> =
+        runCatchingCancellable { provider.loadPlaces() }.getOrDefault(emptyList())
+
+    /** One place in full, or null when it cannot be had. Never throws. */
+    suspend fun place(id: String): Place? =
+        runCatchingCancellable { provider.loadPlace(id) }.getOrNull()
 
     /** True when the photo [memberPhotoBase64] gives is awaiting the service's approval. Never throws. */
     suspend fun isMemberPhotoAwaitingApproval(): Boolean {

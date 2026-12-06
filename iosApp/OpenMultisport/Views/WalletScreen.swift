@@ -40,11 +40,20 @@ struct WalletScreen: View {
     @EnvironmentObject private var connectivity: PhoneConnectivity
     @AppStorage(DefaultCard.key) private var storedDefault = ""
     /// What the actions behind a swiped card asked for, by card id.
+    @State private var showMap = false
     @State private var settingsFor: CardID?
     @State private var removing: CardID?
     @State private var defaultFor: CardID?
 
     struct CardID: Identifiable { let id: String }
+
+    /// The card types with a card in the wallet: the ones whose places the map shows.
+    private var mapTypes: [ProviderChoice] {
+        model.walletEntries.compactMap { entry in
+            if case .account(let provider) = entry.type.origin { return provider }
+            return nil
+        }
+    }
 
     private var defaultCard: String? {
         DefaultCard.resolve(stored: storedDefault.isEmpty ? nil : storedDefault, entryIds: model.walletEntries.map(\.id))
@@ -97,6 +106,13 @@ struct WalletScreen: View {
                         }
                         .padding(.top, 40)
                     } else {
+                        // Every added card's places on one map. It goes
+                        // with the bar while a card's page is up.
+                        if !mapTypes.isEmpty {
+                            WalletMapCard { showMap = true }
+                                .opacity(barShown ? 1 : 0)
+                                .animation(.easeOut(duration: 0.18), value: barShown)
+                        }
                         CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, awayProgress: awayProgress, reordering: $reordering, scrollPull: scrollPull, onOpen: onOpen, onTileFrame: onTileFrame, onMove: { model.moveWalletCard($0, to: $1) }, defaultCard: defaultCard, onAction: perform)
                     }
                 }
@@ -111,6 +127,18 @@ struct WalletScreen: View {
             .scrollBounceBehavior(.always)
             .modifier(ScrollPullReader(pull: $scrollPull))
             .modifier(NoTopEdgeDim())
+            .fullScreenCover(isPresented: $showMap) {
+                NavigationStack {
+                    PlacesMap(types: mapTypes)
+                        .navigationTitle("Places")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showMap = false }
+                            }
+                        }
+                }
+            }
             // The actions behind a swiped card.
             .sheet(item: $settingsFor) { card in
                 SettingsScreen(onClose: { settingsFor = nil }, initialCard: card.id)
@@ -529,6 +557,37 @@ private struct NoTopEdgeDim: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// The wallet's way to the map of every added card's places: a slim card
+/// of its own, above the stack.
+private struct WalletMapCard: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "map.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(Color("AccentColor"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Map").font(.headline)
+                    Text("Places your cards get you into")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: WalletCardFace.cornerRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
 

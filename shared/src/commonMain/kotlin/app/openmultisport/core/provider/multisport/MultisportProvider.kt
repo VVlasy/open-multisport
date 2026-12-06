@@ -1,5 +1,6 @@
 package app.openmultisport.core.provider.multisport
 
+import app.openmultisport.core.model.Place
 import app.openmultisport.core.Clock
 import app.openmultisport.core.SystemClock
 import app.openmultisport.core.model.Card
@@ -535,6 +536,46 @@ class MultisportProvider(
         "1", "Seen" -> NotificationStatus.SEEN
         "2", "Read" -> NotificationStatus.READ
         else -> NotificationStatus.UNKNOWN
+    }
+
+    /**
+     * The partner network, from the map feed the official app draws its own
+     * map with: anonymous, a few thousand pins of an id and coordinates. The
+     * names come one at a time from [loadPlace], as a pin is opened.
+     */
+    override suspend fun loadPlaces(): List<Place> {
+        requireConfigured()
+        val dto = api.postJson<Map<String, String>, FacilityClusterDto>(endpoints.facilityClusterPath(), emptyMap())
+        return dto.locations.mapNotNull { location ->
+            val placeId = location.facilityId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            if (location.latitude == null || location.longitude == null) return@mapNotNull null
+            Place(
+                id = placeId,
+                providerId = id,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                detailed = false,
+            )
+        }
+    }
+
+    override suspend fun loadPlace(id: String): Place? {
+        requireConfigured()
+        val dto = api.getJson<FacilityDetailsDto>(endpoints.facilityDetailsPath(id))
+        return Place(
+            id = dto.facilityId ?: id,
+            providerId = this.id,
+            name = dto.name?.trim()?.ifBlank { null },
+            street = dto.address?.trim()?.ifBlank { null },
+            city = dto.city?.trim()?.ifBlank { null },
+            zip = dto.zip?.trim()?.ifBlank { null },
+            latitude = dto.latitude,
+            longitude = dto.longitude,
+            phone = dto.phone?.trim()?.ifBlank { null },
+            website = dto.www?.trim()?.ifBlank { null }?.let { if (it.contains("://")) it else "https://$it" },
+            photoUrl = dto.logoPath?.trim()?.ifBlank { null },
+            note = dto.note?.trim()?.ifBlank { null },
+        )
     }
 
     override suspend fun serverTimeMillis(): Long? {

@@ -50,6 +50,12 @@ data class MaxFitnessEndpoints(
     /** `GET` current member profile; the `id` is what the QR encodes. */
     val mePath: String get() = "$memberBase/me"
 
+    /** `GET` every gym of the chain, keyed by id: name, street, city - no coordinates. Needs no sign-in. */
+    val branchesPath: String get() = "/v1/company/$companyId/branch?type=fitness&partners=1"
+
+    /** Where the gyms' pictures are served from, by the file name the list gives. */
+    fun branchPhotoUrl(file: String): String = "$baseUrl/upload/$file"
+
     /** `GET` plain-text Unix **seconds**; anchors the QR's clock. */
     val timePath: String get() = "/v1/time"
 

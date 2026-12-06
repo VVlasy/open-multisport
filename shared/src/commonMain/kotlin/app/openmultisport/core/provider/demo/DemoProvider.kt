@@ -1,5 +1,6 @@
 package app.openmultisport.core.provider.demo
 
+import app.openmultisport.core.model.Place
 import app.openmultisport.core.Clock
 import app.openmultisport.core.SystemClock
 import app.openmultisport.core.model.AssignAccessResult
@@ -108,6 +109,20 @@ class DemoProvider(
     // No usage in the demo: the card face stays about the card itself, not a
     // visit counter that would only ever show made-up numbers.
     override suspend fun loadUsage(session: Session): UsageSummary? = null
+
+    /** A handful of made-up places around Prague, as the map feed gives them: pins first, names on asking. */
+    override suspend fun loadPlaces(): List<Place> = demoPlaces.map { it.copy(name = null, street = null, city = null, detailed = false) }
+
+    override suspend fun loadPlace(id: String): Place? = demoPlaces.firstOrNull { it.id == id }
+
+    private val demoPlaces: List<Place>
+        get() = listOf(
+            Place("demo-1", id, "Aquapark Vltava", "Nábřežní 12", "Praha 5", "150 00", 50.0712, 14.4098, note = "Pool, sauna"),
+            Place("demo-2", id, "Climbing Hall Letná", "Milady Horákové 40", "Praha 7", "170 00", 50.0996, 14.4262, note = "Bouldering, lead climbing"),
+            Place("demo-3", id, "Yoga Loft Vinohrady", "Korunní 61", "Praha 2", "120 00", 50.0755, 14.4487, note = "Yoga, pilates"),
+            Place("demo-4", id, "Squash Centrum Karlín", "Křižíkova 34", "Praha 8", "186 00", 50.0925, 14.4521, note = "Squash, badminton"),
+            Place("demo-5", id, "Fit Studio Brno", "Kounicova 20", "Brno", "602 00", 49.2031, 16.6009, note = "Gym, group classes"),
+        )
 
     override suspend fun loadVisits(session: Session, page: Int, pageSize: Int): List<Visit> {
         if (page > 0) return emptyList()

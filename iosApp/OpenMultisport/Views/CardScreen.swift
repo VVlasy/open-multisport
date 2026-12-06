@@ -12,6 +12,8 @@ struct CardScreen: View {
     @State private var showCardSetup = false
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     @State private var brightnessToken: Int?
+    /// Which of the card's own views is up: the card, or the map of its places.
+    @State private var section: CardSection = .card
 
     // Every account card type draws its own page, in its service's colours:
     // `MultisportCardBody`, `MaxFitnessCardBody`. This screen keeps what they
@@ -45,6 +47,21 @@ struct CardScreen: View {
                     }
                 }
                 .pullRevealedUpdated(model.lastUpdated, colour: .white.opacity(0.75))
+            }
+            // The card's places, over the card: the bar above and the card's
+            // own bar below stay where they are.
+            .overlay {
+                if section == .map {
+                    PlacesMap(types: [CoreEnvironment.provider])
+                        .transition(.opacity)
+                }
+            }
+            // The app's bar belongs to the wallet; on a card's page the
+            // bottom of the screen is the card's own - its views, side by side.
+            .toolbar(.hidden, for: .tabBar)
+            .safeAreaInset(edge: .bottom) {
+                CardSectionBar(section: $section, tint: brandGlyph)
+                    .padding(.bottom, 4)
             }
             .background {
                 // The service's colour, edge to edge: under the status bar
@@ -294,6 +311,56 @@ struct StatusFooter: View {
             }
         }
         .font(.caption)
+    }
+}
+
+/// A card's own views: the card itself, and the map of where it gets you in.
+enum CardSection: Hashable {
+    case card, map
+}
+
+/// The bar at the bottom of a card's page, where the app's own bar is on the
+/// wallet: the card's views, in the same glass.
+struct CardSectionBar: View {
+    @Binding var section: CardSection
+    var tint: Color = .accentColor
+
+    var body: some View {
+        HStack(spacing: 4) {
+            item(.card, "Card", "qrcode")
+            item(.map, "Map", "map.fill")
+        }
+        .padding(4)
+        .modifier(BarGlass())
+    }
+
+    private func item(_ value: CardSection, _ title: LocalizedStringKey, _ symbol: String) -> some View {
+        let selected = section == value
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) { section = value }
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                Text(title).font(.caption2.weight(.medium))
+            }
+            .foregroundStyle(selected ? tint : Color.primary)
+            .frame(width: 92, height: 50)
+            .background(selected ? Color.primary.opacity(0.12) : .clear, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The system's glass where it has it, its material where it does not.
+private struct BarGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content.background(.regularMaterial, in: Capsule())
+        }
     }
 }
 

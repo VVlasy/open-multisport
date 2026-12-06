@@ -78,6 +78,12 @@ data class MultisportEndpoints(
 
     fun cardDetailsPath(): String = "/api/v1/$country/$lang/Card/GetUserCardDetails"
 
+    // ── Places (anonymous, read-only) ─────────────────────────────────
+    /** `POST {}` → every partner place's id and coordinates: the map feed. */
+    fun facilityClusterPath(): String = "/api/v1/$country/$lang/Facility/cluster"
+    /** `GET` one place in full: name, address, contacts. */
+    fun facilityDetailsPath(id: String): String = "/api/v2/$country/$lang/Facility/$id"
+
     fun photoVerificationStatusPath(installationId: String): String =
         "/api/v1/$country/$lang/Card/GetUserPhotoVerificationStatus?PhoneInstallationId=$installationId"
 

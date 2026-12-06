@@ -1,5 +1,10 @@
 package app.openmultisport.android
 
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import app.openmultisport.android.ui.STACK_PEEK
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
@@ -293,35 +298,43 @@ private fun AppRoot(viewModel: CardViewModel) {
         )
         else -> Scaffold(
             bottomBar = {
+                // The app's bar belongs to the wallet: on a card's page the
+                // bottom of the screen is the card's own.
+                AnimatedVisibility(
+                    visible = !(selectedTab == Tab.CARDS.ordinal && openCard != null),
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut(),
+                ) {
                 NavigationBar {
-                    NavigationBarItem(
-                        selected = selectedTab == Tab.CARDS.ordinal,
-                        onClick = { if (!facts.isRegisteredElsewhere) selectedTab = Tab.CARDS.ordinal },
-                        icon = { Icon(Icons.Default.CreditCard, contentDescription = null) },
-                        label = { Text(stringResource(R.string.tab_card)) },
-                    )
-                    if (isSignedIn) {
                         NavigationBarItem(
-                            selected = selectedTab == Tab.ALERTS.ordinal,
-                            // Refuses tab changes while the card belongs to another
-                            // phone: that state has an undismissable sheet over it,
-                            // and letting the tabs work would just offer a way
-                            // around a question the app means you to answer.
-                            onClick = { if (!facts.isRegisteredElsewhere) selectedTab = Tab.ALERTS.ordinal },
-                            icon = {
-                                BadgedBox(badge = { if (unseenCount > 0) Badge { Text(unseenCount.toString()) } }) {
-                                    Icon(Icons.Default.Notifications, contentDescription = null)
-                                }
-                            },
-                            label = { Text(stringResource(R.string.tab_alerts)) },
+                            selected = selectedTab == Tab.CARDS.ordinal,
+                            onClick = { if (!facts.isRegisteredElsewhere) selectedTab = Tab.CARDS.ordinal },
+                            icon = { Icon(Icons.Default.CreditCard, contentDescription = null) },
+                            label = { Text(stringResource(R.string.tab_card)) },
+                        )
+                        if (isSignedIn) {
+                            NavigationBarItem(
+                                selected = selectedTab == Tab.ALERTS.ordinal,
+                                // Refuses tab changes while the card belongs to another
+                                // phone: that state has an undismissable sheet over it,
+                                // and letting the tabs work would just offer a way
+                                // around a question the app means you to answer.
+                                onClick = { if (!facts.isRegisteredElsewhere) selectedTab = Tab.ALERTS.ordinal },
+                                icon = {
+                                    BadgedBox(badge = { if (unseenCount > 0) Badge { Text(unseenCount.toString()) } }) {
+                                        Icon(Icons.Default.Notifications, contentDescription = null)
+                                    }
+                                },
+                                label = { Text(stringResource(R.string.tab_alerts)) },
+                            )
+                        }
+                        NavigationBarItem(
+                            selected = selectedTab == Tab.SETTINGS.ordinal,
+                            onClick = { if (!facts.isRegisteredElsewhere) selectedTab = Tab.SETTINGS.ordinal },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text(stringResource(R.string.tab_settings)) },
                         )
                     }
-                    NavigationBarItem(
-                        selected = selectedTab == Tab.SETTINGS.ordinal,
-                        onClick = { if (!facts.isRegisteredElsewhere) selectedTab = Tab.SETTINGS.ordinal },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text(stringResource(R.string.tab_settings)) },
-                    )
                 }
             },
         ) { padding ->

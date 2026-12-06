@@ -1,5 +1,6 @@
 package app.openmultisport.core.provider
 
+import app.openmultisport.core.model.Place
 import app.openmultisport.core.model.Card
 import app.openmultisport.core.model.CheckInCredential
 import app.openmultisport.core.model.FailureReason
@@ -138,6 +139,17 @@ interface SportsProvider {
     suspend fun isSmsViaEmailAllowed(session: Session): Boolean? = null
 
     // ── Notifications ───────────────────────────────────────────────
+    /**
+     * Every place this card gets you into, for a map. Needs no session: a
+     * service's places are public. May be the bare map feed - coordinates and
+     * an id - with [Place.detailed] false; [loadPlace] fills one in. Empty
+     * for a service that lists none.
+     */
+    suspend fun loadPlaces(): List<Place> = emptyList()
+
+    /** One place in full - its name, address, contacts. Null when the service cannot say. */
+    suspend fun loadPlace(id: String): Place? = null
+
     suspend fun loadNotifications(session: Session, days: Int = 30): List<Notification> = emptyList()
     suspend fun unseenNotificationCount(session: Session): Int = 0
     suspend fun markNotificationsRead(session: Session, ids: List<Int>) {}

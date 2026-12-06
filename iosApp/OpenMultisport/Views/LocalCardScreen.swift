@@ -35,6 +35,8 @@ struct LocalCardScreen: View {
                 .padding()
             }
             .navigationBarTitleDisplayMode(.inline)
+            // The app's bar belongs to the wallet, not to a card's page.
+            .toolbar(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onBack) {
