@@ -386,3 +386,5 @@
 "Show the start-up screen again" = "Başlangıç ekranını yeniden göster";
 "%lld places here" = "Burada %lld yer";
 "Loading…" = "Yükleniyor…";
+"Show the welcome screen (keeps your cards)" = "Karşılama ekranını göster (kartlar kalır)";
+"Back to my cards" = "Kartlarıma dön";

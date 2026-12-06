@@ -337,4 +337,6 @@
     <string name="intro_allow">Dopusti</string>
     <string name="intro_refused">Nije dopušteno - promijenite u Postavkama</string>
     <string name="settings_show_intro">Ponovno prikaži početni zaslon</string>
+    <string name="settings_show_welcome">Prikaži zaslon dobrodošlice (kartice ostaju)</string>
+    <string name="welcome_back_to_cards">Natrag na moje kartice</string>
 </resources>

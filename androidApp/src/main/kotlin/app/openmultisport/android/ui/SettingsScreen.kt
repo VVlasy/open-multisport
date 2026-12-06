@@ -467,6 +467,12 @@ fun SettingsScreen(
                         CoreEnvironment.setPermissionsIntroDone(context, false)
                     }
                     RowDivider()
+                    // The first screen of a fresh install, with the wallet
+                    // left as it is: a button there leads back to the cards.
+                    ActionRow(null, stringResource(R.string.settings_show_welcome)) {
+                        CoreEnvironment.setWelcomePreview(context, true)
+                    }
+                    RowDivider()
                     ActionRow(null, stringResource(R.string.settings_hide_developer)) {
                         developerMode = false
                         CoreEnvironment.setDeveloperMode(context, false)

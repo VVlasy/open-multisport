@@ -85,6 +85,7 @@ object CoreEnvironment {
     private const val KEY_DEVICE_MODE = "login_device_mode"
     private const val KEY_DEVELOPER = "developer_mode"
     private const val KEY_INTRO_DONE = "permissions_intro_done"
+    private const val KEY_WELCOME_PREVIEW = "welcome_preview"
     private const val KEY_BRIGHTNESS = "card_full_brightness"
     private const val KEY_REVIEW_MODE = "review_mode"
 
@@ -256,6 +257,20 @@ object CoreEnvironment {
     }
 
     private var introDone: MutableStateFlow<Boolean>? = null
+
+    /**
+     * A developer's look at the first screen with the wallet left as it is.
+     * Ends by the screen's own button, or when a card is added from it.
+     */
+    fun welcomePreview(context: Context): StateFlow<Boolean> =
+        welcomePreviewOn ?: MutableStateFlow(prefs(context).getBoolean(KEY_WELCOME_PREVIEW, false)).also { welcomePreviewOn = it }
+
+    fun setWelcomePreview(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_WELCOME_PREVIEW, on).apply()
+        (welcomePreview(context) as MutableStateFlow).value = on
+    }
+
+    private var welcomePreviewOn: MutableStateFlow<Boolean>? = null
 
     fun developerMode(context: Context): Boolean = prefs(context).getBoolean(KEY_DEVELOPER, false)
 

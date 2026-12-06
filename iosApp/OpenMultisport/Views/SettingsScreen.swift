@@ -40,6 +40,7 @@ struct SettingsScreen: View {
     /// Which card opens first, in the app and on the watch. See `DefaultCard`.
     @AppStorage(DefaultCard.key) private var defaultCard = ""
     @AppStorage("permissionsIntroDone") private var permissionsIntroDone = true
+    @AppStorage("welcomePreview") private var welcomePreview = false
     @State private var developerTaps = 0
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var copyModeAvatarItem: PhotosPickerItem?
@@ -814,6 +815,10 @@ struct SettingsScreen: View {
             // The start-up screen about location and notifications shows
             // once; this brings it back, to see it or to check a change.
             Button("Show the start-up screen again") { permissionsIntroDone = false }
+
+            // The first screen of a fresh install, with the wallet left as
+            // it is: a button there leads back to the cards.
+            Button("Show the welcome screen (keeps your cards)") { welcomePreview = true }
 
             Button("Hide developer settings") { developerMode = false }
 

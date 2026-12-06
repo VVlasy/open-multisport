@@ -65,6 +65,9 @@ struct RootView: View {
     }
 
     @AppStorage("permissionsIntroDone") private var permissionsIntroDone = false
+    /// A developer's look at the first screen with the wallet left as it is:
+    /// see Settings. Ends by its own button, or when a card is added from it.
+    @AppStorage("welcomePreview") private var welcomePreview = false
 
     /// The card types with a card in the wallet: the ones whose places the map shows.
     private var mapTypes: [ProviderChoice] {
@@ -77,7 +80,7 @@ struct RootView: View {
     private var permissionsIntroShown: Binding<Bool> {
         Binding(
             get: {
-                !permissionsIntroDone && model.hasCards && membershipStep == nil
+                !permissionsIntroDone && model.hasCards && !welcomePreview && membershipStep == nil
                     && !showAddChooser && editor == nil && !CoreEnvironment.isReviewMode
             },
             set: { shown in if !shown { permissionsIntroDone = true } }
@@ -86,7 +89,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if model.hasCards {
+            if model.hasCards && !welcomePreview {
                 TabView(selection: tabSelection) {
                     cardsTab
                         .tabItem { Label("Cards", systemImage: "creditcard") }
@@ -112,10 +115,13 @@ struct RootView: View {
             } else {
                 WelcomeScreen(
                     onAdd: { showAddChooser = true },
-                    onOpenSettings: { showSettings = true }
+                    onOpenSettings: { showSettings = true },
+                    onBack: model.hasCards ? { welcomePreview = false } : nil
                 )
             }
         }
+        // A card added from the previewed first screen ends the preview.
+        .onChange(of: model.walletEntries.count) { _, _ in welcomePreview = false }
         // The default card opens first, chosen in Settings - the same card
         // the watch opens on. With one card there is nothing to choose
         // between, and the wallet shows as it always has.

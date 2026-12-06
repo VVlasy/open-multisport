@@ -269,11 +269,21 @@ fun WalletScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WelcomeScreen(onAdd: () -> Unit, onOpenSettings: () -> Unit) {
+fun WelcomeScreen(
+    onAdd: () -> Unit,
+    onOpenSettings: () -> Unit,
+    /** Set when the screen is a developer's preview, with cards in the wallet: the way back to them. */
+    onBack: (() -> Unit)? = null,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {},
+                navigationIcon = {
+                    if (onBack != null) {
+                        TextButton(onClick = onBack) { Text(stringResource(R.string.welcome_back_to_cards)) }
+                    }
+                },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.tab_settings))

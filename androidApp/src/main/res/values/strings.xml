@@ -361,4 +361,6 @@
     <string name="intro_allow">Allow</string>
     <string name="intro_refused">Not allowed - change it in Settings</string>
     <string name="settings_show_intro">Show the start-up screen again</string>
+    <string name="settings_show_welcome">Show the welcome screen (keeps your cards)</string>
+    <string name="welcome_back_to_cards">Back to my cards</string>
 </resources>

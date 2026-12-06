@@ -386,3 +386,5 @@
 "Show the start-up screen again" = "Znova zobraziť úvodnú obrazovku";
 "%lld places here" = "Miest na tejto adrese: %lld";
 "Loading…" = "Načítava sa…";
+"Show the welcome screen (keeps your cards)" = "Zobraziť uvítaciu obrazovku (karty zostanú)";
+"Back to my cards" = "Späť na moje karty";

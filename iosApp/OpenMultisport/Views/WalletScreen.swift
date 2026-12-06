@@ -880,6 +880,9 @@ struct WalletCardFace: View {
 struct WelcomeScreen: View {
     var onAdd: () -> Void
     var onOpenSettings: () -> Void
+    /// Set when the screen is being looked at with cards in the wallet (a
+    /// developer's preview): the way back to them.
+    var onBack: (() -> Void)? = nil
 
     var body: some View {
         NavigationStack {
@@ -912,6 +915,11 @@ struct WelcomeScreen: View {
                 .padding(.horizontal, 24)
             }
             .toolbar {
+                if let onBack {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back to my cards", action: onBack)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: onOpenSettings) {
                         Image(systemName: "gearshape")

@@ -337,4 +337,6 @@
     <string name="intro_allow">İzin ver</string>
     <string name="intro_refused">İzin verilmedi - Ayarlar\'dan değiştirin</string>
     <string name="settings_show_intro">Başlangıç ekranını yeniden göster</string>
+    <string name="settings_show_welcome">Karşılama ekranını göster (kartlar kalır)</string>
+    <string name="welcome_back_to_cards">Kartlarıma dön</string>
 </resources>

@@ -229,6 +229,17 @@ private fun AppRoot(viewModel: CardViewModel) {
     // The card types with a card in the wallet: the ones whose places the map shows.
     val mapTypes = ProviderChoice.entries.filter { (it == facts.providerChoice && isSignedIn) || it in otherAccounts }
     val hasCards = isSignedIn || otherAccounts.isNotEmpty() || localCards.isNotEmpty()
+    // A developer's look at the first screen with the wallet left as it is
+    // (see Settings). A card added from it ends the preview.
+    val welcomePreview by CoreEnvironment.welcomePreview(context).collectAsStateWithLifecycle()
+    val walletCount = (if (isSignedIn) 1 else 0) + otherAccounts.size + localCards.size
+    var previewedCount by remember { mutableIntStateOf(walletCount) }
+    LaunchedEffect(walletCount) {
+        if (walletCount != previewedCount) {
+            previewedCount = walletCount
+            if (welcomePreview) CoreEnvironment.setWelcomePreview(context, false)
+        }
+    }
 
     // Once per launch the default card opens - the one chosen in Settings,
     // else the first in the wallet. Saved, so a recreation does not reopen it.
@@ -298,9 +309,10 @@ private fun AppRoot(viewModel: CardViewModel) {
             onOpenSettings = { showSignInSettings = true },
             onCancel = { membershipStep = null },
         )
-        !hasCards -> WelcomeScreen(
+        !hasCards || welcomePreview -> WelcomeScreen(
             onAdd = { showAddChooser = true },
             onOpenSettings = { showSignInSettings = true },
+            onBack = if (hasCards) ({ CoreEnvironment.setWelcomePreview(context, false) }) else null,
         )
         else -> Scaffold(
             bottomBar = {
@@ -486,7 +498,7 @@ private fun AppRoot(viewModel: CardViewModel) {
     // Once, when there is a card to make smarter: what the app would like to
     // be allowed, and why. Not over a sign-in or another sheet.
     val introDone by CoreEnvironment.permissionsIntroDone(context).collectAsStateWithLifecycle()
-    if (!introDone && hasCards && membershipStep == null && !showAddChooser && editorChoice == null &&
+    if (!introDone && hasCards && !welcomePreview && membershipStep == null && !showAddChooser && editorChoice == null &&
         !showSignInSettings && !facts.isRegisteredElsewhere && !CoreEnvironment.isReviewMode(context)
     ) {
         PermissionsIntro(onDone = { CoreEnvironment.setPermissionsIntroDone(context, true) })

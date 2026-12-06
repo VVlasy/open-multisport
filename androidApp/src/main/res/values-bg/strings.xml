@@ -337,4 +337,6 @@
     <string name="intro_allow">Разреши</string>
     <string name="intro_refused">Не е разрешено - променете в Настройки</string>
     <string name="settings_show_intro">Покажи началния екран отново</string>
+    <string name="settings_show_welcome">Покажи приветствения екран (картите остават)</string>
+    <string name="welcome_back_to_cards">Назад към картите ми</string>
 </resources>

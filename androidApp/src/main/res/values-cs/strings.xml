@@ -337,4 +337,6 @@
     <string name="intro_allow">Povolit</string>
     <string name="intro_refused">Nepovoleno - změníte v Nastavení</string>
     <string name="settings_show_intro">Znovu zobrazit úvodní obrazovku</string>
+    <string name="settings_show_welcome">Zobrazit uvítací obrazovku (karty zůstanou)</string>
+    <string name="welcome_back_to_cards">Zpět na moje karty</string>
 </resources>
