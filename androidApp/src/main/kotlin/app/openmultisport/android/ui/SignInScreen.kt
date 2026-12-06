@@ -1,5 +1,8 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.ProviderChoice
+import app.openmultisport.android.cards.CardTypeBadge
+import app.openmultisport.android.cards.CardTypes
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -81,7 +84,9 @@ fun SignInScreen(viewModel: CardViewModel, onOpenSettings: () -> Unit, onCancel:
 
     // Only where the address for this region is known: a sign-up link that
     // opens another country's portal is worse than no link at all.
-    val signUpUrl = CoreEnvironment.currentRegion(context)?.signUpUrl?.takeIf { it.isNotEmpty() }
+    val signUpUrl = CoreEnvironment.currentRegion(context)?.signUpUrl?.takeIf {
+        it.isNotEmpty() && CoreEnvironment.providerChoice(context) == ProviderChoice.MULTISPORT
+    }
 
     fun submit() {
         // The keyboard's Go key reaches this too, and it does not know the
@@ -131,12 +136,11 @@ fun SignInScreen(viewModel: CardViewModel, onOpenSettings: () -> Unit, onCancel:
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(12.dp))
-            Image(
-                painterResource(R.drawable.logo_mark),
-                contentDescription = null,
-                modifier = Modifier.size(76.dp),
-            )
-            Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            // The card being added, by its own mark: this is adding a Max
+            // Fitness card, or a MultiSport one, not signing in to the app.
+            val cardType = CardTypes.account(CoreEnvironment.providerChoice(context))
+            CardTypeBadge(cardType, 76.dp)
+            Text(stringResource(R.string.settings_add_type_card, cardType.name()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text(
                 stringResource(R.string.signin_subtitle, providerName),
                 style = MaterialTheme.typography.bodyMedium,

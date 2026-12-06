@@ -36,11 +36,19 @@ data class MaxFitnessEndpoints(
             "Accept-Language" to lang,
         )
 
+    /**
+     * Member paths are company-scoped: `/v1/company/<id>/member/...`. The bare
+     * `/member/auth` the handoff listed answers 404; the company-scoped one is
+     * the API (checked against the live server: an empty sign-in gets
+     * "Email and password are required" there).
+     */
+    private val memberBase: String get() = "/v1/company/$companyId/member"
+
     /** `POST {email,password}` → `{ token }` (the bearer). */
-    val authPath: String get() = "/member/auth"
+    val authPath: String get() = "$memberBase/auth"
 
     /** `GET` current member profile; the `id` is what the QR encodes. */
-    val mePath: String get() = "/member/me"
+    val mePath: String get() = "$memberBase/me"
 
     /** `GET` plain-text Unix **seconds**; anchors the QR's clock. */
     val timePath: String get() = "/v1/time"

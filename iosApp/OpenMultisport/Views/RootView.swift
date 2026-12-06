@@ -368,7 +368,9 @@ struct SignInScreen: View {
 
     /// This region's own sign-up page, when its address is known.
     private var signUpURL: URL? {
-        guard let code = CoreEnvironment.region,
+        // MultiSport's regional portals; another service has no region.
+        guard CoreEnvironment.provider == .multisport,
+              let code = CoreEnvironment.region,
               let region = CoreEnvironment.regions.first(where: { $0.code == code }),
               !region.signUpUrl.isEmpty else { return nil }
         return URL(string: region.signUpUrl)
@@ -382,11 +384,11 @@ struct SignInScreen: View {
             Form {
                 Section {
                     VStack(spacing: 12) {
-                        Image("LogoMark")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 76, height: 76)
-                        Text("Membership card")
+                        // The card being added, by its own mark: this is
+                        // adding a Max Fitness card, or a MultiSport one, not
+                        // signing in to the app.
+                        CardTypes.account.badge(size: 76)
+                        Text("Add \(providerName) card")
                             .font(.title2.weight(.semibold))
                         Text("Sign in with your \(providerName) account to add its card.")
                             .font(.subheadline)
