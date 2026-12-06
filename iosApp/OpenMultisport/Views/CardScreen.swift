@@ -204,7 +204,8 @@ struct CardScreen: View {
                         ToolbarItem(placement: .topBarTrailing) {
                             MaxFitnessAvatar(
                                 snapshot: model.snapshot,
-                                stored: AvatarStore.load(for: model.client.providerId, account: model.accountId)
+                                stored: AvatarStore.load(for: model.client.providerId, account: model.accountId),
+                                awaitingApproval: model.memberPhotoAwaitingApproval
                             )
                             // Drawn again when the stored face changes.
                             .id(model.avatarRevision)

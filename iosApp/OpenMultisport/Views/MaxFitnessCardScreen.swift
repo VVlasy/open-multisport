@@ -146,6 +146,9 @@ struct MaxFitnessAvatar: View {
     /// The face kept on the phone: this service sends the picture with the
     /// profile, and `CardModel` stores it - see `adoptMemberPhoto`.
     var stored: UIImage? = nil
+    /// The photo is one the service's staff have yet to approve: it wears a
+    /// small clock, as it does in the service's own app.
+    var awaitingApproval = false
 
     var body: some View {
         Group {
@@ -159,6 +162,17 @@ struct MaxFitnessAvatar: View {
         }
         .frame(width: 36, height: 36)
         .clipShape(Circle())
+        .overlay(alignment: .bottomTrailing) {
+            if awaitingApproval {
+                Image(systemName: "clock")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 15, height: 15)
+                    .background(.white, in: Circle())
+                    .offset(x: 3, y: 3)
+                    .accessibilityLabel(Text("Pending verification"))
+            }
+        }
     }
 
     private var standIn: some View {

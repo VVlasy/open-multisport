@@ -420,6 +420,12 @@ class OpenMultisportClient(
         return runCatchingCancellable { provider.loadMemberPhoto(session) }.getOrNull()
     }
 
+    /** True when the photo [memberPhotoBase64] gives is awaiting the service's approval. Never throws. */
+    suspend fun isMemberPhotoAwaitingApproval(): Boolean {
+        val session = validSession() ?: return false
+        return runCatchingCancellable { provider.isMemberPhotoAwaitingApproval(session) }.getOrDefault(false)
+    }
+
     suspend fun isSmsViaEmailAllowed(): Outcome<Boolean?> = guard {
         val session = validSession() ?: return@guard Outcome.Failure(FailureReason.AUTH_REQUIRED, "Not signed in")
         Outcome.Success(provider.isSmsViaEmailAllowed(session))

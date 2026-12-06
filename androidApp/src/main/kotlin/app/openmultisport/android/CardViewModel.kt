@@ -165,6 +165,10 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     private val _avatarRevision = MutableStateFlow(0)
     val avatarRevision: StateFlow<Int> = _avatarRevision.asStateFlow()
 
+    /** True when the stored face is a photo the service's staff have yet to approve. */
+    private val _memberPhotoAwaitingApproval = MutableStateFlow(false)
+    val memberPhotoAwaitingApproval: StateFlow<Boolean> = _memberPhotoAwaitingApproval.asStateFlow()
+
     /**
      * The person's own cards - scanned or typed in, no account behind them.
      * Read from the store on every change rather than cached, because the
@@ -303,6 +307,9 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun adoptMemberPhoto() {
         val source = client
         val base64 = source.memberPhotoBase64() ?: return
+        val waiting = source.isMemberPhotoAwaitingApproval()
+        if (source !== client) return
+        _memberPhotoAwaitingApproval.value = waiting
         val signature = base64.hashCode()
         if (signature == memberPhotoSignature || source !== client) return
         val photo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -397,6 +404,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         ticker?.cancel()
         ticker = null
         memberPhotoSignature = null
+        _memberPhotoAwaitingApproval.value = false
         loadGeneration += 1
         hasAnnouncedElsewhere = false
         hasOfferedSetup = false

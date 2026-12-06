@@ -91,6 +91,9 @@ interface SportsProvider {
      */
     suspend fun loadMemberPhoto(session: Session): String? = null
 
+    /** True when the photo [loadMemberPhoto] gives is one the service's staff have yet to approve. */
+    suspend fun isMemberPhotoAwaitingApproval(session: Session): Boolean = false
+
     // ── Failed visits ────────────────────────────────────────────────
     /**
      * A check-in a reader has just refused, or null - the normal answer.

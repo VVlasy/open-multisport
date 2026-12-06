@@ -71,16 +71,29 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
     }
 
     /**
+     * True when the member has sent a new photo that the service's staff
+     * have not ruled on yet: `custom_image` is there and `custom_image_state`
+     * is neither an approval nor a refusal. The service's own app shows that
+     * photo, marked as awaiting approval, rather than the approved one.
+     *
+     * The state's exact words were never captured, only that there is one,
+     * so anything that is not clearly settled counts as waiting.
+     */
+    val photoAwaitingApproval: Boolean = profile?.let { obj ->
+        val state = text(obj, "custom_image_state")?.trim()?.lowercase().orEmpty()
+        inline(obj, "custom_image") != null && SETTLED.none { state.startsWith(it) }
+    } ?: false
+
+    /**
      * The member's photo itself, base64-encoded, when the profile carries it
-     * inline: the approved `image` first, then the member's own
-     * `custom_image`. Recognised by how an encoded JPEG or PNG begins; a
+     * inline: the one awaiting approval if there is one (see
+     * [photoAwaitingApproval]), else the approved `image`, else the member's
+     * own `custom_image`. Recognised by how an encoded JPEG or PNG begins; a
      * `data:` prefix is dropped. Null when there is none.
      */
     val photoBase64: String? = profile?.let { obj ->
-        PHOTO_KEYS.firstNotNullOfOrNull { key ->
-            val value = text(obj, key)?.trim()?.substringAfter("base64,") ?: return@firstNotNullOfOrNull null
-            value.takeIf { it.length > MAX_LINK && (it.startsWith("/9j/") || it.startsWith("iVBOR")) }
-        }
+        val order = if (photoAwaitingApproval) PHOTO_KEYS.reversed() else PHOTO_KEYS
+        order.firstNotNullOfOrNull { inline(obj, it) }
     }
 
     /**
@@ -104,6 +117,14 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
         val WRAPPERS = listOf("data", "member", "user", "result")
         val ID_KEYS = listOf("id", "member_id", "memberId")
         val PHOTO_KEYS = listOf("image", "custom_image")
+
+        /** How a photo state that staff have ruled on begins, either way. */
+        val SETTLED = listOf("approv", "accept", "confirm", "valid", "verif", "reject", "declin", "denied", "refus")
+
+        /** The picture a field carries inline, or null when it holds none. */
+        fun inline(obj: JsonObject, key: String): String? =
+            text(obj, key)?.trim()?.substringAfter("base64,")
+                ?.takeIf { it.length > MAX_LINK && (it.startsWith("/9j/") || it.startsWith("iVBOR")) }
 
         /** Longer than any link or path; shorter than any picture. */
         const val MAX_LINK = 2048

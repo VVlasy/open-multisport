@@ -75,4 +75,21 @@ class MaxFitnessMemberDtoTest {
         assertEquals(png, dto("""{"member":{"id":1,"image":"","custom_image":"$png"}}""").photoBase64)
         assertNull(dto("""{"member":{"id":1,"image":"/files/p.jpg"}}""").photoBase64)
     }
+
+    @Test
+    fun aPhotoAwaitingApprovalIsShownAheadOfTheApprovedOne() {
+        val old = "/9j/" + "A".repeat(4000)
+        val new = "/9j/" + "B".repeat(4000)
+        val waiting = dto("""{"member":{"id":1,"image":"$old","custom_image":"$new","custom_image_state":"pending"}}""")
+        assertEquals(true, waiting.photoAwaitingApproval)
+        assertEquals(new, waiting.photoBase64)
+
+        for (settled in listOf("approved", "Accepted", "rejected", "declined")) {
+            val ruled = dto("""{"member":{"id":1,"image":"$old","custom_image":"$new","custom_image_state":"$settled"}}""")
+            assertEquals(false, ruled.photoAwaitingApproval, settled)
+            assertEquals(old, ruled.photoBase64, settled)
+        }
+        // No new photo: nothing is waiting, whatever the state says.
+        assertEquals(false, dto("""{"member":{"id":1,"image":"$old","custom_image":"","custom_image_state":"pending"}}""").photoAwaitingApproval)
+    }
 }

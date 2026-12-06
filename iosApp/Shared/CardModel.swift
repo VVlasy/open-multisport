@@ -494,6 +494,9 @@ final class CardModel: ObservableObject {
     /// Replaces the underlying client (e.g. after switching provider in Settings).
     /// Bumped when the stored face changes, so what shows it draws again.
     @Published private(set) var avatarRevision = 0
+    /// True when the stored face is a photo the service's staff have yet to
+    /// approve; what shows it marks it so.
+    @Published private(set) var memberPhotoAwaitingApproval = false
     /// Which inline photo was last stored, so the same one is not decoded and
     /// written again on every refresh.
     private var memberPhotoSignature: Int?
@@ -504,6 +507,9 @@ final class CardModel: ObservableObject {
     private func adoptMemberPhoto() async {
         let source = client
         guard let base64 = try? await source.memberPhotoBase64(), source === client else { return }
+        let waiting = (try? await source.isMemberPhotoAwaitingApproval())?.boolValue ?? false
+        guard source === client else { return }
+        if memberPhotoAwaitingApproval != waiting { memberPhotoAwaitingApproval = waiting }
         let signature = base64.hashValue
         guard signature != memberPhotoSignature,
               let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
@@ -517,6 +523,7 @@ final class CardModel: ObservableObject {
         ticker?.invalidate()
         ticker = nil
         memberPhotoSignature = nil
+        memberPhotoAwaitingApproval = false
         loadGeneration += 1
         hasAnnouncedElsewhere = false
         hasOfferedSetup = false

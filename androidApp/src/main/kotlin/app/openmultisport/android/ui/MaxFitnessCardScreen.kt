@@ -10,6 +10,7 @@ import app.openmultisport.android.CachedRemoteImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,7 +108,7 @@ internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
                     val stored = remember(facts.providerId, facts.accountId, content.avatarRevision) {
                         AvatarStore.load(context, facts.providerId, facts.accountId)
                     }
-                    CardPageBar(actions, tint = MaxFitnessBrand.gold, beside = { Avatar(content.snapshot, stored) })
+                    CardPageBar(actions, tint = MaxFitnessBrand.gold, beside = { Avatar(content.snapshot, stored, content.photoAwaitingApproval) })
                 }
 
                 // The mark on black - and where the wallet's card flies to:
@@ -219,7 +220,7 @@ private fun Holder(snapshot: CardSnapshot) {
  * card's settings.
  */
 @Composable
-private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?) {
+private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?, awaitingApproval: Boolean) {
     val name = snapshot?.card?.holderName ?: snapshot?.member?.displayName.orEmpty()
     val words = name.split(' ').filter { it.isNotBlank() }
     val initials = listOfNotNull(words.firstOrNull()?.firstOrNull(), words.takeIf { it.size > 1 }?.lastOrNull()?.firstOrNull())
@@ -233,14 +234,26 @@ private fun Avatar(snapshot: CardSnapshot?, stored: android.graphics.Bitmap?) {
             }
         }
     }
-    Box(Modifier.size(36.dp).clip(CircleShape)) {
-        val photo = snapshot?.card?.photoUrl
-        if (stored != null) {
-            Image(stored.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else if (photo != null) {
-            CachedRemoteImage(photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, placeholder = standIn)
-        } else {
-            standIn()
+    // A photo the service's staff have yet to approve wears a small clock,
+    // as it does in the service's own app.
+    Box(contentAlignment = Alignment.BottomEnd) {
+        Box(Modifier.size(36.dp).clip(CircleShape)) {
+            val photo = snapshot?.card?.photoUrl
+            if (stored != null) {
+                Image(stored.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else if (photo != null) {
+                CachedRemoteImage(photo, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, placeholder = standIn)
+            } else {
+                standIn()
+            }
+        }
+        if (awaitingApproval) {
+            Icon(
+                Icons.Default.Schedule,
+                contentDescription = stringResource(R.string.multisport_photo_pending),
+                tint = Color.Black,
+                modifier = Modifier.offset(x = 3.dp, y = 3.dp).size(15.dp).background(Color.White, CircleShape).padding(2.dp),
+            )
         }
     }
 }

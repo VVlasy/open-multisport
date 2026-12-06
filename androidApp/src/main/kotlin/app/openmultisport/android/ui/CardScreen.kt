@@ -103,6 +103,7 @@ fun CardScreen(
     val lastUpdated by viewModel.lastUpdatedMillis.collectAsStateWithLifecycle()
     val nextRefreshAt by viewModel.nextCodeRefreshAtMillis.collectAsStateWithLifecycle()
     val avatarRevision by viewModel.avatarRevision.collectAsStateWithLifecycle()
+    val photoAwaitingApproval by viewModel.memberPhotoAwaitingApproval.collectAsStateWithLifecycle()
     val failedVisit by viewModel.failedVisit.collectAsStateWithLifecycle()
 
     var showElsewhereSheet by remember { mutableStateOf(false) }
@@ -179,6 +180,7 @@ fun CardScreen(
         lastUpdatedMillis = lastUpdated,
         nextRefreshAtMillis = nextRefreshAt,
         avatarRevision = avatarRevision,
+        photoAwaitingApproval = photoAwaitingApproval,
     )
     val actions = CardActions(
         onSetUp = { showCardSetup = true },
@@ -237,6 +239,8 @@ internal data class CardContent(
     val lastUpdatedMillis: Long?,
     val nextRefreshAtMillis: Long?,
     val avatarRevision: Int,
+    /** The stored face is a photo the service's staff have yet to approve. */
+    val photoAwaitingApproval: Boolean = false,
 )
 
 /** What a card layout can ask the screen to do. The sheets themselves stay with the screen. */

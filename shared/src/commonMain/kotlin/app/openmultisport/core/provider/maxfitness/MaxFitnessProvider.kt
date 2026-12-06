@@ -117,6 +117,8 @@ class MaxFitnessProvider(
     /** The profile carries the picture inline; it is read from the same answer the card is. */
     override suspend fun loadMemberPhoto(session: Session): String? = member(session).photoBase64
 
+    override suspend fun isMemberPhotoAwaitingApproval(session: Session): Boolean = member(session).photoAwaitingApproval
+
     override suspend fun loadCredential(session: Session): CheckInCredential {
         val profile = member(session)
         // The keys alone, never the values: enough to see what shape arrived.
