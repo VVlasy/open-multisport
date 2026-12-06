@@ -318,4 +318,23 @@
     <string name="wallet_remove_title">Odobrať kartu</string>
     <string name="wallet_remove_detail">Odobrať %1$s z tohto telefónu a hodiniek? Neskôr ju môžete pridať znova.</string>
     <string name="wallet_remove_confirm">Odobrať kartu</string>
+    <string name="tab_map">Mapa</string>
+    <string name="map_loading">Načítavajú sa miesta…</string>
+    <string name="map_empty">Zatiaľ žiadne miesta</string>
+    <string name="map_directions">Navigovať</string>
+    <string name="map_call">Zavolať</string>
+    <string name="map_website">Web</string>
+    <string name="map_places_here">Miest na tejto adrese: %1$d</string>
+    <string name="card_tab_card">Karta</string>
+    <string name="intro_allowed">Povolené</string>
+    <string name="intro_notifications">Oznámenia</string>
+    <string name="intro_title">Urobte karty múdrejšími</string>
+    <string name="intro_text">Dve veci fungujú lepšie, keď aplikácii dovolíte o niečo viac. Oboje je voliteľné a kedykoľvek to môžete zmeniť v Nastaveniach.</string>
+    <string name="intro_location">Poloha</string>
+    <string name="intro_location_detail">Ukáže, kde ste na mape miest, kam vás vaše karty pustia, a umožní aplikácii zaznamenať, na ktorom mieste ste kartu otvorili - začiatok vášho vlastného prehľadu návštev. Poloha zostáva v tomto telefóne.</string>
+    <string name="intro_notifications_detail">Pre upozornenia ku kartám, napríklad na odmietnutý vstup alebo fotografiu, ktorá vyžaduje vašu pozornosť.</string>
+    <string name="intro_continue">Pokračovať</string>
+    <string name="intro_allow">Povoliť</string>
+    <string name="intro_refused">Nepovolené - zmeníte v Nastaveniach</string>
+    <string name="settings_show_intro">Znova zobraziť úvodnú obrazovku</string>
 </resources>

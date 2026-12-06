@@ -342,4 +342,23 @@
     <string name="wallet_remove_title">Remove card</string>
     <string name="wallet_remove_detail">Remove %1$s from this phone and your watch? You can add it again later.</string>
     <string name="wallet_remove_confirm">Remove card</string>
+    <string name="tab_map">Map</string>
+    <string name="map_loading">Loading places…</string>
+    <string name="map_empty">No places to show yet</string>
+    <string name="map_directions">Directions</string>
+    <string name="map_call">Call</string>
+    <string name="map_website">Website</string>
+    <string name="map_places_here">%1$d places here</string>
+    <string name="card_tab_card">Card</string>
+    <string name="intro_allowed">Allowed</string>
+    <string name="intro_notifications">Notifications</string>
+    <string name="intro_title">Make your cards smarter</string>
+    <string name="intro_text">Two things work better when the app is allowed a little more. Both are optional, and you can change them in Settings at any time.</string>
+    <string name="intro_location">Location</string>
+    <string name="intro_location_detail">Shows where you are on the map of places your cards get you into, and lets the app note which place you were at when you opened a card there - the start of your own visit log. Your location stays on this phone.</string>
+    <string name="intro_notifications_detail">For alerts about your cards, such as a check-in that was refused or a photo that needs your attention.</string>
+    <string name="intro_continue">Continue</string>
+    <string name="intro_allow">Allow</string>
+    <string name="intro_refused">Not allowed - change it in Settings</string>
+    <string name="settings_show_intro">Show the start-up screen again</string>
 </resources>

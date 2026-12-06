@@ -318,4 +318,23 @@
     <string name="wallet_remove_title">Премахване на картата</string>
     <string name="wallet_remove_detail">Да се премахне ли %1$s от този телефон и часовника? Можете да я добавите отново по-късно.</string>
     <string name="wallet_remove_confirm">Премахни картата</string>
+    <string name="tab_map">Карта на местата</string>
+    <string name="map_loading">Зареждане на местата…</string>
+    <string name="map_empty">Все още няма места</string>
+    <string name="map_directions">Упътване</string>
+    <string name="map_call">Обаждане</string>
+    <string name="map_website">Уебсайт</string>
+    <string name="map_places_here">Места тук: %1$d</string>
+    <string name="card_tab_card">Карта</string>
+    <string name="intro_allowed">Разрешено</string>
+    <string name="intro_notifications">Известия</string>
+    <string name="intro_title">Направете картите си по-умни</string>
+    <string name="intro_text">Две неща работят по-добре, когато позволите на приложението малко повече. И двете са по избор и можете да ги промените в Настройки по всяко време.</string>
+    <string name="intro_location">Местоположение</string>
+    <string name="intro_location_detail">Показва къде сте на картата на местата, където картите ви важат, и позволява на приложението да отбележи на кое място сте отворили карта - началото на вашия собствен дневник на посещенията. Местоположението остава на този телефон.</string>
+    <string name="intro_notifications_detail">За известия относно картите ви, например отказан вход или снимка, която изисква вниманието ви.</string>
+    <string name="intro_continue">Напред</string>
+    <string name="intro_allow">Разреши</string>
+    <string name="intro_refused">Не е разрешено - променете в Настройки</string>
+    <string name="settings_show_intro">Покажи началния екран отново</string>
 </resources>

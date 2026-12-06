@@ -318,4 +318,23 @@
     <string name="wallet_remove_title">Kartı kaldır</string>
     <string name="wallet_remove_detail">%1$s bu telefondan ve saatinizden kaldırılsın mı? Daha sonra yeniden ekleyebilirsiniz.</string>
     <string name="wallet_remove_confirm">Kartı kaldır</string>
+    <string name="tab_map">Harita</string>
+    <string name="map_loading">Yerler yükleniyor…</string>
+    <string name="map_empty">Henüz gösterilecek yer yok</string>
+    <string name="map_directions">Yol tarifi</string>
+    <string name="map_call">Ara</string>
+    <string name="map_website">Web sitesi</string>
+    <string name="map_places_here">Burada %1$d yer</string>
+    <string name="card_tab_card">Kart</string>
+    <string name="intro_allowed">İzinli</string>
+    <string name="intro_notifications">Bildirimler</string>
+    <string name="intro_title">Kartlarınızı akıllandırın</string>
+    <string name="intro_text">Uygulamaya biraz daha izin verildiğinde iki şey daha iyi çalışır. İkisi de isteğe bağlıdır ve istediğiniz zaman Ayarlar\'dan değiştirebilirsiniz.</string>
+    <string name="intro_location">Konum</string>
+    <string name="intro_location_detail">Kartlarınızın geçtiği yerlerin haritasında nerede olduğunuzu gösterir ve bir kartı açtığınızda hangi yerde olduğunuzu not etmesini sağlar - kendi ziyaret günlüğünüzün başlangıcı. Konumunuz bu telefonda kalır.</string>
+    <string name="intro_notifications_detail">Kartlarınızla ilgili uyarılar için; örneğin reddedilen bir giriş veya ilgilenmeniz gereken bir fotoğraf.</string>
+    <string name="intro_continue">Devam</string>
+    <string name="intro_allow">İzin ver</string>
+    <string name="intro_refused">İzin verilmedi - Ayarlar\'dan değiştirin</string>
+    <string name="settings_show_intro">Başlangıç ekranını yeniden göster</string>
 </resources>

@@ -1,5 +1,12 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Map
 import app.openmultisport.android.cards.DefaultCard
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -175,6 +182,7 @@ fun CardScreen(
         onBack = onBack,
         defaultStar = { tint -> DefaultCardStar(viewModel, CardTypes.account(facts.providerChoice).id, tint) },
     )
+    var section by rememberSaveable { mutableStateOf(CardSection.CARD) }
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = { isRefreshing = true; viewModel.load(forceRefresh = true) },
@@ -187,6 +195,16 @@ fun CardScreen(
             ProviderChoice.MULTISPORT -> MultisportCardBody(content, actions)
             ProviderChoice.MAXFITNESS -> MaxFitnessCardBody(content, actions)
         }
+    }
+    // The card's places, over the card, and the card's own bar at the bottom
+    // of the screen - where the app's bar is on the wallet - to go between
+    // the two.
+    if (section == CardSection.MAP) {
+        // Under the page's own top row, which stays: the way back.
+        Box(Modifier.fillMaxSize().padding(top = 64.dp)) { PlacesMap(listOf(facts.providerChoice)) }
+    }
+    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 10.dp), contentAlignment = Alignment.BottomCenter) {
+        CardSectionBar(section, onSelect = { section = it })
     }
 
     if (showElsewhereSheet) {
@@ -483,5 +501,40 @@ internal fun DefaultCardStar(viewModel: CardViewModel, key: String, tint: Color)
             contentDescription = stringResource(if (isDefault) R.string.settings_default_card else R.string.default_card_make),
             tint = tint.copy(alpha = if (isDefault) 1f else 0.55f),
         )
+    }
+}
+
+/** A card's own views: the card itself, and the map of where it gets you in. */
+internal enum class CardSection { CARD, MAP }
+
+/** The bar at the bottom of a card's page: the card's views, side by side. */
+@Composable
+internal fun CardSectionBar(section: CardSection, onSelect: (CardSection) -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        shadowElevation = 6.dp,
+    ) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            @Composable
+            fun item(value: CardSection, icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int) {
+                val selected = section == value
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .clickable { onSelect(value) }
+                        .padding(horizontal = 26.dp, vertical = 7.dp),
+                ) {
+                    val tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    Icon(icon, contentDescription = null, tint = tint)
+                    Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = tint)
+                }
+            }
+            item(CardSection.CARD, Icons.Default.QrCode2, R.string.card_tab_card)
+            item(CardSection.MAP, Icons.Default.Map, R.string.tab_map)
+        }
     }
 }

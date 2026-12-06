@@ -1,5 +1,8 @@
 package app.openmultisport.android
 
+import app.openmultisport.android.ui.PermissionsIntro
+import app.openmultisport.android.ui.PlacesMap
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
@@ -135,7 +138,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab { CARDS, ALERTS, SETTINGS }
+/** In the order they were added, not the order they show: the selected tab is kept by its place here. */
+private enum class Tab { CARDS, ALERTS, SETTINGS, MAP }
 
 /** The steps of adding a membership card: the provider's region, then its sign-in. */
 private enum class MembershipStep { REGION, SIGN_IN }
@@ -222,6 +226,8 @@ private fun AppRoot(viewModel: CardViewModel) {
     var editorChoice by rememberSaveable { mutableStateOf<AddCardChoice?>(null) }
 
     val otherAccounts by viewModel.otherAccounts.collectAsStateWithLifecycle()
+    // The card types with a card in the wallet: the ones whose places the map shows.
+    val mapTypes = ProviderChoice.entries.filter { (it == facts.providerChoice && isSignedIn) || it in otherAccounts }
     val hasCards = isSignedIn || otherAccounts.isNotEmpty() || localCards.isNotEmpty()
 
     // Once per launch the default card opens - the one chosen in Settings,
@@ -312,6 +318,16 @@ private fun AppRoot(viewModel: CardViewModel) {
                             icon = { Icon(Icons.Default.CreditCard, contentDescription = null) },
                             label = { Text(stringResource(R.string.tab_card)) },
                         )
+                        // Every added card's places on one map, when a card
+                        // here has places to show.
+                        if (mapTypes.isNotEmpty()) {
+                            NavigationBarItem(
+                                selected = selectedTab == Tab.MAP.ordinal,
+                                onClick = { if (!facts.isRegisteredElsewhere) selectedTab = Tab.MAP.ordinal },
+                                icon = { Icon(Icons.Default.Map, contentDescription = null) },
+                                label = { Text(stringResource(R.string.tab_map)) },
+                            )
+                        }
                         if (isSignedIn) {
                             NavigationBarItem(
                                 selected = selectedTab == Tab.ALERTS.ordinal,
@@ -338,7 +354,14 @@ private fun AppRoot(viewModel: CardViewModel) {
                 }
             },
         ) { padding ->
-            val content = Modifier.padding(padding)
+            // A card's page runs to the bottom of the screen: the app's bar
+            // is not there, and the room it left would show the window
+            // behind the page.
+            val cardOpen = selectedTab == Tab.CARDS.ordinal && openCard != null
+            val content = Modifier.padding(
+                top = padding.calculateTopPadding(),
+                bottom = if (cardOpen) 0.dp else padding.calculateBottomPadding(),
+            )
             when (Tab.entries[selectedTab]) {
                 // Opening a card is the Wallet app's: the card leaves its
                 // place in the stack and flies to where its page shows the
@@ -441,6 +464,7 @@ private fun AppRoot(viewModel: CardViewModel) {
                         )
                     }
                 }
+                Tab.MAP -> Box(content) { PlacesMap(mapTypes) }
                 Tab.ALERTS -> Box(content) { if (isSignedIn) NotificationsScreen(viewModel) }
                 Tab.SETTINGS -> Box(content) { SettingsScreen(viewModel, onAddMembership = { startMembership(it) }) }
             }
@@ -457,6 +481,15 @@ private fun AppRoot(viewModel: CardViewModel) {
                 startMembership(it)
             })
         }
+    }
+
+    // Once, when there is a card to make smarter: what the app would like to
+    // be allowed, and why. Not over a sign-in or another sheet.
+    val introDone by CoreEnvironment.permissionsIntroDone(context).collectAsStateWithLifecycle()
+    if (!introDone && hasCards && membershipStep == null && !showAddChooser && editorChoice == null &&
+        !showSignInSettings && !facts.isRegisteredElsewhere && !CoreEnvironment.isReviewMode(context)
+    ) {
+        PermissionsIntro(onDone = { CoreEnvironment.setPermissionsIntroDone(context, true) })
     }
 
     if (showAddChooser) {

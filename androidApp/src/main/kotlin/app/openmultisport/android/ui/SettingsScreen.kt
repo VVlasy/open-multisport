@@ -461,6 +461,12 @@ fun SettingsScreen(
                         DebugExport.share(context, DebugExport.Live(isSignedIn, status, snapshot, localCards.size))
                     }
                     RowDivider()
+                    // The start-up screen about location and notifications
+                    // shows once; this brings it back, to look at it again.
+                    ActionRow(null, stringResource(R.string.settings_show_intro)) {
+                        CoreEnvironment.setPermissionsIntroDone(context, false)
+                    }
+                    RowDivider()
                     ActionRow(null, stringResource(R.string.settings_hide_developer)) {
                         developerMode = false
                         CoreEnvironment.setDeveloperMode(context, false)

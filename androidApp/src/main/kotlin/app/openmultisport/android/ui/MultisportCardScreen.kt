@@ -186,7 +186,8 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
                     textAlign = TextAlign.Center,
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            // Room for the card's own bar, which floats over the page's end.
+            Spacer(Modifier.height(96.dp))
         }
         }
     }

@@ -1,6 +1,6 @@
 # Fitnesska — Privacy Policy
 
-_Last updated: 5 December 2026_
+_Last updated: 6 December 2026_
 
 Fitnesska is an independent app for keeping your gym cards and showing their
 check-in codes on your phone and your watch: iPhone and Apple Watch, Android
@@ -23,7 +23,10 @@ companies' services.
   the app.
 - Your data stays on **your own phone and your own watch**, and goes only to
   **the membership service you sign in to**.
-- **No analytics, no advertising, no tracking, no location.**
+- **No analytics, no advertising, no tracking.**
+- **Your location, if you allow it, is used on your phone only** - to show
+  where you are on the map of places your cards get you into. It is not
+  stored by the developer and not sent to any membership service.
 - On Garmin watches the app reads **no health, activity, fitness, location or
   sensor data**, and does not use your Garmin Connect account data.
 
@@ -100,10 +103,18 @@ in Garmin Connect or the Connect IQ Store deletes all of its storage.
 - To **the membership service you sign in to**, to sign in and fetch your
   card. That service's own privacy policy covers what it does with it.
 - Between **your own phone and your own watch**, over the links named above.
+- To **the map service**, when you open a map of places: Apple Maps on
+  iPhone, OpenFreeMap (OpenStreetMap data) on Android. As with any map, it
+  receives the area you are looking at so it can draw it - not your name,
+  your cards or your sign-in. The list of places comes from the membership
+  services' public lists, without your sign-in. Where a service gives a gym's
+  address without a map position, the phone's own geocoding service (Apple's
+  or Google's) is asked for that gym's position; the address is the gym's,
+  not yours.
 - **Nowhere else.** The app contains no analytics, advertising, crash
   reporting, or third-party trackers or SDKs, other than the platforms' own
   watch links (Apple WatchConnectivity, Google's Wear OS Data Layer, Garmin's
-  Connect IQ SDK). Nothing is sold, rented or shared.
+  Connect IQ SDK) and, on Android, the open-source MapLibre map engine. Nothing is sold, rented or shared.
 
 ## What the developer receives
 - **Nothing from the app.** The developer operates no server and collects no

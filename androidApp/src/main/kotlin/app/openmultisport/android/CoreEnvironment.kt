@@ -23,6 +23,8 @@ import app.openmultisport.core.store.AndroidKeystoreSecureStore
 import app.openmultisport.core.store.ProviderStorage
 import app.openmultisport.android.cards.CardTypes
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
 /**
@@ -82,6 +84,7 @@ object CoreEnvironment {
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_DEVICE_MODE = "login_device_mode"
     private const val KEY_DEVELOPER = "developer_mode"
+    private const val KEY_INTRO_DONE = "permissions_intro_done"
     private const val KEY_BRIGHTNESS = "card_full_brightness"
     private const val KEY_REVIEW_MODE = "review_mode"
 
@@ -239,6 +242,21 @@ object CoreEnvironment {
      * show the same code - and re-running card setup, which sends a real SMS
      * and moves the real card. Sticky once found.
      */
+    /**
+     * Whether the start-up screen about location and notifications has been
+     * seen (see PermissionsIntro). A flow, so the developer setting that
+     * shows it again is acted on at once.
+     */
+    fun permissionsIntroDone(context: Context): StateFlow<Boolean> =
+        introDone ?: MutableStateFlow(prefs(context).getBoolean(KEY_INTRO_DONE, false)).also { introDone = it }
+
+    fun setPermissionsIntroDone(context: Context, done: Boolean) {
+        prefs(context).edit().putBoolean(KEY_INTRO_DONE, done).apply()
+        (permissionsIntroDone(context) as MutableStateFlow).value = done
+    }
+
+    private var introDone: MutableStateFlow<Boolean>? = null
+
     fun developerMode(context: Context): Boolean = prefs(context).getBoolean(KEY_DEVELOPER, false)
 
     fun setDeveloperMode(context: Context, enabled: Boolean) {
@@ -300,20 +318,23 @@ object CoreEnvironment {
         makeClient(context).also { cachedClient = it }
     }
 
-    private fun makeClient(context: Context): OpenMultisportClient {
+    /**
+     * The service behind a card type, on the backend chosen for it - Live or
+     * Demo. The live account's client is built on it; a map asks any type's
+     * for its places, which need no account.
+     */
+    fun sportsProvider(context: Context, type: ProviderChoice): SportsProvider {
         val app = context.applicationContext
-        val deviceId = deviceId(app)
-        val choice = providerChoice(app)
-        val backend = backend(app, choice)
         // Each type's demo plays an account shaped like the real one:
         // MultiSport's with SMS setup, photo and device binding, Max Fitness's
         // with just a member id and its encrypted code.
-        val provider: SportsProvider = if (backend == CardBackend.DEMO) {
-            when (choice) {
-                ProviderChoice.MULTISPORT -> DemoProvider(SystemClock, deviceId)
+        if (backend(app, type) == CardBackend.DEMO) {
+            return when (type) {
+                ProviderChoice.MULTISPORT -> DemoProvider(SystemClock, deviceId(app))
                 ProviderChoice.MAXFITNESS -> DemoMaxFitnessProvider(SystemClock)
             }
-        } else when (choice) {
+        }
+        return when (type) {
             ProviderChoice.MULTISPORT -> {
                 val endpoints = endpoints(app)
                 MultisportProvider(
@@ -328,6 +349,14 @@ object CoreEnvironment {
             }
             ProviderChoice.MAXFITNESS -> MaxFitnessProvider()
         }
+    }
+
+    private fun makeClient(context: Context): OpenMultisportClient {
+        val app = context.applicationContext
+        val deviceId = deviceId(app)
+        val choice = providerChoice(app)
+        val backend = backend(app, choice)
+        val provider = sportsProvider(app, choice)
         val keystore = AndroidKeystoreSecureStore(app)
         // The demo's "server side" lives in the same store, attached here so a
         // demo registration survives a relaunch the way a real one does.

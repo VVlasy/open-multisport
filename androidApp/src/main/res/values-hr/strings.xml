@@ -318,4 +318,23 @@
     <string name="wallet_remove_title">Ukloni karticu</string>
     <string name="wallet_remove_detail">Ukloniti %1$s s ovog telefona i sata? Kasnije je možete ponovno dodati.</string>
     <string name="wallet_remove_confirm">Ukloni karticu</string>
+    <string name="tab_map">Karta</string>
+    <string name="map_loading">Učitavanje mjesta…</string>
+    <string name="map_empty">Još nema mjesta</string>
+    <string name="map_directions">Upute</string>
+    <string name="map_call">Nazovi</string>
+    <string name="map_website">Web</string>
+    <string name="map_places_here">Mjesta ovdje: %1$d</string>
+    <string name="card_tab_card">Kartica</string>
+    <string name="intro_allowed">Dopušteno</string>
+    <string name="intro_notifications">Obavijesti</string>
+    <string name="intro_title">Učinite kartice pametnijima</string>
+    <string name="intro_text">Dvije stvari rade bolje kad aplikaciji dopustite malo više. Obje su neobavezne i možete ih promijeniti u Postavkama u bilo kojem trenutku.</string>
+    <string name="intro_location">Lokacija</string>
+    <string name="intro_location_detail">Pokazuje gdje ste na karti mjesta na koja vas vaše kartice puštaju i omogućuje aplikaciji da zabilježi na kojem ste mjestu otvorili karticu - početak vašeg vlastitog dnevnika posjeta. Lokacija ostaje na ovom telefonu.</string>
+    <string name="intro_notifications_detail">Za obavijesti o vašim karticama, primjerice o odbijenom ulasku ili fotografiji koja treba vašu pažnju.</string>
+    <string name="intro_continue">Nastavi</string>
+    <string name="intro_allow">Dopusti</string>
+    <string name="intro_refused">Nije dopušteno - promijenite u Postavkama</string>
+    <string name="settings_show_intro">Ponovno prikaži početni zaslon</string>
 </resources>

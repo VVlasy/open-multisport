@@ -170,7 +170,8 @@ private fun Sheet(content: CardContent) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp))
             .background(Color.White)
-            .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
+            // Room at the bottom for the card's own bar, which floats over the sheet.
+            .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 104.dp),
     ) {
         if (code != null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
