@@ -222,6 +222,30 @@ struct RootView: View {
             .transition(.identity)
             .zIndex(1)
 
+            // Back with a swipe in from the left edge, as everywhere on the
+            // phone: the card's page is not a pushed screen, so the system's
+            // own back swipe does not exist here. A strip along the edge,
+            // below the bar so the way back button keeps its taps.
+            if shownCard != nil, landed {
+                Color.clear
+                    .frame(width: 24)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .padding(.top, 120)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .gesture(
+                        DragGesture(minimumDistance: 12)
+                            .onEnded { drag in
+                                let across = drag.translation.width
+                                let flung = drag.predictedEndTranslation.width
+                                if (across > 60 || flung > 180), abs(drag.translation.height) < 120 {
+                                    closeCard()
+                                }
+                            }
+                    )
+                    .zIndex(1.5)
+            }
+
             // `settling`: the flying card stays one beat after it is home,
             // over the tile that has taken its place, so there is no frame
             // with neither.
