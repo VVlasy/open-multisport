@@ -15,6 +15,37 @@ enum MultisportBrand {
     static let textSecondary = Color.white.opacity(0.72)
 }
 
+/// What MultiSport's page stands on: its blue, edge to edge, with three thin
+/// arcs of large circles across it, the way the service's own pictures have
+/// them. The arcs are fixed to the screen, not to the page: they stay put
+/// while the page scrolls over them.
+struct MultisportGround: View {
+    /// Each arc: where its circle's centre is and how wide the circle is, in
+    /// screen widths and heights, and how strongly it is drawn.
+    private static let arcs: [(x: CGFloat, y: CGFloat, diameter: CGFloat, opacity: Double)] = [
+        (1.15, 0.16, 1.7, 0.22),
+        (-0.22, 0.66, 1.35, 0.18),
+        (0.85, 1.22, 2.2, 0.16),
+    ]
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width, height = geometry.size.height
+            ZStack {
+                MultisportBrand.blue
+                ForEach(Array(Self.arcs.enumerated()), id: \.offset) { _, arc in
+                    Circle()
+                        .stroke(.white.opacity(arc.opacity), lineWidth: 2)
+                        .frame(width: width * arc.diameter, height: width * arc.diameter)
+                        .position(x: width * arc.x, y: height * arc.y)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
 /// MultiSport's card page: the member's photo and name at the top, then one
 /// panel holding the card - its artwork and plan - over the code on a white
 /// square, and the card number on a strip of its own underneath. All of it

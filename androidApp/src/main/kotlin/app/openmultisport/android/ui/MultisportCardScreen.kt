@@ -79,6 +79,18 @@ object MultisportBrand {
     val panel = Color.White.copy(alpha = 0.16f)
     val textSecondary = Color.White.copy(alpha = 0.72f)
 
+    /**
+     * The arcs across the page's ground, as on the service's own pictures:
+     * for each, its circle's centre (in widths and heights of the ground),
+     * its diameter (in widths) and how strongly it is drawn. The twin of the
+     * iPhone app's MultisportGround.
+     */
+    val arcs: List<FloatArray> = listOf(
+        floatArrayOf(1.15f, 0.16f, 1.7f, 0.22f),
+        floatArrayOf(-0.22f, 0.66f, 1.35f, 0.18f),
+        floatArrayOf(0.85f, 1.22f, 2.2f, 0.16f),
+    )
+
     /** The page: light on the blue, whatever the phone's own theme is. */
     val scheme = darkColorScheme(
         primary = Color.White,

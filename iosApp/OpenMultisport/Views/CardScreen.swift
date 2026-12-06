@@ -146,7 +146,7 @@ struct CardScreen: View {
                 // and the tab bar too.
                 if isBranded {
                     switch CoreEnvironment.provider {
-                    case .multisport: MultisportBrand.blue.ignoresSafeArea()
+                    case .multisport: MultisportGround()
                     case .maxfitness: MaxFitnessBrand.ground
                     }
                 }
@@ -159,7 +159,9 @@ struct CardScreen: View {
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(brandBar ?? .clear, for: .navigationBar)
-            .toolbarBackground(isBranded ? .visible : .automatic, for: .navigationBar)
+            // MultiSport's ground has arcs that run on under the bar, so its
+            // bar has no fill of its own; the bar still reads light on dark.
+            .toolbarBackground(CoreEnvironment.provider == .multisport ? .hidden : (isBranded ? .visible : .automatic), for: .navigationBar)
             .toolbarColorScheme(isBranded ? .dark : nil, for: .navigationBar)
             // Max Fitness's sheet is white down to the bottom of the screen
             // whatever the phone's appearance, so the tab bar over it reads

@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import app.openmultisport.android.ui.MaxFitnessBrand
 import app.openmultisport.android.ui.MultisportBrand
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -394,6 +397,21 @@ private fun AppRoot(viewModel: CardViewModel) {
                                     .drawBehind {
                                         val above = if (brand != null) statusBar.toPx() else 0f
                                         drawRect(ground, topLeft = Offset(0f, -above), size = Size(size.width, size.height + above))
+                                        // MultiSport's ground carries thin arcs of
+                                        // large circles, fixed to the screen.
+                                        if (brand == MultisportBrand.blue) {
+                                            val full = size.height + above
+                                            clipRect(0f, -above, size.width, size.height) {
+                                                MultisportBrand.arcs.forEach { arc ->
+                                                    drawCircle(
+                                                        color = Color.White.copy(alpha = arc[3]),
+                                                        radius = size.width * arc[2] / 2,
+                                                        center = Offset(size.width * arc[0], -above + full * arc[1]),
+                                                        style = Stroke(2.dp.toPx()),
+                                                    )
+                                                }
+                                            }
+                                        }
                                     },
                             ) {
                                 if (localShown != null) {
