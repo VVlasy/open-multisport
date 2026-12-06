@@ -23,7 +23,8 @@ data class WatchWallet(
 
     /** Which card opens first, from the wallet's ids in wallet order. */
     fun resolveDefault(entryIds: List<String>): String? =
-        defaultCard?.takeIf { it in entryIds } ?: entryIds.firstOrNull()
+        // "none": the phone chose no default, so the list shows first.
+        if (defaultCard == "none") null else defaultCard?.takeIf { it in entryIds } ?: entryIds.firstOrNull()
 
     companion object {
         private val ACCOUNT_NAMES = mapOf("multisport" to "MultiSport", "demo" to "Demo")

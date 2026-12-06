@@ -307,7 +307,7 @@
     <string name="demo_refuse_next_visit">Refuse the next visit</string>
     <string name="failed_visit_title_fallback">Check-in refused</string>
     <string name="settings_default_card">Default card</string>
-    <string name="settings_default_card_footer">Opens first in the app and on the watch. The watch lists the other cards behind it.</string>
+    <string name="settings_default_card_footer">Opens first in the app and on the watch. The watch lists the other cards behind it. With none, both start on the list of cards.</string>
     <string name="local_card_name">Name</string>
     <string name="local_card_code">Code</string>
     <string name="local_card_note">Note</string>
@@ -331,4 +331,6 @@
     <string name="maxfitness_photo_pending_detail">Max Fitness staff check a new photo before it counts at the entrance.</string>
     <string name="maxfitness_photo_verified_detail">This is the photo the staff see when you come in.</string>
     <string name="maxfitness_photo_none_detail">Add one in the Max Fitness app or at the reception.</string>
+    <string name="default_card_none">None</string>
+    <string name="default_card_make">Make default card</string>
 </resources>

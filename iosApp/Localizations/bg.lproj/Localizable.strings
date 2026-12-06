@@ -325,7 +325,7 @@
 
 /* Default card (Settings) */
 "Default card" = "Карта по подразбиране";
-"Opens first in the app and on the watch. The watch lists the other cards behind it." = "Отваря се първа в приложението и на часовника. Часовникът показва останалите карти в списък зад нея.";
+"Opens first in the app and on the watch. The watch lists the other cards behind it. With none, both start on the list of cards." = "Отваря се първа в приложението и на часовника. Часовникът показва останалите карти в списък зад нея. Без карта по подразбиране и двете започват от списъка с карти.";
 
 /* Add a card: known types */
 "Other card" = "Друга карта";
@@ -358,3 +358,5 @@
 "Max Fitness staff check a new photo before it counts at the entrance." = "Служителите на Max Fitness проверяват новата снимка, преди да важи на входа.";
 "This is the photo the staff see when you come in." = "Това е снимката, която персоналът вижда, когато влизате.";
 "Add one in the Max Fitness app or at the reception." = "Добавете я в приложението Max Fitness или на рецепцията.";
+"None" = "Няма";
+"Make default card" = "Направи карта по подразбиране";

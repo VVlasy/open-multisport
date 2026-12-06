@@ -283,7 +283,7 @@
     <string name="demo_refuse_next_visit">Odmietnuť najbližší vstup</string>
     <string name="failed_visit_title_fallback">Vstup odmietnutý</string>
     <string name="settings_default_card">Predvolená karta</string>
-    <string name="settings_default_card_footer">Otvorí sa ako prvá v aplikácii aj na hodinkách. Hodinky za ňou zobrazia zoznam ostatných kariet.</string>
+    <string name="settings_default_card_footer">Otvorí sa ako prvá v aplikácii aj na hodinkách. Hodinky za ňou zobrazia zoznam ostatných kariet. Bez predvolenej karty oboje začne na zozname kariet.</string>
     <string name="local_card_name">Názov</string>
     <string name="local_card_code">Kód</string>
     <string name="local_card_note">Poznámka</string>
@@ -307,4 +307,6 @@
     <string name="maxfitness_photo_pending_detail">Pracovníci Max Fitness novú fotku skontrolujú, kým bude platiť pri vstupe.</string>
     <string name="maxfitness_photo_verified_detail">Túto fotku uvidí obsluha, keď prídete.</string>
     <string name="maxfitness_photo_none_detail">Pridajte ju v aplikácii Max Fitness alebo na recepcii.</string>
+    <string name="default_card_none">Žiadna</string>
+    <string name="default_card_make">Nastaviť ako predvolenú kartu</string>
 </resources>

@@ -1,5 +1,11 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.cards.DefaultCard
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
 import app.openmultisport.android.cards.CardTypes
@@ -167,6 +173,7 @@ fun CardScreen(
         onLocalPhoto = viewModel::applyLocalAvatar,
         onOpenSettings = { showCardSettings = true },
         onBack = onBack,
+        defaultStar = { tint -> DefaultCardStar(viewModel, CardTypes.account(facts.providerChoice).id, tint) },
     )
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -229,6 +236,8 @@ internal class CardActions(
     val onOpenSettings: () -> Unit,
     /** Back to the wallet, when the layout draws the way back itself. */
     val onBack: (() -> Unit)? = null,
+    /** The light default-card star for the page's bar, in the bar's tint. */
+    val defaultStar: (@Composable (Color) -> Unit)? = null,
 )
 
 /**
@@ -429,5 +438,35 @@ fun StatusFooter(status: CardViewModel.Status) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
         }
         else -> Unit
+    }
+}
+
+/**
+ * A light star in a card's bar: filled on the card that opens first - in the
+ * app and on the watch - and faintly outlined on the others. Tapping an
+ * outlined one makes its card the default; tapping the filled one sets no
+ * default at all. Settings has the same choice as a list.
+ */
+@Composable
+internal fun DefaultCardStar(viewModel: CardViewModel, key: String, tint: Color) {
+    val context = LocalContext.current
+    val tiles = rememberWalletTiles(viewModel)
+    var stored by remember { mutableStateOf(DefaultCard.stored(context)) }
+    // With one card there is nothing to choose between.
+    if (tiles.size < 2) return
+    val isDefault = DefaultCard.resolve(stored, tiles.map { it.key }) == key
+    val haptics = LocalHapticFeedback.current
+    IconButton(onClick = {
+        val next = if (isDefault) DefaultCard.NONE else key
+        DefaultCard.set(context, next)
+        stored = next
+        viewModel.link.sendWallet()
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    }) {
+        Icon(
+            if (isDefault) Icons.Filled.Star else Icons.Outlined.StarOutline,
+            contentDescription = stringResource(if (isDefault) R.string.settings_default_card else R.string.default_card_make),
+            tint = tint.copy(alpha = if (isDefault) 1f else 0.55f),
+        )
     }
 }

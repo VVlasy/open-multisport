@@ -43,6 +43,9 @@ struct LocalCardScreen: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    DefaultCardStar(id: card.id)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showCardSettings = true } label: {
                         Image(systemName: "gearshape")
                     }

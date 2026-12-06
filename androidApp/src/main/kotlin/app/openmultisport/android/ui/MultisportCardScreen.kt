@@ -216,6 +216,7 @@ internal fun CardPageBar(
             }
         }
         Spacer(Modifier.weight(1f))
+        actions.defaultStar?.invoke(tint)
         beside?.invoke()
         IconButton(onClick = actions.onOpenSettings, modifier = Modifier.offset(x = 12.dp)) {
             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings), tint = tint)

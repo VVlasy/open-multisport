@@ -283,7 +283,7 @@
     <string name="demo_refuse_next_visit">Bir sonraki girişi reddet</string>
     <string name="failed_visit_title_fallback">Giriş reddedildi</string>
     <string name="settings_default_card">Varsayılan kart</string>
-    <string name="settings_default_card_footer">Uygulamada ve saatte ilk bu kart açılır. Saat, diğer kartları bunun arkasında bir listede gösterir.</string>
+    <string name="settings_default_card_footer">Uygulamada ve saatte ilk bu kart açılır. Saat, diğer kartları bunun arkasında bir listede gösterir. Varsayılan yoksa ikisi de kart listesiyle açılır.</string>
     <string name="local_card_name">Ad</string>
     <string name="local_card_code">Kod</string>
     <string name="local_card_note">Not</string>
@@ -307,4 +307,6 @@
     <string name="maxfitness_photo_pending_detail">Max Fitness personeli yeni fotoğrafı girişte geçerli olmadan önce kontrol eder.</string>
     <string name="maxfitness_photo_verified_detail">Geldiğinizde personelin gördüğü fotoğraf budur.</string>
     <string name="maxfitness_photo_none_detail">Max Fitness uygulamasından veya resepsiyondan ekleyin.</string>
+    <string name="default_card_none">Hiçbiri</string>
+    <string name="default_card_make">Varsayılan kart yap</string>
 </resources>

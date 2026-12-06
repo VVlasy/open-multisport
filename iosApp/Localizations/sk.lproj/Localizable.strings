@@ -325,7 +325,7 @@
 
 /* Default card (Settings) */
 "Default card" = "Predvolená karta";
-"Opens first in the app and on the watch. The watch lists the other cards behind it." = "Otvorí sa ako prvá v aplikácii aj na hodinkách. Hodinky za ňou zobrazia zoznam ostatných kariet.";
+"Opens first in the app and on the watch. The watch lists the other cards behind it. With none, both start on the list of cards." = "Otvorí sa ako prvá v aplikácii aj na hodinkách. Hodinky za ňou zobrazia zoznam ostatných kariet. Bez predvolenej karty oboje začne na zozname kariet.";
 
 /* Add a card: known types */
 "Other card" = "Iná karta";
@@ -358,3 +358,5 @@
 "Max Fitness staff check a new photo before it counts at the entrance." = "Pracovníci Max Fitness novú fotku skontrolujú, kým bude platiť pri vstupe.";
 "This is the photo the staff see when you come in." = "Túto fotku uvidí obsluha, keď prídete.";
 "Add one in the Max Fitness app or at the reception." = "Pridajte ju v aplikácii Max Fitness alebo na recepcii.";
+"None" = "Žiadna";
+"Make default card" = "Nastaviť ako predvolenú kartu";

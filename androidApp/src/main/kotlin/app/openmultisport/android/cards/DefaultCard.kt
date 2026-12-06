@@ -21,9 +21,12 @@ object DefaultCard {
         prefs(context).edit().putString(KEY, id ?: "").apply()
     }
 
+    /** The stored value for "open no card by itself": the app starts on the wallet, the watch on its list. */
+    const val NONE = "none"
+
     /** @param entryIds the wallet's entries, in wallet order. */
     fun resolve(stored: String?, entryIds: List<String>): String? =
-        stored?.takeIf { it in entryIds } ?: entryIds.firstOrNull()
+        if (stored == NONE) null else stored?.takeIf { it in entryIds } ?: entryIds.firstOrNull()
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

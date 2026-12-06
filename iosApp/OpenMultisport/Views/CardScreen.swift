@@ -90,6 +90,9 @@ struct CardScreen: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    DefaultCardStar(id: CardTypes.account.id, tint: brandGlyph)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showCardSettings = true } label: {
                         Image(systemName: "gearshape")
                             .foregroundStyle(brandGlyph)
@@ -297,3 +300,34 @@ struct StatusFooter: View {
     }
 }
 
+/// A light star in a card's bar: filled on the card that opens first - in
+/// the app and on the watch - and outlined, faintly, on the others. Tapping
+/// an outlined one makes its card the default; tapping the filled one sets
+/// no default at all. Settings has the same choice as a list.
+struct DefaultCardStar: View {
+    let id: String
+    var tint: Color? = nil
+    @EnvironmentObject private var model: CardModel
+    @EnvironmentObject private var connectivity: PhoneConnectivity
+    @AppStorage(DefaultCard.key) private var stored = ""
+
+    private var isDefault: Bool {
+        DefaultCard.resolve(stored: stored.isEmpty ? nil : stored, entryIds: model.walletEntries.map(\.id)) == id
+    }
+
+    var body: some View {
+        // With one card there is nothing to choose between.
+        if model.walletEntries.count > 1 {
+            Button {
+                stored = isDefault ? DefaultCard.none : id
+                connectivity.sendPreferences()
+                UISelectionFeedbackGenerator().selectionChanged()
+            } label: {
+                Image(systemName: isDefault ? "star.fill" : "star")
+                    .foregroundStyle(tint ?? Color.accentColor)
+                    .opacity(isDefault ? 1 : 0.55)
+            }
+            .accessibilityLabel(Text(isDefault ? "Default card" : "Make default card"))
+        }
+    }
+}

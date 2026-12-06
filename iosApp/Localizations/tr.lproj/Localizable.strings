@@ -325,7 +325,7 @@
 
 /* Default card (Settings) */
 "Default card" = "Varsayılan kart";
-"Opens first in the app and on the watch. The watch lists the other cards behind it." = "Uygulamada ve saatte ilk bu kart açılır. Saat, diğer kartları bunun arkasında bir listede gösterir.";
+"Opens first in the app and on the watch. The watch lists the other cards behind it. With none, both start on the list of cards." = "Uygulamada ve saatte ilk bu kart açılır. Saat, diğer kartları bunun arkasında bir listede gösterir. Varsayılan yoksa ikisi de kart listesiyle açılır.";
 
 /* Add a card: known types */
 "Other card" = "Diğer kart";
@@ -358,3 +358,5 @@
 "Max Fitness staff check a new photo before it counts at the entrance." = "Max Fitness personeli yeni fotoğrafı girişte geçerli olmadan önce kontrol eder.";
 "This is the photo the staff see when you come in." = "Geldiğinizde personelin gördüğü fotoğraf budur.";
 "Add one in the Max Fitness app or at the reception." = "Max Fitness uygulamasından veya resepsiyondan ekleyin.";
+"None" = "Hiçbiri";
+"Make default card" = "Varsayılan kart yap";

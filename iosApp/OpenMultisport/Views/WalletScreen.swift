@@ -191,6 +191,12 @@ struct CardStack: View {
     /// How far the other cards go down: far enough that a card that started
     /// at the top is gone too.
     static var awayDistance: CGFloat { UIScreen.main.bounds.height }
+    /// The flight's progress held between its two ends. The spring runs a
+    /// touch past them, and the cards following it there rose a few points
+    /// above their places as a card landed home and then dropped back: a
+    /// jump, on the card under the one closing.
+    static func held(_ progress: CGFloat) -> CGFloat { min(max(progress, 0), 1) }
+
     /// The scroll view the stack is in, for measuring its rubber band.
     static let scrollSpace = "walletScroll"
     /// The stack's width, measured: a card is as tall as its width makes it.
@@ -249,7 +255,7 @@ struct CardStack: View {
                 .opacity(tile.id == hiddenCard ? 0 : 1)
                 .offset(y: isHeld
                     ? Self.peek * CGFloat(index) + heldDrag
-                    : strip * slot + (away ? Self.awayDistance * awayProgress : 0))
+                    : strip * slot + (away ? Self.awayDistance * Self.held(awayProgress) : 0))
                 // Over every other card while held.
                 .zIndex(isHeld ? 1000 : Double(slot))
             }

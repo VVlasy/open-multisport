@@ -244,7 +244,8 @@ fun SettingsScreen(
                         RowDivider()
                         PickerRow(
                             label = stringResource(R.string.settings_default_card),
-                            value = cardChoices.firstOrNull { it.first == DefaultCard.resolve(defaultCard, cardChoices.map { c -> c.first }) }?.second ?: "—",
+                            value = if (defaultCard == DefaultCard.NONE) stringResource(R.string.default_card_none)
+                                else cardChoices.firstOrNull { it.first == DefaultCard.resolve(defaultCard, cardChoices.map { c -> c.first }) }?.second ?: "—",
                         ) { showDefaultCardPicker = true }
                     }
                 }
@@ -660,8 +661,8 @@ fun SettingsScreen(
     if (showDefaultCardPicker) {
         ChoiceDialog(
             title = stringResource(R.string.settings_default_card),
-            options = cardChoices.map { (id, name) -> id to name },
-            selected = DefaultCard.resolve(defaultCard, cardChoices.map { it.first }),
+            options = listOf(DefaultCard.NONE to stringResource(R.string.default_card_none)) + cardChoices.map { (id, name) -> id to name },
+            selected = if (defaultCard == DefaultCard.NONE) DefaultCard.NONE else DefaultCard.resolve(defaultCard, cardChoices.map { it.first }),
             onDismiss = { showDefaultCardPicker = false },
         ) { id ->
             showDefaultCardPicker = false

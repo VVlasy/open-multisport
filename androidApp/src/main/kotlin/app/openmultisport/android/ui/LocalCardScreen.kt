@@ -1,5 +1,6 @@
 package app.openmultisport.android.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material.icons.filled.Settings
 import android.view.WindowManager
 import androidx.compose.foundation.background
@@ -99,6 +100,7 @@ fun LocalCardScreen(viewModel: CardViewModel, card: LocalCard, onBack: () -> Uni
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.tab_card)) }
                 },
                 actions = {
+                    DefaultCardStar(viewModel, card.id, LocalContentColor.current)
                     // This card's own page of Settings - edit, remove.
                     IconButton(onClick = { showCardSettings = true }) {
                         Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.card_settings))

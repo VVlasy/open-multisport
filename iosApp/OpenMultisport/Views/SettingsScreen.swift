@@ -242,6 +242,7 @@ struct SettingsScreen: View {
 
             if cardChoices.count > 1 {
                 Picker("Default card", selection: defaultCardChoice) {
+                    Text("None").tag(DefaultCard.none)
                     ForEach(cardChoices, id: \.id) { choice in
                         Text(verbatim: choice.name).tag(choice.id)
                     }
@@ -251,7 +252,7 @@ struct SettingsScreen: View {
             Text("Cards")
         } footer: {
             if cardChoices.count > 1 {
-                Text("Opens first in the app and on the watch. The watch lists the other cards behind it.")
+                Text("Opens first in the app and on the watch. The watch lists the other cards behind it. With none, both start on the list of cards.")
             }
         }
     }
@@ -492,7 +493,8 @@ struct SettingsScreen: View {
     private var defaultCardChoice: Binding<String> {
         Binding(
             get: {
-                DefaultCard.resolve(
+                if defaultCard == DefaultCard.none { return DefaultCard.none }
+                return DefaultCard.resolve(
                     stored: defaultCard.isEmpty ? nil : defaultCard,
                     entryIds: model.walletEntries.map(\.id)
                 ) ?? ""

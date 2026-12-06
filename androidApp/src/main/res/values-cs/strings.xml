@@ -283,7 +283,7 @@
     <string name="demo_refuse_next_visit">Odmítnout příští vstup</string>
     <string name="failed_visit_title_fallback">Vstup odmítnut</string>
     <string name="settings_default_card">Výchozí karta</string>
-    <string name="settings_default_card_footer">Otevře se jako první v aplikaci i na hodinkách. Hodinky za ní zobrazí seznam ostatních karet.</string>
+    <string name="settings_default_card_footer">Otevře se jako první v aplikaci i na hodinkách. Hodinky za ní zobrazí seznam ostatních karet. Bez výchozí karty obojí začne na seznamu karet.</string>
     <string name="local_card_name">Název</string>
     <string name="local_card_code">Kód</string>
     <string name="local_card_note">Poznámka</string>
@@ -307,4 +307,6 @@
     <string name="maxfitness_photo_pending_detail">Pracovníci Max Fitness novou fotku zkontrolují, než bude platit u vstupu.</string>
     <string name="maxfitness_photo_verified_detail">Tuto fotku uvidí obsluha, když přijdete.</string>
     <string name="maxfitness_photo_none_detail">Přidejte ji v aplikaci Max Fitness nebo na recepci.</string>
+    <string name="default_card_none">Žádná</string>
+    <string name="default_card_make">Nastavit jako výchozí kartu</string>
 </resources>

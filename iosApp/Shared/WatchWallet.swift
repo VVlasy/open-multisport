@@ -72,9 +72,12 @@ enum WatchWallet {
 /// Chosen on the phone in Settings, as a wallet entry's id - an account
 /// card's type id (see `CardTypes`) or a static card's own id. The watch keeps
 /// the copy the phone last sent. Unset, or pointing at a card that has since
-/// gone, it falls back to the first card in the wallet.
+/// gone, it falls back to the first card in the wallet. Set to `none`, no
+/// card opens by itself: the app starts on the wallet, the watch on its list.
 enum DefaultCard {
     static let key = "defaultCard"
+    /// The stored value for "open no card by itself".
+    static let none = "none"
 
     static var stored: String? {
         get { UserDefaults.standard.string(forKey: key).flatMap { $0.isEmpty ? nil : $0 } }
@@ -83,6 +86,7 @@ enum DefaultCard {
 
     /// - Parameter entryIds: the wallet's entries, in wallet order.
     static func resolve(stored: String?, entryIds: [String]) -> String? {
+        if stored == none { return nil }
         if let stored, entryIds.contains(stored) { return stored }
         return entryIds.first
     }

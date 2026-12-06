@@ -89,12 +89,11 @@ struct FlyingCard: View, Animatable {
         )
         let corner = WalletCardFace.cornerRadius + (toCornerRadius - WalletCardFace.cornerRadius) * p
         // The next card down, where it is now, in this card's own
-        // coordinates. Not clamped: it follows the spring itself, overshoot
-        // and all, so the hole it makes must too.
+        // coordinates - on the same held progress the stack moves it by.
         let next = nextCardTopAtHome.map { top in
             CGRect(
                 x: from.minX - rect.minX,
-                y: top + awayDistance * progress - rect.minY,
+                y: top + awayDistance * p - rect.minY,
                 width: from.width,
                 height: from.height
             )

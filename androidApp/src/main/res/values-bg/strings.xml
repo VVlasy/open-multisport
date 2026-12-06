@@ -283,7 +283,7 @@
     <string name="demo_refuse_next_visit">Откажи следващия вход</string>
     <string name="failed_visit_title_fallback">Отказан вход</string>
     <string name="settings_default_card">Карта по подразбиране</string>
-    <string name="settings_default_card_footer">Отваря се първа в приложението и на часовника. Часовникът показва останалите карти в списък зад нея.</string>
+    <string name="settings_default_card_footer">Отваря се първа в приложението и на часовника. Часовникът показва останалите карти в списък зад нея. Без карта по подразбиране и двете започват от списъка с карти.</string>
     <string name="local_card_name">Име</string>
     <string name="local_card_code">Код</string>
     <string name="local_card_note">Бележка</string>
@@ -307,4 +307,6 @@
     <string name="maxfitness_photo_pending_detail">Служителите на Max Fitness проверяват новата снимка, преди да важи на входа.</string>
     <string name="maxfitness_photo_verified_detail">Това е снимката, която персоналът вижда, когато влизате.</string>
     <string name="maxfitness_photo_none_detail">Добавете я в приложението Max Fitness или на рецепцията.</string>
+    <string name="default_card_none">Няма</string>
+    <string name="default_card_make">Направи карта по подразбиране</string>
 </resources>
