@@ -75,11 +75,18 @@ object GarminSync {
     }
 
     /**
-     * What the code is drawn from, or null when the snapshot has no MultiSport
-     * credential with its id - then the sync leaves the watch nothing to draw
-     * from, which is the truth.
+     * What the code is drawn from - a MultiSport installation id, or a Max
+     * Fitness member id - or null when the snapshot has neither; then the sync
+     * leaves the watch nothing to draw from, which is the truth.
      */
     fun credential(snapshot: CardSnapshot): Map<String, Any>? {
+        // A Max Fitness card's code is an encrypted token the watch builds
+        // from the member id and its clock - see MaxFitnessQr, and its Monkey
+        // C twin in garminApp/source/MaxFitnessQr.mc.
+        (snapshot.credential as? CheckInCredential.MaxFitness)?.let { maxFitness ->
+            if (maxFitness.memberId.isBlank()) return null
+            return mapOf("memberId" to maxFitness.memberId)
+        }
         val credential = snapshot.credential as? CheckInCredential.Multisport ?: return null
         if (credential.installationId.isBlank()) return null
         return mapOf(

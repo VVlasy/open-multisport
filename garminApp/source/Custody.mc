@@ -27,6 +27,7 @@ module Custody {
     const K_CUSTODY_AT = "custodyAt";     // String of epoch millis
     const K_CARD = "card";                // Dictionary: see card() below
     const K_INSTALLATION_ID = "installId"; // the id the phone registered, the code's source
+    const K_MAX_MEMBER = "maxMember";     // String: a Max Fitness member id, the code's source instead
     const K_REVOKE_REASON = "revokeReason";
     const K_REVOKE_ACK = "revokeAck";
     const K_DEVICE_ID = "deviceId";       // this watch's own id, per install
@@ -71,6 +72,13 @@ module Custody {
     // The installation id the phone sent with the card: what codes are drawn from.
     function installationId() as String? {
         var value = Storage.getValue(K_INSTALLATION_ID);
+        return value instanceof String ? value as String : null;
+    }
+
+    // A Max Fitness card's member id: its codes are drawn from that instead
+    // of an installation id. See MaxFitnessQr.
+    function maxFitnessMemberId() as String? {
+        var value = Storage.getValue(K_MAX_MEMBER);
         return value instanceof String ? value as String : null;
     }
 
@@ -192,7 +200,7 @@ module Custody {
     function canShowCode(nowMillis as Long) as Boolean {
         if (isPhotoRejected() || isPhotoPending()) { return false; }
         if (!custody().equals("PHONE")) { return false; }
-        return installationId() != null && card() != null;
+        return (installationId() != null || maxFitnessMemberId() != null) && card() != null;
     }
 
     // ── Applying what the phone says ──────────────────────────────────
@@ -225,12 +233,14 @@ module Custody {
             // The card is not usable here; the face stays so the screen can
             // explain itself.
             Storage.deleteValue(K_INSTALLATION_ID);
+            Storage.deleteValue(K_MAX_MEMBER);
             var reason = message.get("reason");
             if (reason instanceof String) { Storage.setValue(K_REVOKE_REASON, reason); }
             if (!isRevoked()) { Storage.deleteValue(K_REVOKE_ACK); }
         } else if (next.equals("SIGNED_OUT")) {
             // Nothing survives: there is no account for any of it to belong to.
             Storage.deleteValue(K_INSTALLATION_ID);
+            Storage.deleteValue(K_MAX_MEMBER);
             Storage.deleteValue(K_CARD);
             Storage.deleteValue(K_REVOKE_REASON);
             Storage.deleteValue(K_REVOKE_ACK);
@@ -254,10 +264,16 @@ module Custody {
         if (cardValue instanceof Dictionary) { Storage.setValue(K_CARD, cardValue as Dictionary<Storage.KeyType, Storage.ValueType>); }
         var credential = message.get("credential");
         var id = credential instanceof Dictionary ? (credential as Dictionary).get("installationId") : null;
+        var member = credential instanceof Dictionary ? (credential as Dictionary).get("memberId") : null;
         if (id instanceof String) {
             Storage.setValue(K_INSTALLATION_ID, (id as String).toLower());
         } else {
             Storage.deleteValue(K_INSTALLATION_ID);
+        }
+        if (member instanceof String) {
+            Storage.setValue(K_MAX_MEMBER, member as String);
+        } else {
+            Storage.deleteValue(K_MAX_MEMBER);
         }
     }
 

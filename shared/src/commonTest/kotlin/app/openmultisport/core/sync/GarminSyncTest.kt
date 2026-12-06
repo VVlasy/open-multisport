@@ -79,6 +79,15 @@ class GarminSyncTest {
     }
 
     @Test
+    fun aMaxFitnessSyncCarriesTheMemberIdAlone() {
+        val message = GarminSync.encodeSync(snapshot(CheckInCredential.MaxFitness(memberId = "123456")), 1L, "cs")
+        assertEquals(mapOf("memberId" to "123456"), message[GarminSync.CREDENTIAL_KEY])
+
+        val blank = GarminSync.encodeSync(snapshot(CheckInCredential.MaxFitness(memberId = "")), 1L, "cs")
+        assertNull(blank[GarminSync.CREDENTIAL_KEY])
+    }
+
+    @Test
     fun aRevokeCarriesTheReasonAndNoCredential() {
         val message = GarminSync.encodeRevoke(9L, WatchSync.REASON_CARD_ELSEWHERE, "sk")
 

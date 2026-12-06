@@ -819,8 +819,19 @@ class CardView extends WatchUi.View {
 
     private function startJob(nowSeconds as Number) as Void {
         var card = Custody.card();
+        if (card == null) { return; }
+        var member = Custody.maxFitnessMemberId();
+        if (member != null) {
+            // A Max Fitness card: an encrypted token, ~108 characters, which
+            // packs into version 6 at level L.
+            _job = new QrCode.Job(MaxFitnessQr.generate(member, nowSeconds.toLong() * 1000l), QrCode.LEVEL_L);
+            _jobSecond = nowSeconds;
+            _jobStartedAt = System.getTimer();
+            startStepping();
+            return;
+        }
         var id = Custody.installationId();
-        if (card == null || id == null) { return; }
+        if (id == null) { return; }
         var payload = VisitCode.generate(
             (card.get("cardServiceId") as Number),
             id,
