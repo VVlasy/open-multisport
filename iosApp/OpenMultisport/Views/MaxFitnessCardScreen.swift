@@ -113,6 +113,9 @@ struct MaxFitnessCardBody: View {
                 if code.isStale || !model.isLiveCode {
                     CountdownLabel(code: code, refreshesEverySecond: model.isLiveCode, nextRefreshAt: model.nextCodeRefreshAt)
                 }
+                if let snapshot = model.snapshot {
+                    membership(snapshot)
+                }
             } else {
                 ContentUnavailableView(
                     "No card yet",
@@ -135,6 +138,51 @@ struct MaxFitnessCardBody: View {
         // The sheet is white whatever the phone's own appearance, and what
         // stands on it is dark on white.
         .environment(\.colorScheme, .light)
+    }
+
+    /// The gym pass and the credit, side by side under the code.
+    ///
+    /// The pass is read on a guess at the service's answer - no profile with
+    /// a paid pass has been seen yet - so a pass the app could not name shows
+    /// simply as "Gym pass".
+    private func membership(_ snapshot: CardSnapshot) -> some View {
+        let card = snapshot.card
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Gym pass")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let plan = card.planName {
+                    Text(plan == "Gym pass" ? L("Active") : plan)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                    if let millis = card.validUntilMillis?.int64Value {
+                        let date = Date(timeIntervalSince1970: Double(millis) / 1000)
+                        Text(L("Valid until \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Localization.locale)))"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("No gym pass")
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+            Spacer(minLength: 8)
+            if let credit = card.credit?.doubleValue {
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("Credit")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(credit.formatted(.currency(code: card.creditCurrency ?? "CZK").precision(.fractionLength(0...2)).locale(Localization.locale)))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(Color(white: 0.955), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

@@ -349,4 +349,7 @@
     <string name="settings_export_debug">Експортиране на данни за отстраняване на грешки</string>
     <string name="maxfitness_entry_card">Вашата карта за вход</string>
     <string name="maxfitness_scan_at_entrance">Сканирайте на входа</string>
+    <string name="maxfitness_gym_pass">Абонамент</string>
+    <string name="maxfitness_no_gym_pass">Без абонамент</string>
+    <string name="maxfitness_credit">Кредит</string>
 </resources>

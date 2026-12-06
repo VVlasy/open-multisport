@@ -349,4 +349,7 @@
     <string name="settings_export_debug">Exportovať ladiace informácie</string>
     <string name="maxfitness_entry_card">Vaša vstupná karta</string>
     <string name="maxfitness_scan_at_entrance">Naskenujte pri vstupe</string>
+    <string name="maxfitness_gym_pass">Permanentka</string>
+    <string name="maxfitness_no_gym_pass">Bez permanentky</string>
+    <string name="maxfitness_credit">Kredit</string>
 </resources>

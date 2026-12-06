@@ -349,4 +349,7 @@
     <string name="settings_export_debug">Izvezi podatke za otklanjanje pogrešaka</string>
     <string name="maxfitness_entry_card">Vaša ulazna kartica</string>
     <string name="maxfitness_scan_at_entrance">Skenirajte na ulazu</string>
+    <string name="maxfitness_gym_pass">Članarina</string>
+    <string name="maxfitness_no_gym_pass">Bez članarine</string>
+    <string name="maxfitness_credit">Kredit</string>
 </resources>

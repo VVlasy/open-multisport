@@ -162,6 +162,7 @@ private fun Sheet(content: CardContent) {
             if (code.isStale || !facts.isLiveCode) {
                 CountdownLabel(code, refreshesEverySecond = facts.isLiveCode, nextRefreshAtMillis = content.nextRefreshAtMillis)
             }
+            content.snapshot?.let { Membership(it) }
         } else {
             EmptyState(
                 icon = Icons.Default.CreditCard,
@@ -173,6 +174,49 @@ private fun Sheet(content: CardContent) {
         when (content.status) {
             is CardViewModel.Status.Offline, is CardViewModel.Status.Failed, CardViewModel.Status.Loading -> StatusFooter(content.status)
             else -> Unit
+        }
+    }
+}
+
+/**
+ * The gym pass and the credit, side by side under the code. The pass is read
+ * on a guess at the service's answer - no profile with a paid pass has been
+ * seen yet - so a pass the app could not name shows simply as active.
+ */
+@Composable
+private fun Membership(snapshot: CardSnapshot) {
+    val card = snapshot.card
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(stringResource(R.string.maxfitness_gym_pass), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val plan = card.planName
+            if (plan != null) {
+                Text(if (plan == "Gym pass") stringResource(R.string.status_active) else plan, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                card.validUntilMillis?.let {
+                    Text(stringResource(R.string.card_valid_until, formatDate(it)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                Text(stringResource(R.string.maxfitness_no_gym_pass), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        card.credit?.let { credit ->
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(R.string.maxfitness_credit), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val money = remember(credit, card.creditCurrency) {
+                    java.text.NumberFormat.getCurrencyInstance().apply {
+                        currency = java.util.Currency.getInstance(card.creditCurrency ?: "CZK")
+                        minimumFractionDigits = 0
+                    }.format(credit)
+                }
+                Text(money, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

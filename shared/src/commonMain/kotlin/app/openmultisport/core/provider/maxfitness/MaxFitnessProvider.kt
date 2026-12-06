@@ -111,6 +111,13 @@ class MaxFitnessProvider(
             // MaxFitnessMemberDto.banned.
             status = if (dto.banned == true) CardStatus.SUSPENDED else CardStatus.ACTIVE,
             photoUrl = dto.photoUrl(endpoints.baseUrl),
+            // The pass is a guess at the profile's shape - see
+            // MaxFitnessMemberDto.pass. A pass with no readable name still
+            // shows as one, under the service's own name.
+            planName = dto.pass?.let { it.name ?: PASS_WITHOUT_NAME },
+            validUntilMillis = dto.pass?.validUntilMillis,
+            credit = dto.credit,
+            creditCurrency = if (dto.credit != null) "CZK" else null,
         )
     }
 
@@ -146,6 +153,11 @@ class MaxFitnessProvider(
     override suspend fun signOut(session: Session) {
         cachedToken = null
         cachedMember = null
+    }
+
+    private companion object {
+        /** What a pass is called when the profile's name for it could not be read. */
+        const val PASS_WITHOUT_NAME = "Gym pass"
     }
 
     private suspend fun member(session: Session): MaxFitnessMemberDto {

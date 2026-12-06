@@ -108,6 +108,46 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
     val banned: Boolean? = profile?.let { flag(it, "banned") }
 
     /**
+     * The credit kept with the service, from `wallet.total_deposit`, or null
+     * when the profile has no wallet. The service's own app shows it as
+     * "Your credit".
+     */
+    val credit: Double? = profile?.let { obj ->
+        ((obj["wallet"] as? JsonObject)?.get("total_deposit") as? JsonPrimitive)?.content?.toDoubleOrNull()
+    }
+
+    /**
+     * The member's current gym pass, from `season_tickets`, or null when
+     * there is none.
+     *
+     * A GUESS at the shape, to be replaced once a real paid pass has been
+     * seen: every captured profile so far had the field empty. It takes the
+     * first entry of the list (or of the object, if passes are keyed by id),
+     * looks for a name under the names such a field usually has - on the
+     * entry itself or on a `season_ticket` / `product` / `article` inside it
+     * - and for an end date likewise. A pass it cannot name is still a pass:
+     * [Pass.name] is then null and the app says only that there is one.
+     */
+    val pass: Pass? = profile?.let { obj ->
+        val entry = when (val tickets = obj["season_tickets"]) {
+            is JsonArray -> tickets.firstOrNull() as? JsonObject
+            is JsonObject -> tickets.values.firstOrNull { it is JsonObject } as? JsonObject
+                ?: tickets.takeIf { it.isNotEmpty() && it.values.any { value -> value is JsonPrimitive } }
+            else -> null
+        } ?: return@let null
+        val places = listOf(entry) + PASS_INSIDE.mapNotNull { entry[it] as? JsonObject }
+        Pass(
+            name = places.firstNotNullOfOrNull { text(it, *PASS_NAME) },
+            validUntilMillis = places.firstNotNullOfOrNull { place ->
+                PASS_END.firstNotNullOfOrNull { key -> text(place, key)?.let(::dateMillis) }
+            },
+        )
+    }
+
+    /** A gym pass, as far as the profile could be read - see [pass]. */
+    class Pass(val name: String?, val validUntilMillis: Long?)
+
+    /**
      * The profile's key names, with no values: what an error can say about a
      * shape it did not understand without repeating anything personal.
      */
@@ -117,6 +157,36 @@ internal class MaxFitnessMemberDto(root: JsonElement) {
         val WRAPPERS = listOf("data", "member", "user", "result")
         val ID_KEYS = listOf("id", "member_id", "memberId")
         val PHOTO_KEYS = listOf("image", "custom_image")
+
+        val PASS_INSIDE = listOf("season_ticket", "product", "article", "tariff")
+        val PASS_NAME = arrayOf("name", "title", "season_ticket_name", "product_name", "article_name", "tariff_name", "label")
+        val PASS_END = listOf("valid_to", "valid_until", "date_to", "to", "until", "end_date", "ends_at", "expires_at", "expiration", "expiration_date")
+
+        private val DATE = Regex("^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{2}):(\\d{2})(?::(\\d{2}))?)?")
+
+        /**
+         * `2026-12-31` or `2026-12-31 23:59:59` as epoch milliseconds, read as
+         * UTC: the service's dates carry no zone, and a pass's last day is
+         * shown as a date, where a few hours either way do not show. A date
+         * with no time means the end of that day.
+         */
+        fun dateMillis(value: String): Long? {
+            val match = DATE.find(value.trim()) ?: return null
+            val (y, m, d) = match.destructured.toList().take(3).map { it.toInt() }
+            if (m !in 1..12 || d !in 1..31) return null
+            val hasTime = match.groupValues[4].isNotEmpty()
+            val seconds = if (hasTime) {
+                match.groupValues[4].toInt() * 3600L + match.groupValues[5].toInt() * 60L + (match.groupValues[6].toIntOrNull() ?: 0)
+            } else 86_399L
+            // Days since 1970-01-01 for a civil date (Howard Hinnant's algorithm).
+            val yy = if (m <= 2) y - 1 else y
+            val era = (if (yy >= 0) yy else yy - 399) / 400
+            val yoe = yy - era * 400
+            val doy = (153 * (m + (if (m > 2) -3 else 9)) + 2) / 5 + d - 1
+            val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+            val days = era * 146_097L + doe - 719_468L
+            return (days * 86_400L + seconds) * 1000L
+        }
 
         /** How a photo state that staff have ruled on begins, either way. */
         val SETTLED = listOf("approv", "accept", "confirm", "valid", "verif", "reject", "declin", "denied", "refus")

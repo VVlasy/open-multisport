@@ -95,6 +95,10 @@ data class Card(
     val loyaltyEnabled: Boolean? = null,
     val productCode: String? = null,
     val isVirtualOnly: Boolean? = null,
+    /** Money kept with the service for spending there, in [creditCurrency]; null where there is no such thing. */
+    val credit: Double? = null,
+    /** ISO 4217 code of [credit], e.g. "CZK". */
+    val creditCurrency: String? = null,
 )
 
 /**

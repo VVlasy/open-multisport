@@ -92,4 +92,31 @@ class MaxFitnessMemberDtoTest {
         // No new photo: nothing is waiting, whatever the state says.
         assertEquals(false, dto("""{"member":{"id":1,"image":"$old","custom_image":"","custom_image_state":"pending"}}""").photoAwaitingApproval)
     }
+
+    @Test
+    fun aMemberWithNoPassHasNoneAndTheirCreditIsRead() {
+        val member = dto("""{"member":{"id":1,"wallet":{"total_deposit":150.5,"total_bonus":0},"season_tickets":{},"season_tickets_past":{}}}""")
+        assertNull(member.pass)
+        assertEquals(150.5, member.credit)
+        assertNull(dto("""{"member":{"id":1}}""").credit)
+        assertNull(dto("""{"member":{"id":1,"season_tickets":[]}}""").pass)
+    }
+
+    @Test
+    fun aPassIsReadFromTheShapesItIsLikelyToTake() {
+        // A list of passes, named and dated on the entry.
+        val listed = dto("""{"member":{"id":1,"season_tickets":[{"id":9,"name":"Open 12M","valid_to":"2027-01-31"}]}}""").pass!!
+        assertEquals("Open 12M", listed.name)
+        assertEquals(1801439999000L, listed.validUntilMillis)
+
+        // Keyed by id, with the name on the product inside.
+        val keyed = dto("""{"member":{"id":1,"season_tickets":{"77":{"season_ticket":{"title":"Student"},"expires_at":"2027-01-31 12:00:00"}}}}""").pass!!
+        assertEquals("Student", keyed.name)
+        assertEquals(1801396800000L, keyed.validUntilMillis)
+
+        // Something is there but nothing in it is recognised: still a pass.
+        val unknown = dto("""{"member":{"id":1,"season_tickets":[{"x":1}]}}""").pass!!
+        assertNull(unknown.name)
+        assertNull(unknown.validUntilMillis)
+    }
 }
