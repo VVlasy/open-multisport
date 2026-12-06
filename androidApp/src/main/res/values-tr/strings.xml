@@ -300,7 +300,7 @@
     <string name="maxfitness_entry_card">Giriş kartınız</string>
     <string name="maxfitness_scan_at_entrance">Girişte okutun</string>
     <string name="maxfitness_gym_pass">Üyelik</string>
-    <string name="maxfitness_no_gym_pass">Üyelik yok</string>
+    <string name="maxfitness_no_gym_pass">Yok</string>
     <string name="maxfitness_credit">Kredi</string>
     <string name="maxfitness_buy_gym_pass">Üyelik satın al</string>
     <string name="maxfitness_photo_none">Henüz fotoğraf yok</string>

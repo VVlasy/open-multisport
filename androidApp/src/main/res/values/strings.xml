@@ -324,7 +324,7 @@
     <string name="maxfitness_entry_card">Your entry card</string>
     <string name="maxfitness_scan_at_entrance">Scan at the entrance</string>
     <string name="maxfitness_gym_pass">Gym pass</string>
-    <string name="maxfitness_no_gym_pass">No gym pass</string>
+    <string name="maxfitness_no_gym_pass">None</string>
     <string name="maxfitness_credit">Credit</string>
     <string name="maxfitness_buy_gym_pass">Buy gym pass</string>
     <string name="maxfitness_photo_none">No photo yet</string>

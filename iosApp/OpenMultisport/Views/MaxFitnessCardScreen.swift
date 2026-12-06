@@ -168,7 +168,7 @@ struct MaxFitnessCardBody: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("No gym pass")
+                    Text("None")
                         .font(.subheadline.weight(.semibold))
                     // The service's own shop, in the browser: the app sells
                     // nothing itself.
