@@ -366,3 +366,4 @@
 "Make default" = "Varsayılan yap";
 "No card will open by itself: the app starts on your cards, and the watch on its list." = "Hiçbir kart kendiliğinden açılmaz: uygulama kartlarınızla, saat listesiyle başlar.";
 "It will open first in the app and on your watch." = "Uygulamada ve saatinizde ilk bu açılır.";
+"Remove %@ from this phone and your watch? You can add it again later." = "%@ bu telefondan ve saatinizden kaldırılsın mı? Daha sonra yeniden ekleyebilirsiniz.";

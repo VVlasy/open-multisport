@@ -339,4 +339,7 @@
     <string name="default_card_make_short">Make default</string>
     <string name="default_card_remove_detail">No card will open by itself: the app starts on your cards, and the watch on its list.</string>
     <string name="default_card_make_detail">It will open first in the app and on your watch.</string>
+    <string name="wallet_remove_title">Remove card</string>
+    <string name="wallet_remove_detail">Remove %1$s from this phone and your watch? You can add it again later.</string>
+    <string name="wallet_remove_confirm">Remove card</string>
 </resources>

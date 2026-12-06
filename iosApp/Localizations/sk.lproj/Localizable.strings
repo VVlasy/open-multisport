@@ -366,3 +366,4 @@
 "Make default" = "Nastaviť ako predvolenú";
 "No card will open by itself: the app starts on your cards, and the watch on its list." = "Žiadna karta sa neotvorí sama: aplikácia začne na vašich kartách a hodinky na zozname.";
 "It will open first in the app and on your watch." = "Bude sa otvárať ako prvá v aplikácii aj na hodinkách.";
+"Remove %@ from this phone and your watch? You can add it again later." = "Odobrať %@ z tohto telefónu a hodiniek? Neskôr ju môžete pridať znova.";

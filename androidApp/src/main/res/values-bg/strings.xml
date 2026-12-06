@@ -315,4 +315,7 @@
     <string name="default_card_make_short">Направи по подразбиране</string>
     <string name="default_card_remove_detail">Никоя карта няма да се отваря сама: приложението започва от картите ви, а часовникът от списъка.</string>
     <string name="default_card_make_detail">Ще се отваря първа в приложението и на часовника.</string>
+    <string name="wallet_remove_title">Премахване на картата</string>
+    <string name="wallet_remove_detail">Да се премахне ли %1$s от този телефон и часовника? Можете да я добавите отново по-късно.</string>
+    <string name="wallet_remove_confirm">Премахни картата</string>
 </resources>

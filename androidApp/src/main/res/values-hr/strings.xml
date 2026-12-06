@@ -315,4 +315,7 @@
     <string name="default_card_make_short">Postavi kao zadanu</string>
     <string name="default_card_remove_detail">Nijedna kartica se neće sama otvoriti: aplikacija počinje na vašim karticama, a sat na popisu.</string>
     <string name="default_card_make_detail">Otvarat će se prva u aplikaciji i na satu.</string>
+    <string name="wallet_remove_title">Ukloni karticu</string>
+    <string name="wallet_remove_detail">Ukloniti %1$s s ovog telefona i sata? Kasnije je možete ponovno dodati.</string>
+    <string name="wallet_remove_confirm">Ukloni karticu</string>
 </resources>

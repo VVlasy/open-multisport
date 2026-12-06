@@ -1,5 +1,13 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.cards.DefaultCard
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.unit.IntOffset
 import android.content.Context
 import androidx.compose.animation.core.Animatable
@@ -173,12 +181,73 @@ fun WalletScreen(
         ) {
             val tiles = rememberWalletTiles(viewModel)
             val context = LocalContext.current
+            var storedDefault by remember { mutableStateOf(DefaultCard.stored(context)) }
+            val defaultKey = DefaultCard.resolve(storedDefault, tiles.map { it.key })
+            var settingsFor by remember { mutableStateOf<String?>(null) }
+            var removing by remember { mutableStateOf<String?>(null) }
+            var defaultFor by remember { mutableStateOf<String?>(null) }
             if (tiles.isNotEmpty()) {
                 CardStack(
                     tiles, openKey, openProgress, onOpen, onTileBounds,
                     pull = { stretch.pull.value },
                     onReordering = { reordering = it },
                     onMove = { key, index -> WalletOrder.move(context, tiles, key, index) },
+                    defaultKey = defaultKey,
+                    onAction = { action, key ->
+                        when (action) {
+                            CardSwipeAction.MAKE_DEFAULT -> defaultFor = key
+                            CardSwipeAction.SETTINGS -> settingsFor = key
+                            CardSwipeAction.REMOVE -> removing = key
+                        }
+                    },
+                )
+            }
+            // The actions behind a swiped card.
+            settingsFor?.let { key ->
+                Dialog(onDismissRequest = { settingsFor = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                    SettingsScreen(viewModel, onClose = { settingsFor = null }, card = key)
+                }
+            }
+            defaultFor?.let { key ->
+                val isDefault = defaultKey == key
+                AlertDialog(
+                    onDismissRequest = { defaultFor = null },
+                    title = { Text(stringResource(if (isDefault) R.string.default_card_remove_title else R.string.default_card_make_title)) },
+                    text = { Text(stringResource(if (isDefault) R.string.default_card_remove_detail else R.string.default_card_make_detail)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val next = if (isDefault) DefaultCard.NONE else key
+                            DefaultCard.set(context, next)
+                            storedDefault = next
+                            viewModel.link.sendWallet()
+                            defaultFor = null
+                        }) { Text(stringResource(if (isDefault) R.string.default_card_remove else R.string.default_card_make_short)) }
+                    },
+                    dismissButton = { TextButton(onClick = { defaultFor = null }) { Text(stringResource(R.string.common_cancel)) } },
+                )
+            }
+            removing?.let { key ->
+                val name = tiles.firstOrNull { it.key == key }?.title.orEmpty()
+                AlertDialog(
+                    onDismissRequest = { removing = null },
+                    title = { Text(stringResource(R.string.wallet_remove_title)) },
+                    text = { Text(stringResource(R.string.wallet_remove_detail, name)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            removing = null
+                            // A card of the person's own is deleted; an
+                            // account's card signed out of, as Remove card in
+                            // its settings does.
+                            val provider = (CardTypes.byId(key)?.origin as? CardOrigin.Account)?.provider
+                            if (provider != null) {
+                                viewModel.activate(provider)
+                                viewModel.signOut()
+                            } else {
+                                viewModel.deleteLocalCard(key)
+                            }
+                        }) { Text(stringResource(R.string.wallet_remove_confirm), color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.common_cancel)) } },
                 )
             }
             if (!isSignedIn && localCards.isEmpty()) {
@@ -484,7 +553,20 @@ private fun CardStack(
     pull: () -> Float = { 0f },
     onReordering: (Boolean) -> Unit = {},
     onMove: (String, Int) -> Unit = { _, _ -> },
+    defaultKey: String? = null,
+    onAction: (CardSwipeAction, String) -> Unit = { _, _ -> },
 ) {
+    val scope = rememberCoroutineScope()
+    val actionsWidthPx = with(LocalDensity.current) { SWIPE_ACTIONS_WIDTH.toPx() }
+    // The card swiped open to its actions, and how far it is pushed left.
+    var swiped by remember { mutableStateOf<String?>(null) }
+    val swipeOffset = remember { Animatable(0f) }
+    fun closeSwipe() {
+        scope.launch {
+            swipeOffset.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 340f))
+            swiped = null
+        }
+    }
     val density = LocalDensity.current
     val peekPx = with(density) { STACK_PEEK.toPx() }
     val haptics = LocalHapticFeedback.current
@@ -524,10 +606,24 @@ private fun CardStack(
                         label = "slot",
                     )
                     val lift by animateFloatAsState(if (isHeld) 1.03f else 1f, label = "lift")
+                    val isSwiped = tile.key == swiped
+                    // Behind the swiped card, in the strip of it that shows -
+                    // the whole card for the last one - over the card behind.
+                    if (isSwiped) {
+                        CardSwipeActions(
+                            height = if (index == tiles.size - 1) cardHeight else STACK_PEEK,
+                            isDefault = defaultKey == tile.key,
+                            reveal = { (-swipeOffset.value / actionsWidthPx).coerceIn(0f, 1f) },
+                            onAction = { action -> closeSwipe(); onAction(action, tile.key) },
+                            modifier = Modifier
+                                .zIndex(slot - 0.5f)
+                                .offset { IntOffset(0, (pull() + (peekPx + if (pull() > 0f) pull() * 0.5f else maxOf(pull() * 0.25f, -peekPx * 0.5f)) * slot).roundToInt()) },
+                        )
+                    }
                     WalletCard(
                         tile = tile,
                         height = cardHeight,
-                        onClick = { onOpen(tile.key, it) },
+                        onClick = { if (swiped != null) closeSwipe() else onOpen(tile.key, it) },
                         onBounds = { onTileBounds(tile.key, it) },
                         modifier = Modifier
                             .zIndex(if (isHeld) 1000f else slot)
@@ -542,6 +638,31 @@ private fun CardStack(
                                 val p = pull()
                                 val strip = peekPx + if (p > 0f) p * 0.5f else maxOf(p * 0.25f, -peekPx * 0.5f)
                                 IntOffset(0, (if (isHeld) peekPx * index else p + strip * slot).roundToInt())
+                            }
+                            // Swiped to the left, it shows its actions behind it.
+                            .pointerInput(tile.key) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = {
+                                        if (swiped != tile.key) {
+                                            swiped = tile.key
+                                            scope.launch { swipeOffset.snapTo(0f) }
+                                        }
+                                    },
+                                    onHorizontalDrag = { change, amount ->
+                                        if (openKey != null || held != null) return@detectHorizontalDragGestures
+                                        change.consume()
+                                        val raw = swipeOffset.value + amount * (if (swipeOffset.value < -actionsWidthPx) 0.3f else 1f)
+                                        scope.launch { swipeOffset.snapTo(raw.coerceAtMost(0f)) }
+                                    },
+                                    onDragEnd = {
+                                        if (swipeOffset.value < -actionsWidthPx / 2) {
+                                            scope.launch { swipeOffset.animateTo(-actionsWidthPx, spring(dampingRatio = 0.82f, stiffness = 340f)) }
+                                        } else {
+                                            closeSwipe()
+                                        }
+                                    },
+                                    onDragCancel = { closeSwipe() },
+                                )
                             }
                             .pointerInput(tile.key, tiles.size) {
                                 if (tiles.size < 2) return@pointerInput
@@ -581,6 +702,7 @@ private fun CardStack(
                                 if (index == openIndex) alpha = 0f
                                 scaleX = lift
                                 scaleY = lift
+                                translationX = if (isSwiped) swipeOffset.value else 0f
                                 translationY = if (isHeld) heldDrag else 0f
                                 if (away) {
                                     val f = ((openProgress() - lag) / (1f - lag)).coerceIn(0f, 1f)
@@ -596,6 +718,60 @@ private fun CardStack(
 
 /** How far down each card sits from the one before: the strip of it that shows. */
 val STACK_PEEK = 76.dp
+
+/** The width of the actions behind a card swiped to the left. */
+private val SWIPE_ACTIONS_WIDTH = 204.dp
+
+/** What a card swiped to the left offers behind it. */
+enum class CardSwipeAction { MAKE_DEFAULT, SETTINGS, REMOVE }
+
+/**
+ * The buttons behind a card swiped to the left: make it the card that opens
+ * first (or stop it being that), its settings, and removing it. They come in
+ * with the swipe, the nearest first.
+ */
+@Composable
+private fun CardSwipeActions(
+    height: Dp,
+    isDefault: Boolean,
+    reveal: () -> Float,
+    onAction: (CardSwipeAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .background(MaterialTheme.colorScheme.background, RoundedCornerShape(CARD_CORNER))
+            .padding(end = 14.dp),
+    ) {
+        @Composable
+        fun action(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, label: Int, order: Int, which: CardSwipeAction) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .graphicsLayer {
+                        val shown = (reveal() * 1.6f - order * 0.25f).coerceIn(0f, 1f)
+                        alpha = shown
+                        scaleX = 0.6f + 0.4f * shown
+                        scaleY = scaleX
+                    }
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(tint)
+                    .clickable { onAction(which) },
+            ) {
+                Icon(icon, contentDescription = stringResource(label), tint = Color.White)
+            }
+        }
+        action(if (isDefault) Icons.Outlined.StarOutline else Icons.Filled.Star, Color(0xFFF2B726),
+            if (isDefault) R.string.default_card_remove else R.string.default_card_make, 2, CardSwipeAction.MAKE_DEFAULT)
+        action(Icons.Default.Settings, Color(0xFF737373), R.string.card_settings, 1, CardSwipeAction.SETTINGS)
+        action(Icons.Default.Delete, Color(0xFFE5393B), R.string.wallet_remove_confirm, 0, CardSwipeAction.REMOVE)
+    }
+}
 
 /** The wallet's rubber band: how far the fan has been pulled (down, positive) or pushed past its ends. */
 class StackStretch(val pull: Animatable<Float, AnimationVector1D>, private val scope: CoroutineScope) {

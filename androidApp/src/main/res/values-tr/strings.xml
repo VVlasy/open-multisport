@@ -315,4 +315,7 @@
     <string name="default_card_make_short">Varsayılan yap</string>
     <string name="default_card_remove_detail">Hiçbir kart kendiliğinden açılmaz: uygulama kartlarınızla, saat listesiyle başlar.</string>
     <string name="default_card_make_detail">Uygulamada ve saatinizde ilk bu açılır.</string>
+    <string name="wallet_remove_title">Kartı kaldır</string>
+    <string name="wallet_remove_detail">%1$s bu telefondan ve saatinizden kaldırılsın mı? Daha sonra yeniden ekleyebilirsiniz.</string>
+    <string name="wallet_remove_confirm">Kartı kaldır</string>
 </resources>

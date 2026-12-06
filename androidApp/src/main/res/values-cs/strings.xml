@@ -315,4 +315,7 @@
     <string name="default_card_make_short">Nastavit jako výchozí</string>
     <string name="default_card_remove_detail">Žádná karta se neotevře sama: aplikace začne na vašich kartách a hodinky na seznamu.</string>
     <string name="default_card_make_detail">Bude se otevírat jako první v aplikaci i na hodinkách.</string>
+    <string name="wallet_remove_title">Odebrat kartu</string>
+    <string name="wallet_remove_detail">Odebrat %1$s z tohoto telefonu a hodinek? Později ji můžete přidat znovu.</string>
+    <string name="wallet_remove_confirm">Odebrat kartu</string>
 </resources>

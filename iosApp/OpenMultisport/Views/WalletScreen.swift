@@ -37,6 +37,43 @@ struct WalletScreen: View {
     @State private var reordering = false
     /// The scroll view's rubber band - see `CardStack.scrollPull`.
     @State private var scrollPull: CGFloat?
+    @EnvironmentObject private var connectivity: PhoneConnectivity
+    @AppStorage(DefaultCard.key) private var storedDefault = ""
+    /// What the actions behind a swiped card asked for, by card id.
+    @State private var settingsFor: CardID?
+    @State private var removing: CardID?
+    @State private var defaultFor: CardID?
+
+    struct CardID: Identifiable { let id: String }
+
+    private var defaultCard: String? {
+        DefaultCard.resolve(stored: storedDefault.isEmpty ? nil : storedDefault, entryIds: model.walletEntries.map(\.id))
+    }
+
+    private func cardName(_ id: String) -> String {
+        model.walletEntries.first { $0.id == id }.map { $0.local?.name ?? $0.type.name } ?? ""
+    }
+
+    private func perform(_ action: CardSwipeAction, on id: String) {
+        switch action {
+        case .makeDefault: defaultFor = CardID(id: id)
+        case .settings: settingsFor = CardID(id: id)
+        case .remove: removing = CardID(id: id)
+        }
+    }
+
+    /// Takes the card from the wallet: a card of the person's own is deleted,
+    /// an account's card signed out of - the same as Remove card in its
+    /// settings.
+    private func remove(_ id: String) {
+        guard let entry = model.walletEntries.first(where: { $0.id == id }) else { return }
+        if entry.local != nil {
+            model.deleteLocalCard(id: id)
+        } else if case .account(let provider) = entry.type.origin {
+            model.activate(provider)
+            Task { await model.signOut() }
+        }
+    }
 
     /// The wallet's own bar shows only with no card's page over it.
     private var barShown: Bool { openCard == nil && hiddenCard == nil }
@@ -60,7 +97,7 @@ struct WalletScreen: View {
                         }
                         .padding(.top, 40)
                     } else {
-                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, awayProgress: awayProgress, reordering: $reordering, scrollPull: scrollPull, onOpen: onOpen, onTileFrame: onTileFrame, onMove: { model.moveWalletCard($0, to: $1) })
+                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, awayProgress: awayProgress, reordering: $reordering, scrollPull: scrollPull, onOpen: onOpen, onTileFrame: onTileFrame, onMove: { model.moveWalletCard($0, to: $1) }, defaultCard: defaultCard, onAction: perform)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -74,45 +111,89 @@ struct WalletScreen: View {
             .scrollBounceBehavior(.always)
             .modifier(ScrollPullReader(pull: $scrollPull))
             .modifier(NoTopEdgeDim())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // The wallet's bar goes blank while a card's page is over it:
-                // two bars drawn through each other was what flickered at
-                // the top as a card opened and closed. Its items stay in
-                // place, unseen, so the bar keeps its height and the cards
-                // under it do not jump.
-                // The app's mark and name on the left, in the bar's glass,
-                // as a card's page has its own.
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 8) {
-                        Image("AppMark")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 22, height: 22)
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
-                        Text(verbatim: Brand.name)
-                            .font(.headline)
-                    }
-                    // Its own width: left to the bar, the glass was a circle
-                    // with the name cut off after its first letter.
-                    .fixedSize()
-                    .padding(.horizontal, 6)
-                    .opacity(barShown ? 1 : 0)
-                    // On the items alone: on the whole wallet it also faded
-                    // the card in as it landed, a blink at the end of the way.
-                    .animation(.easeOut(duration: 0.18), value: barShown)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: onAdd) {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel(Text("Add a card"))
-                    .opacity(barShown ? 1 : 0)
-                    .animation(.easeOut(duration: 0.18), value: barShown)
-                    .disabled(!barShown)
-                }
+            // The actions behind a swiped card.
+            .sheet(item: $settingsFor) { card in
+                SettingsScreen(onClose: { settingsFor = nil }, initialCard: card.id)
             }
+            .alert(
+                defaultCard == defaultFor?.id ? L("Remove default card?") : L("Make this your default card?"),
+                isPresented: Binding(get: { defaultFor != nil }, set: { if !$0 { defaultFor = nil } }),
+                presenting: defaultFor
+            ) { card in
+                let isDefault = defaultCard == card.id
+                Button(isDefault ? L("Remove default") : L("Make default")) {
+                    storedDefault = isDefault ? DefaultCard.none : card.id
+                    connectivity.sendPreferences()
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { card in
+                Text(defaultCard == card.id
+                     ? L("No card will open by itself: the app starts on your cards, and the watch on its list.")
+                     : L("It will open first in the app and on your watch."))
+            }
+            .confirmationDialog(
+                "Remove card",
+                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                titleVisibility: .visible,
+                presenting: removing
+            ) { card in
+                Button("Remove card", role: .destructive) { remove(card.id) }
+                Button("Cancel", role: .cancel) {}
+            } message: { card in
+                Text(L("Remove \(cardName(card.id)) from this phone and your watch? You can add it again later."))
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { walletBar }
         }
+    }
+
+    /// The wallet's bar: the app's mark and name on the left, in the bar's
+    /// glass as a card's page has its own, and adding a card on the right.
+    ///
+    /// It goes blank while a card's page is over it: two bars drawn through
+    /// each other was what flickered at the top as a card opened and closed.
+    /// Its items stay in place, unseen, so the bar keeps its height and the
+    /// cards under it do not jump - and on iOS 26 their glass goes with them,
+    /// or the bar showed two empty pills while a card flew home. Both come
+    /// back together, the items rising into place as they fade in.
+    @ToolbarContentBuilder
+    private var walletBar: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) { titleItem }
+                .sharedBackgroundVisibility(barShown ? .visible : .hidden)
+            ToolbarItem(placement: .topBarTrailing) { addItem }
+                .sharedBackgroundVisibility(barShown ? .visible : .hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { titleItem }
+            ToolbarItem(placement: .topBarTrailing) { addItem }
+        }
+    }
+
+    private var titleItem: some View {
+        HStack(spacing: 8) {
+            Image("AppMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+            Text(verbatim: Brand.name)
+                .font(.headline)
+        }
+        // Its own width: left to the bar, the glass was a circle with the
+        // name cut off after its first letter.
+        .fixedSize()
+        .padding(.horizontal, 6)
+        .modifier(BarItemReveal(shown: barShown))
+    }
+
+    private var addItem: some View {
+        Button(action: onAdd) {
+            Image(systemName: "plus")
+        }
+        .accessibilityLabel(Text("Add a card"))
+        .modifier(BarItemReveal(shown: barShown))
+        .disabled(!barShown)
     }
 
     /// The wallet's cards, from the card registry - see `CardTypes`. The
@@ -201,6 +282,10 @@ struct CardStack: View {
     let onOpen: (String, CGRect) -> Void
     let onTileFrame: (String, CGRect) -> Void
     let onMove: (String, Int) -> Void
+    /// The card that opens first, for the star behind each card.
+    var defaultCard: String? = nil
+    /// One of the actions behind a card swiped to the left.
+    var onAction: (CardSwipeAction, String) -> Void = { _, _ in }
     /// How far down each card sits from the one before: the strip of it that shows.
     static let peek: CGFloat = 76
     /// How far the other cards go down: far enough that a card that started
@@ -218,6 +303,11 @@ struct CardStack: View {
     @State private var held: String?
     @State private var heldDrag: CGFloat = 0
     @State private var heldTarget: Int?
+    /// The card swiped open to its actions, and how far it is pushed left.
+    @State private var swiped: String?
+    @State private var swipeOffset: CGFloat = 0
+    /// The width of the actions behind a swiped card.
+    static let actionsWidth: CGFloat = 204
 
     /// ID-1, the size of a bank card - 85.60 by 53.98 mm. The provider's card
     /// art is drawn to it, so anything else either crops it or stretches it.
@@ -261,18 +351,40 @@ struct CardStack: View {
                 let away = openIndex != nil && index != openIndex
                 let slot = CGFloat(placed.firstIndex { $0.id == tile.id } ?? index)
                 let isHeld = tile.id == held
+                let isSwiped = tile.id == swiped
+                // Behind the swiped card, in the strip of it that shows - the
+                // whole card for the last one - over the card behind it.
+                if isSwiped {
+                    CardSwipeActions(
+                        height: index == tiles.count - 1 ? cardHeight : strip,
+                        isDefault: defaultCard == tile.id,
+                        reveal: min(1, -swipeOffset / Self.actionsWidth),
+                        onAction: { action in
+                            closeSwipe()
+                            onAction(action, tile.id)
+                        }
+                    )
+                    .frame(height: cardHeight, alignment: .top)
+                    .offset(y: strip * slot)
+                    .zIndex(Double(slot) - 0.5)
+                }
                 WalletCard(
                     tile: tile,
                     height: cardHeight,
                     lifted: isHeld,
-                    onTap: { onOpen(tile.id, $0) },
+                    onTap: { frame in
+                        // A tap on a swiped card puts it back first.
+                        if swiped != nil { closeSwipe() } else { onOpen(tile.id, frame) }
+                    },
                     onFrame: { onTileFrame(tile.id, $0) },
-                    onHold: { lift(tile.id) },
+                    onHold: { closeSwipe(); lift(tile.id) },
                     onDrag: { drag(tile.id, by: $0) },
-                    onDrop: { drop(tile.id) }
+                    onDrop: { drop(tile.id) },
+                    onSwipe: { swipe(tile.id, by: $0) },
+                    onSwipeEnd: { endSwipe(tile.id, by: $0, velocity: $1) }
                 )
                 .opacity(tile.id == hiddenCard ? 0 : 1)
-                .offset(y: isHeld ? Self.peek * CGFloat(index) + heldDrag : strip * slot)
+                .offset(x: isSwiped ? swipeOffset : 0, y: isHeld ? Self.peek * CGFloat(index) + heldDrag : strip * slot)
                 // Off the screen and back on the flight's progress, held
                 // between its ends on every frame of the spring - see
                 // `AwayOffset`.
@@ -288,6 +400,41 @@ struct CardStack: View {
             top = value
             // The first place it is laid out, before anyone touches it.
             if restTop == nil { restTop = value }
+        }
+    }
+
+    /// Where a swipe started from: open cards start from their open place.
+    @State private var swipeStart: CGFloat = 0
+
+    private func swipe(_ id: String, by translation: CGFloat) {
+        guard openCard == nil, held == nil else { return }
+        if swiped != id {
+            // Another card's actions close as this one opens.
+            swiped = id
+            swipeStart = 0
+        } else if translation == 0 {
+            swipeStart = swipeOffset
+        }
+        let raw = swipeStart + translation
+        // Past its actions it moves on with resistance; it does not go right.
+        let limit = -Self.actionsWidth
+        swipeOffset = raw < limit ? limit + (raw - limit) * 0.3 : min(raw, 0)
+    }
+
+    private func endSwipe(_ id: String, by translation: CGFloat, velocity: CGFloat) {
+        guard swiped == id else { return }
+        let open = swipeOffset < -Self.actionsWidth / 2 || velocity < -600
+        if open && velocity < 600 {
+            withAnimation(Self.reflow) { swipeOffset = -Self.actionsWidth }
+        } else {
+            closeSwipe()
+        }
+    }
+
+    private func closeSwipe() {
+        guard swiped != nil else { return }
+        withAnimation(Self.reflow) { swipeOffset = 0 } completion: {
+            if swipeOffset == 0 { swiped = nil }
         }
     }
 
@@ -385,6 +532,67 @@ private struct NoTopEdgeDim: ViewModifier {
     }
 }
 
+/// What a card swiped to the left offers behind it.
+enum CardSwipeAction {
+    case makeDefault, settings, remove
+}
+
+/// The buttons behind a card swiped to the left: make it the card that opens
+/// first (or stop it being that), its settings, and removing it. They come
+/// in with the swipe, the nearest first.
+private struct CardSwipeActions: View {
+    let height: CGFloat
+    let isDefault: Bool
+    /// How far the card has been pushed aside, 0 to 1.
+    var reveal: CGFloat
+    let onAction: (CardSwipeAction) -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Spacer(minLength: 0)
+            button(isDefault ? "star.slash.fill" : "star.fill", tint: Color(red: 0.95, green: 0.72, blue: 0.15),
+                   label: isDefault ? "Remove default" : "Make default", order: 2) { onAction(.makeDefault) }
+            button("gearshape.fill", tint: Color(white: 0.45), label: "Card settings", order: 1) { onAction(.settings) }
+            button("trash.fill", tint: .red, label: "Remove card", order: 0) { onAction(.remove) }
+        }
+        .padding(.trailing, 14)
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: WalletCardFace.cornerRadius, style: .continuous))
+    }
+
+    private func button(_ symbol: String, tint: Color, label: LocalizedStringKey, order: Int, action: @escaping () -> Void) -> some View {
+        // The one by the card's edge first, the others a beat behind.
+        let shown = min(max(reveal * 1.6 - CGFloat(order) * 0.25, 0), 1)
+        return Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(tint, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+        .scaleEffect(0.6 + 0.4 * shown)
+        .opacity(Double(shown))
+    }
+}
+
+/// A bar item coming back as a card lands home: it fades in and rises a few
+/// points into place, rather than appearing at once. On the item alone: on
+/// the whole wallet it also faded the card in as it landed, a blink at the
+/// end of the way.
+private struct BarItemReveal: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .scaleEffect(shown ? 1 : 0.9)
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: shown)
+    }
+}
+
 /// A tile in the stack: the card's face, tappable, with a shadow under it.
 /// Held, it lifts and follows the finger.
 private struct WalletCard: View {
@@ -396,6 +604,8 @@ private struct WalletCard: View {
     let onHold: () -> Void
     let onDrag: (CGFloat) -> Void
     let onDrop: () -> Void
+    let onSwipe: (CGFloat) -> Void
+    let onSwipeEnd: (CGFloat, CGFloat) -> Void
     /// By reference, like `RootView.tileFrames`: written on every frame of
     /// a slide, read only on a tap.
     @State private var frame = TileFrameBox()
@@ -415,7 +625,9 @@ private struct WalletCard: View {
                     onTap: { onTap(frame.rect) },
                     onHold: onHold,
                     onDrag: onDrag,
-                    onDrop: onDrop
+                    onDrop: onDrop,
+                    onSwipe: onSwipe,
+                    onSwipeEnd: onSwipeEnd
                 )
             }
             .accessibilityElement(children: .combine)
@@ -434,6 +646,8 @@ private struct TileTouches: UIViewRepresentable {
     let onHold: () -> Void
     let onDrag: (CGFloat) -> Void
     let onDrop: () -> Void
+    let onSwipe: (CGFloat) -> Void
+    let onSwipeEnd: (CGFloat, CGFloat) -> Void
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -441,8 +655,13 @@ private struct TileTouches: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
         let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.held(_:)))
         hold.minimumPressDuration = 0.35
+        // Sideways only: a pan that starts more across than down, so the
+        // scroll view keeps every vertical drag.
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.panned(_:)))
+        pan.delegate = context.coordinator
         view.addGestureRecognizer(tap)
         view.addGestureRecognizer(hold)
+        view.addGestureRecognizer(pan)
         return view
     }
 
@@ -452,9 +671,29 @@ private struct TileTouches: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: TileTouches
         private var start: CGPoint = .zero
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y) * 1.2
+        }
+
+        @objc func panned(_ recognizer: UIPanGestureRecognizer) {
+            let dx = recognizer.translation(in: nil).x
+            switch recognizer.state {
+            case .began:
+                parent.onSwipe(0)
+            case .changed:
+                parent.onSwipe(dx)
+            case .ended, .cancelled, .failed:
+                parent.onSwipeEnd(dx, recognizer.velocity(in: nil).x)
+            default:
+                break
+            }
+        }
 
         init(parent: TileTouches) { self.parent = parent }
 
