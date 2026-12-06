@@ -9,6 +9,8 @@ import SwiftUI
 enum MaxFitnessBrand {
     static let black = Color.black
     static let gold = Color(red: 0xD8 / 255, green: 0xB1 / 255, blue: 0x60 / 255)
+    /// Where the service sells its gym passes.
+    static let purchasePage = URL(string: "https://www.maxfitness.cz/en/purchase")!
 
     /// What the page stands on: black above and white below, so the sheet
     /// that rises from the bottom runs on under the tab bar and past the end
@@ -165,6 +167,21 @@ struct MaxFitnessCardBody: View {
                 } else {
                     Text("No gym pass")
                         .font(.subheadline.weight(.semibold))
+                    // The service's own shop, in the browser: the app sells
+                    // nothing itself.
+                    Link(destination: MaxFitnessBrand.purchasePage) {
+                        HStack(spacing: 4) {
+                            Text("Buy gym pass")
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(.black, in: Capsule())
+                    }
+                    .padding(.top, 5)
                 }
             }
             Spacer(minLength: 8)

@@ -2,6 +2,7 @@ package app.openmultisport.android.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import app.openmultisport.android.AvatarStore
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
@@ -63,6 +64,9 @@ import app.openmultisport.core.model.CardSnapshot
 object MaxFitnessBrand {
     val black = Color.Black
     val gold = Color(0xFFD8B160)
+
+    /** Where the service sells its gym passes. */
+    const val PURCHASE_PAGE = "https://www.maxfitness.cz/en/purchase"
     private val ink = Color(0xFF1C1B1F)
 
     /** The sheet: dark on white, whatever the phone's own theme is. */
@@ -204,6 +208,28 @@ private fun Membership(snapshot: CardSnapshot) {
                 }
             } else {
                 Text(stringResource(R.string.maxfitness_no_gym_pass), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                // The service's own shop, in the browser: the app sells
+                // nothing itself.
+                val context = LocalContext.current
+                Text(
+                    stringResource(R.string.maxfitness_buy_gym_pass) + " ↗",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier
+                        .padding(top = 5.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black)
+                        .clickable {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(MaxFitnessBrand.PURCHASE_PAGE))
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                )
             }
         }
         card.credit?.let { credit ->

@@ -352,4 +352,5 @@
     <string name="maxfitness_gym_pass">Članarina</string>
     <string name="maxfitness_no_gym_pass">Bez članarine</string>
     <string name="maxfitness_credit">Kredit</string>
+    <string name="maxfitness_buy_gym_pass">Kupi članarinu</string>
 </resources>
