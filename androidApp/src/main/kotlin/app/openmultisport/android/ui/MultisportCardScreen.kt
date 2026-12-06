@@ -201,6 +201,8 @@ internal fun CardPageBar(
     title: CardType? = null,
     /** What stands beside the settings gear, on its inner side: Max Fitness's member. */
     beside: (@Composable () -> Unit)? = null,
+    /** The colour of the card type's name beside the way back. */
+    titleColor: Color = tint,
 ) {
     // The buttons' glyphs line up with the page's edges, not their touch targets.
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -212,7 +214,7 @@ internal fun CardPageBar(
         if (title != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.offset(x = (-8).dp)) {
                 CardTypeBadge(title, 24.dp)
-                Text(title.name(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = tint)
+                Text(title.name(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = titleColor)
             }
         }
         Spacer(Modifier.weight(1f))

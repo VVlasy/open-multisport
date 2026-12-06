@@ -1,5 +1,6 @@
 package app.openmultisport.android.ui
 
+import app.openmultisport.android.cards.CardTypes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -118,6 +119,9 @@ internal fun MaxFitnessCardBody(content: CardContent, actions: CardActions) {
                     CardPageBar(
                         actions,
                         tint = MaxFitnessBrand.gold,
+                        // Its mark and name beside the way back, as MultiSport's page has.
+                        title = CardTypes.account(facts.providerChoice),
+                        titleColor = Color.White,
                         // Like the gear, it opens the card's settings, where
                         // the photo and its verification are.
                         beside = {

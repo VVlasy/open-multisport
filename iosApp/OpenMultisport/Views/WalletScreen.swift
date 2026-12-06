@@ -81,8 +81,10 @@ struct WalletScreen: View {
                 // the top as a card opened and closed. Its items stay in
                 // place, unseen, so the bar keeps its height and the cards
                 // under it do not jump.
-                ToolbarItem(placement: .principal) {
-                    HStack(spacing: 6) {
+                // The app's mark and name on the left, in the bar's glass,
+                // as a card's page has its own.
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 8) {
                         Image("AppMark")
                             .resizable()
                             .scaledToFit()
@@ -91,6 +93,10 @@ struct WalletScreen: View {
                         Text(verbatim: Brand.name)
                             .font(.headline)
                     }
+                    // Its own width: left to the bar, the glass was a circle
+                    // with the name cut off after its first letter.
+                    .fixedSize()
+                    .padding(.horizontal, 6)
                     .opacity(barShown ? 1 : 0)
                     // On the items alone: on the whole wallet it also faded
                     // the card in as it landed, a blink at the end of the way.
