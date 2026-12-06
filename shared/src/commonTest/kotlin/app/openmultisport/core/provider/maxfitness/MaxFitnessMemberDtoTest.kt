@@ -1,0 +1,44 @@
+package app.openmultisport.core.provider.maxfitness
+
+import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+
+/**
+ * The member profile, read wherever the id sits: the handoff did not give the
+ * response's shape, so every plausible one has to yield the same member.
+ */
+class MaxFitnessMemberDtoTest {
+
+    private fun dto(json: String) = MaxFitnessMemberDto(Json.parseToJsonElement(json))
+
+    @Test
+    fun readsAFlatProfile() {
+        val member = dto("""{"id":123456,"first_name":"Ada","last_name":"Lovelace"}""")
+        assertEquals("123456", member.idContent)
+        assertEquals("Ada Lovelace", member.holderName)
+    }
+
+    @Test
+    fun readsAProfileUnderAWrapper() {
+        assertEquals("42", dto("""{"data":{"id":42,"name":"Ada Lovelace"}}""").idContent)
+        assertEquals("Ada Lovelace", dto("""{"data":{"id":42,"name":"Ada Lovelace"}}""").holderName)
+        assertEquals("42", dto("""{"member":{"id":"42"}}""").idContent)
+        assertEquals("42", dto("""{"data":{"member":{"member_id":42}}}""").idContent)
+    }
+
+    @Test
+    fun anIdAtTheTopWinsOverOneFurtherDown() {
+        assertEquals("1", dto("""{"id":1,"data":{"id":2}}""").idContent)
+    }
+
+    @Test
+    fun aProfileWithNoIdSaysWhatItHasWithoutItsValues() {
+        val member = dto("""{"status":"ok","profile":{"email":"ada@example.com","number":7}}""")
+        assertNull(member.idContent)
+        assertEquals("{status, profile: {email, number}}", member.shape)
+        assertFalse(member.shape.contains("ada@example.com"))
+    }
+}

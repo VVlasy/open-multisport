@@ -20,6 +20,7 @@ import app.openmultisport.core.provider.ProviderProtocolException
 import app.openmultisport.core.provider.SignInRequest
 import app.openmultisport.core.provider.SportsProvider
 import app.openmultisport.core.runCatchingCancellable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Client for the My Max Fitness backend (Membex, `api.membex.cz`), written
@@ -112,8 +113,10 @@ class MaxFitnessProvider(
     }
 
     override suspend fun loadCredential(session: Session): CheckInCredential {
-        val id = member(session).idContent
-            ?: throw ProviderProtocolException("member profile carried no id")
+        val profile = member(session)
+        // The keys alone, never the values: enough to see what shape arrived.
+        val id = profile.idContent
+            ?: throw ProviderProtocolException("member profile carried no id - it has ${profile.shape}")
         return CheckInCredential.MaxFitness(symbology = Symbology.QR, memberId = id)
     }
 
@@ -141,7 +144,7 @@ class MaxFitnessProvider(
     private suspend fun member(session: Session): MaxFitnessMemberDto {
         requireConfigured()
         cachedMember?.let { if (cachedToken == session.accessToken) return it }
-        val dto = api.getJson<MaxFitnessMemberDto>(endpoints.mePath, session.accessToken)
+        val dto = MaxFitnessMemberDto(api.getJson<JsonElement>(endpoints.mePath, session.accessToken))
         cachedToken = session.accessToken
         cachedMember = dto
         return dto
