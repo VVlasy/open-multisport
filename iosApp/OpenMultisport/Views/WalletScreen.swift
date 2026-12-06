@@ -33,6 +33,9 @@ struct WalletScreen: View {
     /// How far that card's flight is - see `CardStack`.
     var awayProgress: CGFloat = 0
 
+    /// A card is being held and dragged to a new place.
+    @State private var reordering = false
+
     /// The wallet's own bar shows only with no card's page over it.
     private var barShown: Bool { openCard == nil && hiddenCard == nil }
     /// Each tile's frame in global coordinates, as it moves: a card closing
@@ -55,13 +58,18 @@ struct WalletScreen: View {
                         }
                         .padding(.top, 40)
                     } else {
-                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, awayProgress: awayProgress, onOpen: onOpen, onTileFrame: onTileFrame)
+                        CardStack(tiles: tiles, openCard: openCard, hiddenCard: hiddenCard, awayProgress: awayProgress, reordering: $reordering, onOpen: onOpen, onTileFrame: onTileFrame, onMove: { model.moveWalletCard($0, to: $1) })
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 32)
             }
+            .coordinateSpace(name: CardStack.scrollSpace)
+            // A held card is moved by the finger, not the page under it.
+            .scrollDisabled(reordering)
+            // Bounces however few cards there are, so the fan can open on a pull.
+            .scrollBounceBehavior(.always)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // The wallet's bar goes blank while a card's page is over it:
@@ -153,6 +161,13 @@ extension CardModel {
 /// it, so a stack of N shows N-1 strips and one whole card. The stack is a
 /// table of contents, not a place to read a code from.
 ///
+/// It moves the way the Wallet app's does:
+/// - Pulled down past the top, the fan opens up - each strip grows - and
+///   pushed up past the end it closes up; both ride on the scroll view's own
+///   rubber band, so letting go springs back with the system's physics.
+/// - Held, a card lifts and follows the finger; the others make room where
+///   it would go, and it drops into that place, which is kept.
+///
 /// Opening a card clears the way the Wallet app does: the tapped card stays
 /// where it is to grow out of, and every other card slides down off the
 /// bottom of the screen; closing brings them back up as the card shrinks into
@@ -166,15 +181,28 @@ struct CardStack: View {
     var hiddenCard: String?
     /// How far the open card's flight is: 0 home in the stack, 1 on its page.
     var awayProgress: CGFloat = 0
+    /// True while a card is held: the scroll view must not scroll under it.
+    @Binding var reordering: Bool
     let onOpen: (String, CGRect) -> Void
     let onTileFrame: (String, CGRect) -> Void
+    let onMove: (String, Int) -> Void
     /// How far down each card sits from the one before: the strip of it that shows.
     static let peek: CGFloat = 76
     /// How far the other cards go down: far enough that a card that started
     /// at the top is gone too.
     static var awayDistance: CGFloat { UIScreen.main.bounds.height }
+    /// The scroll view the stack is in, for measuring its rubber band.
+    static let scrollSpace = "walletScroll"
     /// The stack's width, measured: a card is as tall as its width makes it.
     @State private var width: CGFloat = 358
+    /// Where the stack's top sits in the scroll view at rest, and where it
+    /// is now: the difference is how far it has been pulled or pushed.
+    @State private var restTop: CGFloat?
+    @State private var top: CGFloat = 0
+    /// The card held, and how far it has been dragged from its place.
+    @State private var held: String?
+    @State private var heldDrag: CGFloat = 0
+    @State private var heldTarget: Int?
 
     /// ID-1, the size of a bank card - 85.60 by 53.98 mm. The provider's card
     /// art is drawn to it, so anything else either crops it or stretches it.
@@ -182,43 +210,185 @@ struct CardStack: View {
 
     private var cardHeight: CGFloat { (width / Self.cardAspect).rounded() }
 
+    /// How much more (or less) room each strip gets for the rubber band:
+    /// pulled down, half the pull per strip, as the Wallet app's fan opens;
+    /// pushed up, a quarter, and never less than half a strip.
+    private var stripStretch: CGFloat {
+        guard let restTop, held == nil else { return 0 }
+        let pull = top - restTop
+        return pull > 0 ? pull * 0.5 : max(pull * 0.25, -Self.peek * 0.5)
+    }
+
+    /// The cards in the order they are drawn: the held one where it would go.
+    private var placed: [WalletTile] {
+        guard let held, let target = heldTarget, let tile = tiles.first(where: { $0.id == held }) else { return tiles }
+        var order = tiles.filter { $0.id != held }
+        order.insert(tile, at: min(target, order.count))
+        return order
+    }
+
     var body: some View {
+        let strip = Self.peek + stripStretch
+        let placed = self.placed
         ZStack(alignment: .top) {
             let openIndex = tiles.firstIndex { $0.id == openCard }
             ForEach(Array(tiles.enumerated()), id: \.element.id) { index, tile in
                 let away = openIndex != nil && index != openIndex
-                WalletCard(tile: tile, height: cardHeight, onTap: { onOpen(tile.id, $0) }, onFrame: { onTileFrame(tile.id, $0) })
-                    .opacity(tile.id == hiddenCard ? 0 : 1)
-                    .offset(y: Self.peek * CGFloat(index) + (away ? Self.awayDistance * awayProgress : 0))
-                    .zIndex(Double(index))
+                let slot = CGFloat(placed.firstIndex { $0.id == tile.id } ?? index)
+                let isHeld = tile.id == held
+                WalletCard(
+                    tile: tile,
+                    height: cardHeight,
+                    lifted: isHeld,
+                    onTap: { onOpen(tile.id, $0) },
+                    onFrame: { onTileFrame(tile.id, $0) },
+                    onHold: { lift(tile.id) },
+                    onDrag: { drag(tile.id, by: $0) },
+                    onDrop: { drop(tile.id) }
+                )
+                .opacity(tile.id == hiddenCard ? 0 : 1)
+                .offset(y: isHeld
+                    ? Self.peek * CGFloat(index) + heldDrag
+                    : strip * slot + (away ? Self.awayDistance * awayProgress : 0))
+                // Over every other card while held.
+                .zIndex(isHeld ? 1000 : Double(slot))
             }
         }
         .frame(maxWidth: .infinity)
         .frame(height: cardHeight + Self.peek * CGFloat(max(tiles.count - 1, 0)), alignment: .top)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.scrollSpace)).minY }) { value in
+            top = value
+            // The first place it is laid out, before anyone touches it.
+            if restTop == nil { restTop = value }
+        }
     }
+
+    private func lift(_ id: String) {
+        guard openCard == nil, tiles.count > 1 else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(Self.reflow) {
+            held = id
+            heldDrag = 0
+            heldTarget = tiles.firstIndex { $0.id == id }
+        }
+        reordering = true
+    }
+
+    private func drag(_ id: String, by translation: CGFloat) {
+        guard held == id, let home = tiles.firstIndex(where: { $0.id == id }) else { return }
+        heldDrag = translation
+        let target = min(max(Int(((CGFloat(home) * Self.peek + translation) / Self.peek).rounded()), 0), tiles.count - 1)
+        if target != heldTarget {
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(Self.reflow) { heldTarget = target }
+        }
+    }
+
+    private func drop(_ id: String) {
+        guard held == id else { return }
+        let target = heldTarget
+        withAnimation(Self.reflow) {
+            if let target { onMove(id, target) }
+            held = nil
+            heldDrag = 0
+            heldTarget = nil
+        }
+        reordering = false
+    }
+
+    /// The others making room, and the held card settling into its place.
+    private static let reflow = Animation.spring(response: 0.34, dampingFraction: 0.82)
 }
 
 /// A tile in the stack: the card's face, tappable, with a shadow under it.
+/// Held, it lifts and follows the finger.
 private struct WalletCard: View {
     let tile: WalletTile
     let height: CGFloat
+    var lifted = false
     let onTap: (CGRect) -> Void
     let onFrame: (CGRect) -> Void
+    let onHold: () -> Void
+    let onDrag: (CGFloat) -> Void
+    let onDrop: () -> Void
     /// By reference, like `RootView.tileFrames`: written on every frame of
     /// a slide, read only on a tap.
     @State private var frame = TileFrameBox()
 
     var body: some View {
-        Button { onTap(frame.rect) } label: {
-            WalletCardFace(tile: tile)
-                .frame(height: height)
-                .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
-        }
-        .buttonStyle(.plain)
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
-            frame.rect = $0
-            onFrame($0)
+        WalletCardFace(tile: tile)
+            .frame(height: height)
+            .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
+            .scaleEffect(lifted ? 1.03 : 1)
+            // Taps and holds go through UIKit: a SwiftUI drag gesture on a
+            // card kept the scroll view from scrolling when the finger
+            // started on one, and the fan could not be pulled open there.
+            // A UIKit long press fails as soon as the finger moves early,
+            // so the scroll view's pan carries on as it does anywhere else.
+            .overlay {
+                TileTouches(
+                    onTap: { onTap(frame.rect) },
+                    onHold: onHold,
+                    onDrag: onDrag,
+                    onDrop: onDrop
+                )
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onTap(frame.rect) }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                frame.rect = $0
+                onFrame($0)
+            }
+    }
+}
+
+/// A card's taps and holds - see `WalletCard`.
+private struct TileTouches: UIViewRepresentable {
+    let onTap: () -> Void
+    let onHold: () -> Void
+    let onDrag: (CGFloat) -> Void
+    let onDrop: () -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.held(_:)))
+        hold.minimumPressDuration = 0.35
+        view.addGestureRecognizer(tap)
+        view.addGestureRecognizer(hold)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Coordinator: NSObject {
+        var parent: TileTouches
+        private var start: CGPoint = .zero
+
+        init(parent: TileTouches) { self.parent = parent }
+
+        @objc func tapped() { parent.onTap() }
+
+        @objc func held(_ recognizer: UILongPressGestureRecognizer) {
+            let point = recognizer.location(in: nil)
+            switch recognizer.state {
+            case .began:
+                start = point
+                parent.onHold()
+            case .changed:
+                parent.onDrag(point.y - start.y)
+            case .ended, .cancelled, .failed:
+                parent.onDrop()
+            default:
+                break
+            }
         }
     }
 }

@@ -187,7 +187,34 @@ extension CardModel {
                 )
             )
         }
-        return entries
+        // The order the person has dragged them into, where they have; a
+        // card they have not placed keeps its place after the ones they have.
+        let order = Self.walletOrder
+        guard !order.isEmpty else { return entries }
+        return entries.enumerated()
+            .sorted { a, b in
+                let ra = order.firstIndex(of: a.element.id) ?? Int.max
+                let rb = order.firstIndex(of: b.element.id) ?? Int.max
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }
+            .map(\.element)
+    }
+
+    private static let walletOrderKey = "walletOrder"
+
+    /// The cards' ids in the order the person put them in the wallet.
+    static var walletOrder: [String] {
+        UserDefaults.standard.stringArray(forKey: walletOrderKey) ?? []
+    }
+
+    /// Moves a card to `index` in the wallet, and keeps the order.
+    func moveWalletCard(_ id: String, to index: Int) {
+        var ids = walletEntries.map(\.id)
+        guard let from = ids.firstIndex(of: id) else { return }
+        ids.remove(at: from)
+        ids.insert(id, at: min(max(index, 0), ids.count))
+        objectWillChange.send()
+        UserDefaults.standard.set(ids, forKey: Self.walletOrderKey)
     }
 
     private func accountEntry(_ type: CardType, snapshot: CardSnapshot?, status: String?) -> WalletEntry {
