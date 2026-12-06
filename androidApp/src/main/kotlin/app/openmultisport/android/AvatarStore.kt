@@ -10,9 +10,15 @@ import java.io.File
  * no image bytes - this file is the only copy there is.
  *
  * Keyed on the provider but *stamped* with the account it belongs to, and a
- * load for a different account wipes it rather than handing one member another
- * member's face. Same shape as the iOS `AvatarStore`, and the same guard the
- * official app applies in `GetUserPhoto`.
+ * load for a different account gets nothing rather than one member's face on
+ * another member's card. Same shape as the iOS `AvatarStore`.
+ *
+ * It used to go further and delete the file on such a load, as the official
+ * app's `GetUserPhoto` does. That was safe with one account in the app; with
+ * several side by side, anything that asked for one account's face while
+ * another was the live one destroyed the only copy there is. A read must not
+ * delete: the file goes when the account signs out, or when a new face is
+ * saved over it.
  */
 object AvatarStore {
 
@@ -26,18 +32,15 @@ object AvatarStore {
 
     /**
      * @param account the member the face must belong to. A face stamped with
-     * anyone else is deleted and not returned; null means "not known yet" and
-     * never wipes.
+     * anyone else is not returned; null means "not known yet" and gets
+     * whatever is stored. Never deletes - see above.
      */
     fun load(context: Context, providerId: String, account: String? = null): Bitmap? {
         val file = file(context, providerId)
         if (!file.exists()) return null
         if (account != null) {
             val owner = ownerFile(context, providerId)
-            if (owner.exists() && owner.readText() != account) {
-                delete(context, providerId)
-                return null
-            }
+            if (owner.exists() && owner.readText() != account) return null
         }
         return BitmapFactory.decodeFile(file.absolutePath)
     }

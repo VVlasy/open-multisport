@@ -5,9 +5,16 @@ import UIKit
 /// bytes, so this file is the only copy there is.
 ///
 /// The file is keyed on the provider but *stamped* with the account it belongs
-/// to, and a load for a different account wipes it rather than handing one
-/// member another member's face - the same guard the official app applies in
-/// `GetUserPhoto`.
+/// to, and a load for a different account gets nothing rather than one
+/// member's face on another member's card.
+///
+/// It used to go further and delete the file on such a load, as the official
+/// app's `GetUserPhoto` does. That was safe with one account in the app; with
+/// several side by side, anything that asked for one account's face while
+/// another was the live one - a watch push holding the other card, a card
+/// that reloaded without its member - destroyed the only copy there is. A
+/// read must not delete: the file goes when the account signs out, or when a
+/// new face is saved over it.
 enum AvatarStore {
     private static func url(for providerId: String) -> URL? {
         FileManager.default
@@ -32,14 +39,14 @@ enum AvatarStore {
         }
     }
 
-    /// Pass the current account id to have a face belonging to someone else
-    /// discarded. A nil account means "not known yet" and never wipes.
+    /// Pass the current account id to be given the face only if it is that
+    /// account's. A nil account means "not known yet" and gets whatever is
+    /// stored. Never deletes - see above.
     static func load(for providerId: String, account: String? = nil) -> UIImage? {
         guard let url = url(for: providerId) else { return nil }
         if let account, let ownerURL = ownerURL(for: providerId),
            let stamped = try? String(contentsOf: ownerURL, encoding: .utf8),
            stamped != account {
-            delete(for: providerId)
             return nil
         }
         guard let data = try? Data(contentsOf: url) else { return nil }
