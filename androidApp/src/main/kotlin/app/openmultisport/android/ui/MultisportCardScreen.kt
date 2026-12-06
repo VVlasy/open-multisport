@@ -68,6 +68,7 @@ import app.openmultisport.android.AvatarStore
 import app.openmultisport.android.CachedRemoteImage
 import app.openmultisport.android.LoginDeviceMode
 import app.openmultisport.android.R
+import app.openmultisport.android.cards.CardTypes
 import app.openmultisport.core.model.CardSnapshot
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.PhotoVerificationStatus
@@ -115,7 +116,7 @@ internal fun MultisportCardBody(content: CardContent, actions: CardActions) {
                     )
                 }
             } else {
-                MultisportCardArt(snapshot)
+                MultisportCardArt(snapshot, CardTypes.account(facts.providerChoice).artRes)
 
                 // The one filled control on the page, and what it does follows
                 // the card's state the way the code slot does in the other look.
@@ -204,7 +205,7 @@ private fun MultisportCard(content: @Composable () -> Unit) {
  * it has been turned down - the way the official app frames an unverified card.
  */
 @Composable
-private fun MultisportCardArt(snapshot: CardSnapshot) {
+private fun MultisportCardArt(snapshot: CardSnapshot, bundledArt: Int? = null) {
     val ring = when (snapshot.photoVerificationStatus) {
         PhotoVerificationStatus.UNVERIFIED, PhotoVerificationStatus.REVERIFICATION -> MultisportPalette.amber
         PhotoVerificationStatus.REJECTED -> MultisportPalette.red
@@ -223,6 +224,8 @@ private fun MultisportCardArt(snapshot: CardSnapshot) {
         val art = snapshot.card.imageUrl
         if (art != null) {
             CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { MultisportArtPlaceholder() }
+        } else if (bundledArt != null) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(bundledArt), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             MultisportArtPlaceholder()
         }

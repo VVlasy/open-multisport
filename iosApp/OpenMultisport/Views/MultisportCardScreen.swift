@@ -186,6 +186,8 @@ struct MultisportCardArt: View {
         Group {
             if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
                 CachedRemoteImage(url: url, contentMode: .fill) { placeholder }
+            } else if let artAsset = CardTypes.account.artAsset {
+                Image(artAsset).resizable().scaledToFill()
             } else {
                 placeholder
             }

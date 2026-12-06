@@ -538,8 +538,12 @@ fun CardSummary(
             // Where the wallet's card flies to when it opens.
             Box(Modifier.width(138.dp).height(92.dp).cardAnchor(8.dp).clip(RoundedCornerShape(8.dp))) {
                 val art = snapshot.card.imageUrl
+                // The service sends no picture; the app may carry one.
+                val bundled = CardTypes.byId(providerId)?.artRes
                 if (art != null) {
                     CachedRemoteImage(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) { CardArtPlaceholder() }
+                } else if (bundled != null) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(bundled), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 } else {
                     CardArtPlaceholder()
                 }

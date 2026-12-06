@@ -327,6 +327,8 @@ data class WalletTile(
     val subtitle: String,
     val trailing: String?,
     val artUrl: String? = null,
+    /** The bundled picture, for a service that sends none. */
+    @androidx.annotation.DrawableRes val artRes: Int? = null,
     val plan: String? = null,
 )
 
@@ -354,6 +356,7 @@ fun rememberWalletTiles(viewModel: CardViewModel): List<WalletTile> {
                     // The provider's own card art, downloaded with the card:
                     // the tile wears the card it opens.
                     artUrl = card?.imageUrl,
+                    artRes = type.artRes.takeIf { card?.imageUrl == null },
                     title = card?.holderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wallet_membership_card),
                     subtitle = listOfNotNull(providerName, card?.planName?.takeIf { it.isNotBlank() }).joinToString(" · "),
                     // The art already says MultiSport, so its face names the plan alone.
@@ -487,16 +490,25 @@ fun WalletCardFace(
         modifier = modifier,
     ) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
-            if (tile.artUrl != null) {
+            if (tile.artUrl != null || tile.artRes != null) {
                 // The provider's card picture across the whole card, the way
                 // the card itself looks. A shade top and bottom keeps the white
                 // name and plan readable on any artwork.
-                CachedRemoteImage(
-                    tile.artUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                ) {}
+                if (tile.artRes != null) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(tile.artRes),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else if (tile.artUrl != null) {
+                    CachedRemoteImage(
+                        tile.artUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    ) {}
+                }
                 Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = textAlpha() }.background(
                         Brush.verticalGradient(

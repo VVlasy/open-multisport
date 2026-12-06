@@ -63,6 +63,8 @@ data class CardType(
     val origin: CardOrigin,
     /** The type's own icon, a square drawable, once it has one. */
     @DrawableRes val iconRes: Int? = null,
+    /** A picture of the card bundled with the app, for a service that sends none. */
+    @DrawableRes val artRes: Int? = null,
 ) {
     val isAccount: Boolean get() = origin is CardOrigin.Account
 
@@ -79,6 +81,8 @@ object CardTypes {
 
     val MAXFITNESS = CardType(
         "maxfitness", "Max Fitness", null, Icons.Default.FitnessCenter, CardOrigin.Account(ProviderChoice.MAXFITNESS),
+        iconRes = R.drawable.card_type_maxfitness,
+        artRes = R.drawable.card_art_maxfitness,
     )
 
     /** Any card with a fixed QR code or barcode on it. */

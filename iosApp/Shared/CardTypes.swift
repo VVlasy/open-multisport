@@ -31,6 +31,9 @@ struct CardType: Identifiable, Equatable {
     let iconAsset: String?
     let symbol: String
     let origin: CardOrigin
+    /// A picture of the card bundled with the app, for a service that sends
+    /// none of its own.
+    var artAsset: String? = nil
 
     /// What Add a card says under the name.
     var addDetail: String {
@@ -83,9 +86,10 @@ enum CardTypes {
     static var maxfitness: CardType { CardType(
         id: "maxfitness",
         name: "Max Fitness",
-        iconAsset: nil,
+        iconAsset: "CardTypeMaxfitness",
         symbol: "dumbbell.fill",
-        origin: .account(.maxfitness)
+        origin: .account(.maxfitness),
+        artAsset: "CardArtMaxfitness"
     ) }
 
     /// Any card with a fixed QR code or barcode on it. Computed, like the
@@ -134,6 +138,8 @@ struct WalletEntry: Identifiable {
     let status: String?
     /// The service's own picture of the card, when it supplies one.
     let art: URL?
+    /// The bundled picture of the card, for a service that supplies none.
+    var artAsset: String? = nil
     /// The tile colour, as `RRGGBB`, for a card with no art.
     let colorHex: String?
     /// The card itself, for a static one.
@@ -159,6 +165,7 @@ extension CardModel {
                     plan: card?.planName ?? "",
                     status: accountStatus,
                     art: card?.imageUrl.flatMap(URL.init(string:)),
+                    artAsset: card?.imageUrl == nil ? type.artAsset : nil,
                     colorHex: nil,
                     local: nil
                 )

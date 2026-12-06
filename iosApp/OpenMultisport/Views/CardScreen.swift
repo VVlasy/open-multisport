@@ -450,6 +450,9 @@ struct CardSummary: View {
                 Group {
                     if let urlString = snapshot.card.imageUrl, let url = URL(string: urlString) {
                         CachedRemoteImage(url: url) { cardArtPlaceholder }
+                    } else if let artAsset = CardTypes.account.artAsset {
+                        // The service sends no picture; the app carries one.
+                        Image(artAsset).resizable().scaledToFill()
                     } else {
                         // No artwork from the provider (the demo has none): a
                         // neutral card stands in where the real one would be,

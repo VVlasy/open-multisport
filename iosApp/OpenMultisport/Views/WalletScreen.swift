@@ -93,6 +93,8 @@ struct WalletTile: Identifiable {
     let colour: Color
     let symbol: String
     let art: URL?
+    /// The bundled picture, for a service that sends none.
+    var artAsset: String? = nil
     let title: String
     let subtitle: String
     let trailing: String?
@@ -112,9 +114,10 @@ struct WalletTile: Identifiable {
             // The service's own card art, downloaded with the card: the
             // tile wears the card it opens.
             art = entry.art
+            artAsset = entry.artAsset
             title = entry.title
             // The art already says MultiSport, so its face names the plan alone.
-            subtitle = entry.art != nil && !entry.plan.isEmpty ? entry.plan : entry.subtitle
+            subtitle = (entry.art != nil || entry.artAsset != nil) && !entry.plan.isEmpty ? entry.plan : entry.subtitle
             trailing = entry.status
         }
     }
@@ -213,7 +216,7 @@ struct WalletCardFace: View {
 
     var body: some View {
         Group {
-            if tile.art != nil {
+            if tile.art != nil || tile.artAsset != nil {
                 artFace
             } else {
                 plainFace
@@ -230,12 +233,18 @@ struct WalletCardFace: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            if let art = tile.art {
+            if tile.art != nil || tile.artAsset != nil {
                 // The provider's card picture across the whole card, the
                 // way the card itself looks - the tile has the card's own
                 // proportions, so nothing is cropped or stretched. A shade
                 // along the bottom keeps the name and plan readable.
-                CachedRemoteImage(url: art, contentMode: .fill) { gradient }
+                Group {
+                    if let artAsset = tile.artAsset {
+                        Image(artAsset).resizable().scaledToFill()
+                    } else {
+                        CachedRemoteImage(url: tile.art, contentMode: .fill) { gradient }
+                    }
+                }
                     .overlay(
                         LinearGradient(
                             stops: [
