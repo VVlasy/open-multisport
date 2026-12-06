@@ -66,6 +66,14 @@ struct RootView: View {
 
     @AppStorage("permissionsIntroDone") private var permissionsIntroDone = false
 
+    /// The card types with a card in the wallet: the ones whose places the map shows.
+    private var mapTypes: [ProviderChoice] {
+        model.walletEntries.compactMap { entry in
+            if case .account(let provider) = entry.type.origin { return provider }
+            return nil
+        }
+    }
+
     private var permissionsIntroShown: Binding<Bool> {
         Binding(
             get: {
@@ -83,6 +91,13 @@ struct RootView: View {
                     cardsTab
                         .tabItem { Label("Cards", systemImage: "creditcard") }
                         .tag(0)
+                    // Every added card's places on one map, when a card
+                    // here has places to show.
+                    if !mapTypes.isEmpty {
+                        PlacesMap(types: mapTypes)
+                            .tabItem { Label("Map", systemImage: "map") }
+                            .tag(3)
+                    }
                     if model.isSignedIn {
                         NotificationsScreen(unseenCount: $unseenCount)
                             .tabItem { Label("Alerts", systemImage: "bell") }

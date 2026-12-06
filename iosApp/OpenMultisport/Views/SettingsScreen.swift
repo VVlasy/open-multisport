@@ -39,6 +39,7 @@ struct SettingsScreen: View {
     @AppStorage("cardFullBrightness") private var cardFullBrightness = true
     /// Which card opens first, in the app and on the watch. See `DefaultCard`.
     @AppStorage(DefaultCard.key) private var defaultCard = ""
+    @AppStorage("permissionsIntroDone") private var permissionsIntroDone = true
     @State private var developerTaps = 0
     @State private var developerAvatarItem: PhotosPickerItem?
     @State private var copyModeAvatarItem: PhotosPickerItem?
@@ -809,6 +810,10 @@ struct SettingsScreen: View {
             Button("Export debug info") {
                 debugReport = (try? DebugExport.write(model: model)).map(DebugReportFile.init(url:))
             }
+
+            // The start-up screen about location and notifications shows
+            // once; this brings it back, to see it or to check a change.
+            Button("Show the start-up screen again") { permissionsIntroDone = false }
 
             Button("Hide developer settings") { developerMode = false }
 
