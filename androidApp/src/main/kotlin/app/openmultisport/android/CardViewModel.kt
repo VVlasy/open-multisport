@@ -117,6 +117,37 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
     private val _isSignedIn = MutableStateFlow(false)
     val isSignedIn: StateFlow<Boolean> = _isSignedIn.asStateFlow()
 
+    /**
+     * The account cards signed in besides the one in use, each with the card
+     * it last showed (or null before it has shown one). Several accounts live
+     * side by side, each in its own namespace; one at a time is live here -
+     * its client, its watch mirror, its alerts - and opening another card
+     * makes that one live.
+     */
+    private val _otherAccounts = MutableStateFlow<Map<ProviderChoice, CardSnapshot?>>(emptyMap())
+    val otherAccounts: StateFlow<Map<ProviderChoice, CardSnapshot?>> = _otherAccounts.asStateFlow()
+
+    /** Re-reads which other accounts are signed in, and their cards. */
+    fun refreshOtherAccounts() {
+        val active = CoreEnvironment.providerChoice(app)
+        _otherAccounts.value = if (!CoreEnvironment.keepsAccountsApart(app)) emptyMap() else
+            ProviderChoice.entries
+                .filter { it != active && CoreEnvironment.isSignedIn(app, it) }
+                .associateWith { CoreEnvironment.storedSnapshot(app, it) }
+    }
+
+    /**
+     * Makes another account card the live one. The one that was live stays
+     * signed in, in its own namespace, and is a tile in the wallet like any other.
+     */
+    fun activate(provider: ProviderChoice) {
+        if (provider == CoreEnvironment.providerChoice(app)) return
+        // A signed-in account still in the old shared layout would be moved
+        // under the other type by its client: keep it where it is.
+        if (!CoreEnvironment.keepsAccountsApart(app) && client.isSignedIn) return
+        setProvider(provider)
+    }
+
     private val _lastUpdatedMillis = MutableStateFlow<Long?>(null)
     val lastUpdatedMillis: StateFlow<Long?> = _lastUpdatedMillis.asStateFlow()
 
@@ -165,6 +196,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             _status.value = if (client.isSignedIn) Status.Idle else Status.NeedsSignIn
         }
         publishFacts()
+        refreshOtherAccounts()
         viewModelScope.launch { link.snapshotEvents.collect { apply(it, syncWatch = false) } }
     }
 
@@ -312,10 +344,13 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         hasAnnouncedElsewhere = false
         hasOfferedSetup = false
         val providerId = client.providerId
+        val signingOut = CoreEnvironment.providerChoice(app)
         client.signOut()
         // Match the official app: a signed-out install keeps no device identity
-        // and no face.
-        CoreEnvironment.clearDeviceId(app)
+        // and no face. The device id is MultiSport's - the installation it
+        // registers the card to - so it goes only with a MultiSport account;
+        // another service signing out must not knock MultiSport's card off.
+        if (signingOut == ProviderChoice.MULTISPORT) CoreEnvironment.clearDeviceId(app)
         AvatarStore.delete(app, providerId)
         // And rebuild around the new id: the client is told which installation
         // is *this* one when it is constructed, so a client left over from
@@ -326,6 +361,8 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
         _status.value = Status.NeedsSignIn
         _isSignedIn.value = false
         _unseenCount.value = 0
+        // Another account still signed in takes over as the live one.
+        _otherAccounts.value.keys.firstOrNull()?.let { activate(it) }
     }
 
     /** Replaces the underlying client (after switching provider in Settings, say). */
@@ -347,6 +384,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             _status.value = if (client.isSignedIn) Status.Idle else Status.NeedsSignIn
         }
         publishFacts()
+        refreshOtherAccounts()
     }
 
     // ── Photo ─────────────────────────────────────────────────────────

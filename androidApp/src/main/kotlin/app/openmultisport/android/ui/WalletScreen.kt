@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openmultisport.android.CardViewModel
 import app.openmultisport.android.R
 import app.openmultisport.core.cards.LocalCard
+import app.openmultisport.core.model.Card
 import app.openmultisport.core.model.CardStatus
 import app.openmultisport.core.model.Symbology
 import app.openmultisport.core.render.BarcodeRenderer
@@ -221,8 +222,6 @@ fun AddCardChooser(
     onDismiss: () -> Unit,
     /** An account card of that service: sign in to it. */
     onChooseAccount: (ProviderChoice) -> Unit = { onChoose(AddCardChoice.MEMBERSHIP) },
-    /** The account card already in the wallet, if any: until it goes, no other service's can be added. */
-    blockingAccount: CardType? = null,
 ) {
     // The kinds of card the registry knows, by name - see CardTypes - each
     // with its own way in. The static type ("Other card") leads one step
@@ -250,18 +249,12 @@ fun AddCardChooser(
                         val origin = type.origin
                         if (origin is CardOrigin.Account) {
                             val added = isInWallet(type)
-                            // One account at a time for now: another service's
-                            // card waits until this one is removed.
-                            val blocked = !added && blockingAccount != null
                             ChoiceCard(
                                 type,
                                 name,
-                                when {
-                                    added -> stringResource(R.string.add_card_already_added)
-                                    blocked -> stringResource(R.string.add_card_one_account, blockingAccount!!.name())
-                                    else -> stringResource(R.string.add_card_membership_detail, name)
-                                },
-                                enabled = !added && !blocked,
+                                if (added) stringResource(R.string.add_card_already_added)
+                                else stringResource(R.string.add_card_membership_detail, name),
+                                enabled = !added,
                             ) { onChooseAccount(origin.provider) }
                         } else {
                             ChoiceCard(type, name, stringResource(R.string.add_card_other_detail)) { showOther = true }
@@ -343,36 +336,16 @@ fun rememberWalletTiles(viewModel: CardViewModel): List<WalletTile> {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val facts by viewModel.facts.collectAsStateWithLifecycle()
     val localCards by viewModel.localCards.collectAsStateWithLifecycle()
+    val otherAccounts by viewModel.otherAccounts.collectAsStateWithLifecycle()
     return buildList {
-        if (isSignedIn) {
-            val card = snapshot?.card
-            val type = CardTypes.account(facts.providerChoice)
-            val providerName = type.name()
-            add(
-                WalletTile(
-                    key = type.id,
-                    colour = MaterialTheme.colorScheme.primary,
-                    icon = type.icon,
-                    // The provider's own card art, downloaded with the card:
-                    // the tile wears the card it opens.
-                    artUrl = card?.imageUrl,
-                    artRes = type.artRes.takeIf { card?.imageUrl == null },
-                    title = card?.holderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wallet_membership_card),
-                    subtitle = listOfNotNull(providerName, card?.planName?.takeIf { it.isNotBlank() }).joinToString(" · "),
-                    // The art already says MultiSport, so its face names the plan alone.
-                    plan = card?.planName?.takeIf { it.isNotBlank() },
-                    trailing = when {
-                        facts.needsCardSetup -> stringResource(R.string.setup_chip_not_set_up)
-                        card == null -> null
-                        else -> when (card.status) {
-                            CardStatus.ACTIVE -> stringResource(R.string.status_active)
-                            CardStatus.SUSPENDED -> stringResource(R.string.status_suspended)
-                            CardStatus.EXPIRED -> stringResource(R.string.status_expired)
-                            CardStatus.UNKNOWN -> null
-                        }
-                    },
-                ),
-            )
+        // Every account signed in, in the registry's order - the live one with
+        // its live card, the others with the card they last showed.
+        ProviderChoice.entries.forEach { provider ->
+            if (provider == facts.providerChoice) {
+                if (isSignedIn) add(accountTile(provider, snapshot?.card, setupNeeded = facts.needsCardSetup))
+            } else if (provider in otherAccounts) {
+                add(accountTile(provider, otherAccounts[provider]?.card, setupNeeded = false))
+            }
         }
         localCards.forEach { card ->
             add(
@@ -387,6 +360,35 @@ fun rememberWalletTiles(viewModel: CardViewModel): List<WalletTile> {
             )
         }
     }
+}
+
+/** An account card's tile: the provider's own art when it sends one, else the bundled one. */
+@Composable
+private fun accountTile(provider: ProviderChoice, card: Card?, setupNeeded: Boolean): WalletTile {
+    val type = CardTypes.account(provider)
+    return WalletTile(
+        key = type.id,
+        colour = MaterialTheme.colorScheme.primary,
+        icon = type.icon,
+        // The provider's own card art, downloaded with the card: the tile
+        // wears the card it opens.
+        artUrl = card?.imageUrl,
+        artRes = type.artRes.takeIf { card?.imageUrl == null },
+        title = card?.holderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wallet_membership_card),
+        subtitle = listOfNotNull(type.name(), card?.planName?.takeIf { it.isNotBlank() }).joinToString(" · "),
+        // The art already says which card it is, so its face names the plan alone.
+        plan = card?.planName?.takeIf { it.isNotBlank() },
+        trailing = when {
+            setupNeeded -> stringResource(R.string.setup_chip_not_set_up)
+            card == null -> null
+            else -> when (card.status) {
+                CardStatus.ACTIVE -> stringResource(R.string.status_active)
+                CardStatus.SUSPENDED -> stringResource(R.string.status_suspended)
+                CardStatus.EXPIRED -> stringResource(R.string.status_expired)
+                CardStatus.UNKNOWN -> null
+            }
+        },
+    )
 }
 
 /**

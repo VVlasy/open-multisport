@@ -141,9 +141,19 @@ fun SettingsScreen(
     val localCards by viewModel.localCards.collectAsStateWithLifecycle()
     // Every card in the wallet, by the id the default is stored as.
     val accountType = CardTypes.account(facts.providerChoice)
+    val otherAccounts by viewModel.otherAccounts.collectAsStateWithLifecycle()
+    // Every account signed in, in the registry's order, then the person's own.
+    val accountChoices = ProviderChoice.entries
+        .filter { (it == facts.providerChoice && isSignedIn) || it in otherAccounts }
+        .map { CardTypes.account(it) }
     val cardChoices: List<Pair<String, String>> =
-        (if (isSignedIn) listOf(accountType.id to accountType.name()) else emptyList()) +
-            localCards.map { it.id to it.name }
+        accountChoices.map { it.id to it.name() } + localCards.map { it.id to it.name }
+    // Another account's page: it becomes the live account, whose client the
+    // page's controls act on.
+    LaunchedEffect(card) {
+        val provider = card?.let { (CardTypes.byId(it)?.origin as? CardOrigin.Account)?.provider }
+        if (provider != null && provider in otherAccounts) viewModel.activate(provider)
+    }
     // The whole of Settings, or one card's page of it.
     val topLevel = card == null
     val accountPage = card != null && card == accountType.id && isSignedIn
@@ -153,7 +163,7 @@ fun SettingsScreen(
         (CardTypes.ACCOUNTS.firstOrNull { it.id == id }?.origin as? CardOrigin.Account)?.provider
     }?.takeIf { developerMode }
     // The account types with no card in the wallet.
-    val missingTypes = CardTypes.ACCOUNTS.filter { !(isSignedIn && it == accountType) }
+    val missingTypes = CardTypes.ACCOUNTS.filter { type -> accountChoices.none { it == type } }
     var openPage by remember { mutableStateOf<String?>(null) }
     var showLocalEditor by remember { mutableStateOf(false) }
     var showLocalRemove by remember { mutableStateOf(false) }
@@ -438,12 +448,11 @@ fun SettingsScreen(
                 // on its own server and on its demo.
                 val hasAccountTools = typeIsActive && typePage == ProviderChoice.MULTISPORT
                 if (!accountPage) {
-                    val blocked = isSignedIn && !typeIsActive
-                    SettingsSection(footer = if (blocked) stringResource(R.string.add_card_one_account, accountType.name()) else null) {
+                    SettingsSection {
                         ActionRow(
                             Icons.Default.CreditCard,
                             stringResource(R.string.settings_add_type_card, CardTypes.account(typePage).name()),
-                            enabled = !blocked && onAddMembership != null,
+                            enabled = onAddMembership != null,
                         ) {
                             onClose?.invoke()
                             onAddMembership?.invoke(typePage)

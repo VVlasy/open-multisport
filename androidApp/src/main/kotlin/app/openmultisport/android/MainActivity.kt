@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
 import app.openmultisport.android.cards.DefaultCard
+import app.openmultisport.android.cards.CardOrigin
 import app.openmultisport.android.cards.CardTypes
 import android.content.Context
 import android.os.Bundle
@@ -227,7 +228,8 @@ private fun AppRoot(viewModel: CardViewModel) {
     var showAddChooser by rememberSaveable { mutableStateOf(false) }
     var editorChoice by rememberSaveable { mutableStateOf<AddCardChoice?>(null) }
 
-    val hasCards = isSignedIn || localCards.isNotEmpty()
+    val otherAccounts by viewModel.otherAccounts.collectAsStateWithLifecycle()
+    val hasCards = isSignedIn || otherAccounts.isNotEmpty() || localCards.isNotEmpty()
 
     // Once per launch the default card opens - the one chosen in Settings,
     // else the first in the wallet. Saved, so a recreation does not reopen it.
@@ -273,7 +275,7 @@ private fun AppRoot(viewModel: CardViewModel) {
      * one. Max Fitness has no region and goes straight to sign-in.
      */
     fun startMembership(provider: ProviderChoice = facts.providerChoice) {
-        viewModel.setProvider(provider)
+        viewModel.activate(provider)
         membershipStep = if (provider.needsRegion) MembershipStep.REGION else MembershipStep.SIGN_IN
     }
 
@@ -348,7 +350,10 @@ private fun AppRoot(viewModel: CardViewModel) {
                         viewModel,
                         onOpen = { key, bounds ->
                             flightSource = bounds
-                            openCard = if (key == accountKey) OPEN_MEMBERSHIP else key
+                            // Another account's card becomes the live account as it opens.
+                            val provider = (CardTypes.byId(key)?.origin as? CardOrigin.Account)?.provider
+                            if (provider != null) viewModel.activate(provider)
+                            openCard = if (provider != null) OPEN_MEMBERSHIP else key
                         },
                         onAdd = { showAddChooser = true },
                         openKey = tileKey(shownCard),
@@ -417,9 +422,10 @@ private fun AppRoot(viewModel: CardViewModel) {
     if (showAddChooser) {
         AddCardChooser(
             types = CardTypes.ADDABLE,
-            // One account at a time: signed in, the account type in use is in the wallet.
-            isInWallet = { isSignedIn && it == CardTypes.account(facts.providerChoice) },
-            blockingAccount = CardTypes.account(facts.providerChoice).takeIf { isSignedIn },
+            isInWallet = { type ->
+                (isSignedIn && type == CardTypes.account(facts.providerChoice)) ||
+                    otherAccounts.keys.any { CardTypes.account(it) == type }
+            },
             onChooseAccount = { provider ->
                 showAddChooser = false
                 startMembership(provider)

@@ -1,5 +1,8 @@
 package app.openmultisport.android
 
+import app.openmultisport.core.model.SnapshotCodec
+import app.openmultisport.core.model.CardSnapshot
+import app.openmultisport.core.store.StoreKeys
 import android.content.Context
 import android.os.Build
 import app.openmultisport.core.OpenMultisportClient
@@ -149,6 +152,26 @@ object CoreEnvironment {
             CardBackend.DEMO -> if (type == ProviderChoice.MULTISPORT) "demo" else "$id-demo"
         }
     }
+
+    /**
+     * True once the store keeps each account under its own namespace - see
+     * ProviderStorage. Until the one-time move has happened there is a single
+     * account in the old, shared layout, and opening another type would move
+     * that account under it - so no second account is offered until this holds.
+     */
+    fun keepsAccountsApart(context: Context): Boolean =
+        AndroidKeystoreSecureStore(context.applicationContext).read(ProviderStorage.LAYOUT_KEY) == ProviderStorage.LAYOUT_PER_PROVIDER
+
+    /** Whether a type has an account signed in on its current backend, read from its own namespace. */
+    fun isSignedIn(context: Context, type: ProviderChoice): Boolean =
+        AndroidKeystoreSecureStore(context.applicationContext)
+            .read(ProviderStorage.scopedKey(storageId(type, backend(context, type)), StoreKeys.SESSION)) != null
+
+    /** The card a type's account last showed, cached in its own namespace. */
+    fun storedSnapshot(context: Context, type: ProviderChoice): CardSnapshot? =
+        AndroidKeystoreSecureStore(context.applicationContext)
+            .read(ProviderStorage.scopedKey(storageId(type, backend(context, type)), StoreKeys.SNAPSHOT))
+            ?.let { SnapshotCodec.decode(it) }
 
     /** Every namespace any type's account can be kept under. */
     val allStorageIds: List<String>
