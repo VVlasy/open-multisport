@@ -253,6 +253,7 @@ final class CardModel: ObservableObject {
     var isLiveCode: Bool {
         guard let credential = snapshot?.credential else { return false }
         if credential is CheckInCredentialMultisport { return true }
+        if credential is CheckInCredentialMaxFitness { return true }
         if let rotating = credential as? CheckInCredentialRotating { return rotating.periodSeconds <= 2 }
         return false
     }

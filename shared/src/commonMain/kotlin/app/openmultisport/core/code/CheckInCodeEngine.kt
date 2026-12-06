@@ -82,6 +82,21 @@ object CheckInCodeEngine {
                 isStale = false,
             )
         }
+
+        is CheckInCredential.MaxFitness -> {
+            // Built fresh each whole second from the member id and the clock
+            // (with a new random IV each time). Never stale, never needs the
+            // network - the watch renders it offline. `nowMillis` is already
+            // server-aligned by the caller when an offset is known.
+            val nextSecondMillis = (nowMillis / 1000 + 1) * 1000
+            RenderedCode(
+                payload = MaxFitnessQr.buildMemberQrValue(credential.memberId, nowMillis),
+                symbology = credential.symbology,
+                secondsRemaining = 1,
+                expiresAtMillis = nextSecondMillis,
+                isStale = false,
+            )
+        }
     }
 
     /**
@@ -96,6 +111,7 @@ object CheckInCodeEngine {
             is CheckInCredential.Static,
             is CheckInCredential.Rotating,
             is CheckInCredential.Multisport,
+            is CheckInCredential.MaxFitness,
             -> false
             is CheckInCredential.Issued -> {
                 val expiresAt = credential.issuedAtMillis + credential.validForSeconds * 1000L

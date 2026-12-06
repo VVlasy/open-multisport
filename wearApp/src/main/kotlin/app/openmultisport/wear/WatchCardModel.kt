@@ -64,6 +64,7 @@ class WatchCardModel(application: Application) : AndroidViewModel(application) {
         val isLiveCode: Boolean
             get() = when (val credential = snapshot?.credential) {
                 is CheckInCredential.Multisport -> true
+                is CheckInCredential.MaxFitness -> true
                 is CheckInCredential.Rotating -> credential.periodSeconds <= 2
                 else -> false
             }

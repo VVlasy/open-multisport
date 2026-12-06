@@ -488,7 +488,7 @@ struct SettingsScreen: View {
         } header: {
             Text("About")
         } footer: {
-            Text("\(Brand.name) is an independent app and is not affiliated with, endorsed by or connected to MultiSport or its operators. MultiSport is a trademark of its owner. Cards from any gym or provider can be added as a QR code or barcode.")
+            Text("\(Brand.name) is an independent app and is not affiliated with, endorsed by or connected to \(CoreEnvironment.provider.displayName) or its operators. \(CoreEnvironment.provider.displayName) is a trademark of its owner. Cards from any gym or provider can be added as a QR code or barcode.")
         }
     }
 

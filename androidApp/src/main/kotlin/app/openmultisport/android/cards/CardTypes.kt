@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.foundation.Image
@@ -79,10 +80,14 @@ object CardTypes {
     /** The developer backend, standing in for an account service. */
     val DEMO = CardType("demo", "Demo", null, Icons.Default.Science, CardOrigin.Account(ProviderChoice.DEMO))
 
+    val MAXFITNESS = CardType(
+        "maxfitness", "Max Fitness", null, Icons.Default.FitnessCenter, CardOrigin.Account(ProviderChoice.MAXFITNESS),
+    )
+
     /** Any card with a fixed QR code or barcode on it. */
     val OTHER = CardType("other", null, R.string.add_card_other, Icons.Default.QrCode2, CardOrigin.StaticCode)
 
-    val ALL: List<CardType> = listOf(MULTISPORT, DEMO, OTHER)
+    val ALL: List<CardType> = listOf(MULTISPORT, DEMO, MAXFITNESS, OTHER)
 
     fun byId(id: String): CardType? = ALL.firstOrNull { it.id == id }
 
@@ -90,6 +95,7 @@ object CardTypes {
     fun account(provider: ProviderChoice): CardType = when (provider) {
         ProviderChoice.MULTISPORT -> MULTISPORT
         ProviderChoice.DEMO -> DEMO
+        ProviderChoice.MAXFITNESS -> MAXFITNESS
     }
 
     /**

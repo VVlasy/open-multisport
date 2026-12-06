@@ -154,6 +154,25 @@ class ApiClient(
         ensureSuccess(response)
     }
 
+    /**
+     * A plain-text GET, for an endpoint that answers with a bare string rather
+     * than JSON - Max Fitness's `/v1/time` returns Unix seconds as text. Status
+     * failures still become provider errors; the body is returned verbatim.
+     */
+    suspend fun getText(
+        path: String,
+        token: String? = null,
+        query: Map<String, String> = emptyMap(),
+    ): String {
+        val response = perform {
+            http.get(baseUrl + path) {
+                applyCommonHeaders(token)
+                query.forEach { (key, value) -> parameter(key, value) }
+            }
+        }
+        return response.bodyAsText()
+    }
+
     @PublishedApi
     internal fun io.ktor.client.request.HttpRequestBuilder.applyCommonHeaders(token: String?) {
         header("User-Agent", userAgent)

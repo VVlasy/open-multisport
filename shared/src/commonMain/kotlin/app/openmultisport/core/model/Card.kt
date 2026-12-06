@@ -178,6 +178,22 @@ sealed interface CheckInCredential {
         val countryCode: String,
         val countryWindId: Int,
     ) : CheckInCredential
+
+    /**
+     * My Max Fitness's member QR, built on the device once per second from the
+     * member id and the clock (see [app.openmultisport.core.code.MaxFitnessQr]).
+     *
+     * Like [Multisport] it carries no shared secret of its own - the app key
+     * lives in the code module and every input here is the member's own public
+     * id - so the watch can produce a scannable code with only the clock, which
+     * is why it is offline-forever.
+     */
+    @Serializable
+    @SerialName("maxfitness")
+    data class MaxFitness(
+        override val symbology: Symbology = Symbology.QR,
+        val memberId: String,
+    ) : CheckInCredential
 }
 
 /** A credential resolved against a point in time - this is what gets drawn. */

@@ -10,6 +10,7 @@ import app.openmultisport.core.net.ApiClient
 import app.openmultisport.core.provider.SportsProvider
 import app.openmultisport.core.provider.demo.DemoBackend
 import app.openmultisport.core.provider.demo.DemoProvider
+import app.openmultisport.core.provider.maxfitness.MaxFitnessProvider
 import app.openmultisport.core.provider.multisport.MultisportEndpoints
 import app.openmultisport.core.provider.multisport.MultisportProvider
 import app.openmultisport.core.provider.multisport.MultisportRegion
@@ -23,6 +24,15 @@ import java.util.UUID
 enum class ProviderChoice(val displayName: String) {
     DEMO("Demo"),
     MULTISPORT("MultiSport"),
+    MAXFITNESS("Max Fitness"),
+    ;
+
+    /**
+     * True when adding this card needs a region picked first: MultiSport's API
+     * paths carry a country, while Max Fitness and Demo have none and sign in
+     * directly.
+     */
+    val needsRegion: Boolean get() = this == MULTISPORT
 }
 
 /**
@@ -225,6 +235,7 @@ object CoreEnvironment {
                     clock = SystemClock,
                 )
             }
+            ProviderChoice.MAXFITNESS -> MaxFitnessProvider()
         }
         val keystore = AndroidKeystoreSecureStore(app)
         // The demo's "server side" lives in the same store, attached here so a

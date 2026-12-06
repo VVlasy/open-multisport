@@ -14,13 +14,20 @@ import UIKit
 enum ProviderChoice: String, CaseIterable {
     case demo
     case multisport
+    case maxfitness
 
     var displayName: String {
         switch self {
         case .demo: return "Demo"
         case .multisport: return "MultiSport"
+        case .maxfitness: return "Max Fitness"
         }
     }
+
+    /// True when adding this card needs a region picked first. MultiSport's API
+    /// paths carry a country; Max Fitness and Demo have none, so they sign in
+    /// straight away.
+    var needsRegion: Bool { self == .multisport }
 }
 
 enum CoreEnvironment {
@@ -114,6 +121,20 @@ enum CoreEnvironment {
         case .multisport:
             let endpoints = MultisportEndpoints.companion.forCountry(code: region ?? "cz")
             sportsProvider = MultisportProvider(
+                endpoints: endpoints,
+                api: ApiClient(
+                    baseUrl: endpoints.baseUrl,
+                    userAgent: endpoints.userAgent,
+                    staticHeaders: endpoints.staticHeaders,
+                    enableLogging: false,
+                    timeoutMillis: 20_000,
+                    client: nil
+                ),
+                clock: SystemClock.shared
+            )
+        case .maxfitness:
+            let endpoints = MaxFitnessEndpoints.companion.CZ
+            sportsProvider = MaxFitnessProvider(
                 endpoints: endpoints,
                 api: ApiClient(
                     baseUrl: endpoints.baseUrl,

@@ -617,6 +617,7 @@ class CardViewModel(application: Application) : AndroidViewModel(application) {
             setupPhoneNumber = client.setupPhoneNumber,
             isLiveCode = when (credential) {
                 is CheckInCredential.Multisport -> true
+                is CheckInCredential.MaxFitness -> true
                 is CheckInCredential.Rotating -> credential.periodSeconds <= 2
                 else -> false
             },

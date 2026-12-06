@@ -89,6 +89,14 @@ enum CardTypes {
         origin: .account(.demo)
     ) }
 
+    static var maxfitness: CardType { CardType(
+        id: "maxfitness",
+        name: "Max Fitness",
+        iconAsset: nil,
+        symbol: "dumbbell.fill",
+        origin: .account(.maxfitness)
+    ) }
+
     /// Any card with a fixed QR code or barcode on it. Computed, like the
     /// others, so its name follows a change of the app's language.
     static var other: CardType { CardType(
@@ -108,13 +116,14 @@ enum CardTypes {
 
     /// A type by its id, as stored for the default card or sent to the watch.
     static func type(id: String) -> CardType? {
-        [multisport, demo, other].first { $0.id == id }
+        [multisport, demo, maxfitness, other].first { $0.id == id }
     }
 
     static func type(for provider: ProviderChoice) -> CardType {
         switch provider {
         case .multisport: return multisport
         case .demo: return demo
+        case .maxfitness: return maxfitness
         }
     }
 }
